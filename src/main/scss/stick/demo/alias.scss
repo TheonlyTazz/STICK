@@ -1,0 +1,52 @@
+@use "../theme" as t;
+
+.screen, .panel, .alias-editor {
+  @include t.surface(t.$surface, 12px);
+  color: t.$ink;
+  width: 370px;
+  gap: 6px;
+}
+
+.header, .fields, .footer { gap: 6px; }
+.eyebrow { color: t.$accent; }
+.title { color: t.$ink; }
+.subtitle, .muted, .small { color: t.$muted; }
+text-field {
+  @include t.surface(t.$inset, 2px);
+  color: t.$ink;
+  height: 20px;
+  &:focus { border-color: t.$accent; }
+}
+
+.results { gap: 3px; }
+.result {
+  @include t.surface(t.$raised, 3px);
+  color: t.$ink;
+  height: 24px;
+  gap: 6px;
+  &:hover { background-color: t.$hover; }
+  &:selected {
+    background-color: t.$hover;
+    border-color: t.$accent;
+    color: t.$accent;
+  }
+}
+
+.preview {
+  @include t.surface(t.$preview, 4px);
+  gap: 6px;
+}
+
+button.primary {
+  @include t.surface(t.$accent, 4px, t.$accent);
+  color: t.$primary-ink;
+  height: 20px;
+  &:hover { background-color: #ffe3a2; }
+  &:disabled {
+    @include t.surface(t.$raised, 4px);
+    color: t.$muted;
+  }
+}
+
+.success { color: t.$success; }
+.error { color: t.$error; }

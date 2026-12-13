@@ -1,0 +1,16 @@
+{
+  "name": "stick-styles",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Development-only Dart Sass compiler for STICK themes.",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "styles": "node tools/styles.mjs",
+    "styles:check": "node tools/styles.mjs --check",
+    "styles:watch": "node tools/styles.mjs --watch"
+  },
+  "devDependencies": {
+    "sass": "1.109.0"
+  }
+}

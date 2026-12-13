@@ -1,0 +1,19 @@
+// Dark amethyst, with a warm accent for selected items and primary actions.
+$surface: #191724;
+$raised: #232031;
+$inset: #15121e;
+$preview: #211b2e;
+$edge: #413953;
+$hover: #30293e;
+$ink: #f4efff;
+$muted: #b7acc8;
+$accent: #ffd479;
+$primary-ink: #211826;
+$success: #a4e7b6;
+$error: #ff9a9d;
+
+@mixin surface($color, $padding: 0px, $stroke: $edge) {
+  background-color: $color;
+  border: 1px solid $stroke;
+  padding: $padding;
+}
