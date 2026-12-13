@@ -17,6 +17,7 @@ public final class TemplateChecks {
     public static void main(String[] args) throws Exception {
         syntaxAndLayout();
         expressions();
+        scopedComposition();
         interpolationIsData();
         resourceValidation();
         budgetValidation();
@@ -88,6 +89,43 @@ public final class TemplateChecks {
         equal("}} %} &#", new TemplateEngine(id -> "<t>{{ '}} %} &#' }}</t>").render("stick:expr", Map.of()).text());
         equal("false", new TemplateEngine(id -> "<t>{{ false and (4 > 'x') }}</t>").render("stick:expr", Map.of()).text());
         equal("true", new TemplateEngine(id -> "<t>{{ true or (4 > 'x') }}</t>").render("stick:expr", Map.of()).text());
+    }
+
+    private static void scopedComposition() {
+        var engine = new TemplateEngine(Map.of(
+            "stick:layout", """
+                <panel>
+                  {% set title = user.name | upper %}
+                  {% include 'stick:card' with {title: title, "inner": {n: 2}} only %}
+                  {% include 'stick:card' with {title: 'second', inner: {n: 3}} %}
+                  {% include 'stick:empty' only %}
+                  {% for x in rows %}{% set title = x %}<loop>{{ title }}</loop>{% endfor %}
+                  <after>{{ title }} / {{ nested | default('not leaked') }}</after>
+                </panel>
+                """,
+            "stick:card","""
+                {% set nested = title | lower %}
+                <card title="{{ title }}" number="{{ inner.n }}" parent="{{ hidden | default('isolated') }}">{{ nested }}</card>
+                """,
+            "stick:empty","<empty>{{ hidden | default('none') }}</empty>"
+        )::get);
+        var root=engine.render("stick:layout", Map.of("user", Map.of("name", "Apple"), "hidden", "caller-only", "rows", List.of("one", "two")));
+        var children=root.children();
+        equal("APPLE",children.get(0).attrs().get("title"));
+        equal("2",children.get(0).attrs().get("number"));
+        equal("isolated",children.get(0).attrs().get("parent"));
+        equal("apple",children.get(0).text());
+        equal("caller-only",children.get(1).attrs().get("parent"));
+        equal("none",children.get(2).text());
+        equal("one",children.get(3).text());
+        equal("two",children.get(4).text());
+        equal("APPLE / not leaked",children.get(5).text());
+        equal("ok", new TemplateEngine(id -> "<t>{{ {a: 'ok'}.a }}</t>").render("stick:map",Map.of()).text());
+        equal("only", new TemplateEngine(id -> id.equals("stick:root") ?
+            "{% include 'stick:child' with {p: 'only'} %}" : "<t>{{ p }}</t>").render("stick:root",Map.of()).text());
+        rejects("Duplicate map key", () -> new TemplateEngine(id -> "<t>{{ {a: 1, 'a': 2}.a }}</t>").render("stick:map",Map.of()));
+        rejects("set name", () -> new TemplateEngine(id -> "<t>{% set loop = 1 %}</t>").render("stick:set",Map.of()));
+        rejects("set name", () -> new TemplateEngine(id -> "<t>{% set bad = %}</t>").render("stick:set",Map.of()));
     }
 
     private static void interpolationIsData() {

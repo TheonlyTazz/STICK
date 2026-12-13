@@ -4,18 +4,11 @@
   <text class="subtitle">Give a long item name a short code.</text>
 {% endblock %}
 {% block content %}
-  {% include "stick:demo/fields" %}
+  {% include "stick:demo/fields" with {alias: alias, query: query} only %}
   <text class="muted">{{ matchesCount }} matching items</text>
   <scroll-list class="results" key="results">
     {% for item in matches %}
-      <button key="{{ item.id }}" class="result" selected="{{ selected and item.id == selected.id }}"
-              action="pickItem" arg="{{ item.id }}" label="{{ item.name }}">
-        <item-icon item="{{ item.id }}" />
-        <column>
-          <text>{{ item.name }}</text>
-          <text class="small">{{ item.id }}</text>
-        </column>
-      </button>
+      {% include "stick:demo/item-row" with {item: item, selectedId: selected.id} only %}
     {% else %}
       <text class="muted">No matching items. Try another name.</text>
     {% endfor %}

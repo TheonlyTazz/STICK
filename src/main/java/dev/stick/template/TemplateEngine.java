@@ -44,6 +44,9 @@ public final class TemplateEngine {
     private static final Pattern FOR = Pattern.compile("([A-Za-z_][A-Za-z0-9_]{0,63})\\s+in\\s+(.+)", Pattern.DOTALL);
     private static final Pattern RESOURCE_ARG = Pattern.compile("(['\"])([^'\"]+)\\1(?:\\s+with\\s+(.+))?", Pattern.DOTALL);
 
+    private static final Pattern INCLUDE_ARG = Pattern.compile("(['\"])([^'\"]+)\\1(?:\\s+with\\s+(.+?))?(?:\\s+(only))?", Pattern.DOTALL);
+    private static final Pattern SET = Pattern.compile("([A-Za-z_][A-Za-z0-9_]{0,63})\\s*=\\s*(.+)", Pattern.DOTALL);
+
     private final Function<String, String> loader;
     private final ConcurrentHashMap<String, Cached> cache = new ConcurrentHashMap<>();
 
@@ -83,14 +86,15 @@ public final class TemplateEngine {
     private record Location(String id, int line, int column) {
         TemplateException fail(String reason) { return new TemplateException(id + ":" + line + ":" + column + ": " + reason); }
     }
-    private sealed interface Chunk permits Raw, Value, If, Loop, Include, Block {
+    private sealed interface Chunk permits Raw, Value, If, Loop, Include, Block, SetValue {
         Location loc();
     }
     private record Raw(Location loc, String value) implements Chunk {}
     private record Value(Location loc, Expression expression) implements Chunk {}
     private record If(Location loc, Expression guard, List<Chunk> yes, List<Chunk> no) implements Chunk {}
     private record Loop(Location loc, String name, Expression items, List<Chunk> body, List<Chunk> empty) implements Chunk {}
-    private record Include(Location loc, String id, Expression with) implements Chunk {}
+    private record Include(Location loc, String id, Expression with, boolean only) implements Chunk {}
+    private record SetValue(Location loc, String name, Expression value) implements Chunk {}
     private record Block(Location loc, String name, List<Chunk> body) implements Chunk {}
 
     private record Scope(Map<String, Object> bindings, Scope parent) {
@@ -226,7 +230,10 @@ public final class TemplateEngine {
         }
     }
 
-    private void renderChunks(List<Chunk> chunks, Scope scope, RenderContext ctx, Map<String, Block> overrides) {
+    private void renderChunks(List<Chunk> chunks, Scope inherited, RenderContext ctx, Map<String, Block> overrides) {
+        // Most fragments have no assignments. Create a lexical frame only on the first write.
+        Map<String,Object> locals = null;
+        Scope scope = inherited;
         if (ctx.chunkDepth >= MAX_DEPTH * 2) throw new TemplateException("Template rendering exceeds its nesting limit");
         ctx.chunkDepth++;
         try {
@@ -235,6 +242,13 @@ public final class TemplateEngine {
                 ctx.step(loc);
                 switch (chunk) {
                     case Raw raw -> ctx.append(raw.value, loc);
+                    case SetValue assignment -> {
+                        if (locals == null) {
+                            locals = new LinkedHashMap<>();
+                            scope = new Scope(locals, inherited);
+                        }
+                        locals.put(assignment.name, assignment.value.evaluate(scope));
+                    }
                     case Value value -> ctx.interpolate(string(value.expression.evaluate(scope), loc), loc);
                     case If branch -> renderChunks(truth(branch.guard.evaluate(scope)) ? branch.yes : branch.no, scope, ctx, overrides);
                     case Loop loop -> {
@@ -260,13 +274,13 @@ public final class TemplateEngine {
                         }
                     }
                     case Include include -> {
-                        Scope included = scope;
+                        Scope included = include.only ? new Scope(Map.of(), null) : scope;
                         if (include.with != null) {
                             Object value = include.with.evaluate(scope);
                             if (!(value instanceof Map<?, ?>)) throw loc.fail("Include 'with' expects a map");
                             @SuppressWarnings("unchecked")
                             Map<String, Object> bindings = (Map<String, Object>) value;
-                            included = new Scope(bindings, scope);
+                            included = new Scope(bindings, include.only ? null : scope);
                         }
                         renderDocument(include.id, included, ctx);
                     }
@@ -446,11 +460,17 @@ public final class TemplateEngine {
                                 body.add(new Loop(t.loc, m.group(1), items, inner, empty));
                             }
                             case "include" -> {
-                                Matcher m = RESOURCE_ARG.matcher(args);
-                                if (!m.matches()) throw t.loc.fail("Expected: include \"namespace:path\" [with expression]");
+                                Matcher m = INCLUDE_ARG.matcher(args);
+                                if (!m.matches()) throw t.loc.fail("Expected: include \"namespace:path\" [with expression] [only]");
                                 String path = resource(m.group(2), t.loc);
                                 var with = m.group(3) == null ? null : expression(m.group(3), t.loc);
-                                body.add(new Include(t.loc, path, with));
+                                body.add(new Include(t.loc, path, with, m.group(4) != null));
+                            }
+                            case "set" -> {
+                                Matcher m = SET.matcher(args);
+                                if (!m.matches() || List.of("loop","true","false","null","none","and","or","not","is","defined").contains(m.group(1)))
+                                    throw t.loc.fail("Expected: set name = expression");
+                                body.add(new SetValue(t.loc, m.group(1), expression(m.group(2), t.loc)));
                             }
                             case "extends" -> {
                                 Matcher m = RESOURCE_ARG.matcher(args);
@@ -531,11 +551,16 @@ public final class TemplateEngine {
                 char closing = sigil == '{' ? '}' : sigil;
                 int close = -1;
                 char quote = 0;
+                int maps = 0;
                 for (i += 2; i + 1 < source.length(); i++) {
                     char ch = source.charAt(i);
                     if (quote != 0) {
                         if (ch == '\\') i++;
                         else if (ch == quote) quote = 0;
+                    } else if (sigil == '{' && ch == '{') {
+                        maps++;
+                    } else if (sigil == '{' && ch == '}' && maps > 0) {
+                        maps--;
                     } else if (ch == closing && source.charAt(i + 1) == '}') {
                         close = i;
                         i += 2;
@@ -683,6 +708,7 @@ public final class TemplateEngine {
         }
 
         private Expression primary() {
+            if (accept("{")) return mapLiteral();
             if (accept("(")) {
                 Expression inner = or();
                 need(")");
@@ -701,6 +727,30 @@ public final class TemplateEngine {
                     default -> s -> s.get(t.text);
                 };
                 default -> throw loc.fail("Expected an expression value, not '" + t.text + "'");
+            };
+        }
+
+        private Expression mapLiteral() {
+            var fields = new LinkedHashMap<String,Expression>();
+            if (!accept("}")) {
+                while (true) {
+                    var key = head();
+                    if (key.kind != ExprKind.WORD && key.kind != ExprKind.TEXT)
+                        throw loc.fail("Expected a text key in map literal");
+                    index++;
+                    String name = key.kind == ExprKind.TEXT ? (String) key.value : key.text;
+                    if (name.length() > 256) throw loc.fail("Map key is too long");
+                    need(":");
+                    if (fields.putIfAbsent(name, or()) != null) throw loc.fail("Duplicate map key '" + name + "'");
+                    if (accept("}")) break;
+                    need(",");
+                    if (accept("}")) break;
+                }
+            }
+            return scope -> {
+                var out = new LinkedHashMap<String,Object>();
+                fields.forEach((name, value) -> out.put(name, value.evaluate(scope)));
+                return Collections.unmodifiableMap(out);
             };
         }
 
@@ -762,7 +812,7 @@ public final class TemplateEngine {
                     String name = text.substring(start, i);
                     if (name.length() > 64) throw loc.fail("Expression name is too long");
                     out.add(new ExprToken(ExprKind.WORD, name, null));
-                } else if ("()[]!.=<>|".indexOf(ch) >= 0) {
+                } else if ("()[]{}:,.!=<>|".indexOf(ch) >= 0) {
                     if ("!=<>".indexOf(ch) >= 0 && i < text.length() && text.charAt(i) == '=') i++;
                     out.add(new ExprToken(ExprKind.SYMBOL, text.substring(start, i), null));
                 } else throw loc.fail("Unsupported character in expression: '" + ch + "'");

@@ -4,7 +4,7 @@
 
 ## Try the packaged mod
 
-Put `stick-0.1.0-alpha.1.jar` in the matching NeoForge instance's `mods` folder. Load a world and run **`/stick demo`**. The client command does not need server permissions. Select a registry item, type `@gap`, then click **Save alias**. The preview uses a native Minecraft item stack. The demo writes a local `config/stick/demo-aliases.txt` file; it does not install ICON, intercept chat, or affect server state.
+Put `stick-0.1.0-alpha.2.jar` in the matching NeoForge instance's `mods` folder. Load a world and run **`/stick demo`**. The client command does not need server permissions. Select a registry item, type `@gap`, then click **Save alias**. The preview uses a native Minecraft item stack. The demo writes a local `config/stick/demo-aliases.txt` file; it does not install ICON, intercept chat, or affect server state.
 
 ## Write a screen
 
@@ -24,6 +24,16 @@ Put `stick-0.1.0-alpha.1.jar` in the matching NeoForge instance's `mods` folder.
 ```
 
 See the bundled [alias editor](src/main/resources/assets/stick/stick/demo/alias.stick) and [Java controller](src/main/java/dev/stick/client/StickClient.java) for complete working examples. The template syntax is a subset inspired by Twig and Blade; arbitrary PHP/Twig/Laravel templates are not compatible.
+
+### Reusable components
+
+Pass named data into a reusable widget fragment with `include … with … only`. The fragment cannot read the caller’s other bindings. This follows [Twig’s explicit include scope](https://twig.symfony.com/doc/3.x/tags/include.html) without adding arbitrary template callbacks.
+
+```twig
+{% include "example:item-row" with {item: row, selectedId: selection.id} only %}
+```
+
+A fragment can use `{% set picked = item.id == selectedId %}` to name a derived value. Simple assignments are local to the current STICK render sequence, so loop iterations, branches, includes, and block bodies cannot write back into the caller. Map literals can use named or quoted keys. All values remain escaped or bound as data.
 
 ### Template and style contracts
 

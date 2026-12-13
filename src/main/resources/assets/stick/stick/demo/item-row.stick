@@ -1,0 +1,10 @@
+{# A reusable native item result, with only its explicit data props in scope. #}
+{% set picked = item.id == selectedId %}
+<button key="{{ item.id }}" class="result" selected="{{ picked }}"
+        action="pickItem" arg="{{ item.id }}" label="{{ item.name }}">
+  <item-icon item="{{ item.id }}" />
+  <column>
+    <text>{{ item.name }}</text>
+    <text class="small">{{ item.id }}</text>
+  </column>
+</button>
