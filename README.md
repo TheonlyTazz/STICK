@@ -1,6 +1,48 @@
 # STICK
 
-Styles, Templates & In-game Component Kit. A native UI library for Minecraft Java Edition.
-Initial target: Minecraft 26.1.2, NeoForge 26.1.2.130, JDK 25.
+**Styles, Templates & In-game Component Kit** is a Java UI library mod for **Minecraft 26.1.2**, **NeoForge 26.1.2.130**, and **Java 25**. Write layouts like Twig or Blade, theme them with real SCSS, and connect them to explicit Java state and actions. Minecraft renders the widgets; there is no embedded browser or player-side Sass compiler.
 
-Run `./gradlew build` with JDK 25, or `./gradlew runClient` to launch Minecraft in development.
+## Try the packaged mod
+
+Put `stick-0.1.0-alpha.1.jar` in the matching NeoForge instance's `mods` folder. Load a world and run **`/stick demo`**. The client command does not need server permissions. Select a registry item, type `@gap`, then click **Save alias**. The preview uses a native Minecraft item stack. The demo writes a local `config/stick/demo-aliases.txt` file; it does not install ICON, intercept chat, or affect server state.
+
+## Write a screen
+
+1. Place `<path>.stick` and compiled `<path>.css` under `assets/<modid>/stick/`. Reference the assets as `modid:<path>` without file extensions.
+2. In client code, call `StickUi.open(Definition, Controller)`. The definition selects a template and stylesheet. The controller supplies a snapshot of safe Java values, allowlisted writable model names, and named actions. Supply the fourth controller map to register custom renderers under namespaced IDs.
+3. Put keys on interactive controls to preserve their native input instance across rerenders. Set a text field's `model` to a registered writer and bind its `value` to the corresponding snapshot property. Use `StickUi.refresh(screen)` on the client thread if external state changes.
+4. Arbitrary visual overlays and inventory/container behavior are outside this first version. Revalidate privileged actions on the server in a downstream mod; hiding a button does not enforce permissions.
+
+```twig
+{% extends "example:settings" %}
+{% block content %}
+  <text-field key="name" model="name" value="{{ name }}" label="Name" />
+  {% if name %}
+    <button class="primary" key="save" action="save">Save</button>
+  {% endif %}
+{% endblock %}
+```
+
+See the bundled [alias editor](src/main/resources/assets/stick/stick/demo/alias.stick) and [Java controller](src/main/java/dev/stick/client/StickClient.java) for complete working examples. The template syntax is a subset inspired by Twig and Blade; arbitrary PHP/Twig/Laravel templates are not compatible.
+
+### Template and style contracts
+
+- Templates support includes, inheritance/blocks, escaped interpolation, conditionals, loops with stable row keys, property/index lookup, and a small set of explicit filters. Values cannot create markup or invoke Java. The engine rejects external XML declarations and imposes size, depth, and evaluation limits.
+- Built-in widgets: screen/panel, row/column, text, text field, button, item icon, scroll list and spacer. `widget` embeds a registered Java renderer and can expose a named activation action. Buttons and text fields use Minecraft focus, editing and narration.
+- The CSS parser supports tag, class and ID selectors, descendant/child selectors, and basic states, with specificity and source order. The native adapter uses colors, borders, padding, gaps, logical dimensions, row alignment and clipping. It is not a browser CSS engine, and stylesheet parsing or Sass compilation never runs per frame.
+
+## Build and test
+
+```sh
+./gradlew build               # compile, package, and run executable Java checks
+./gradlew runGameTestServer   # run the three native STICK world tests
+./gradlew runClient           # Minecraft development client
+```
+
+GameTest writes `build/stick-gametest.xml`. The client smoke test is separate: open the demo, type an alias, change the filter, select a real item, save, and reopen to check the persisted count.
+
+## SCSS and live edits
+
+Run `npm ci` once for tooling, then `npm run styles` to compile the checked-in demo SCSS and `npm run styles:check` to detect stale packaged CSS. No Node tooling is required to build from the checked-in generated assets or to run the mod. See [the style tooling guide](tools/STYLES.md).
+
+For live template and CSS edits, run `./gradlew runClient -PstickDevResources=<directory>`. Use the layout `<directory>/stick/demo/alias.css` (and `alias.stick`, if overriding the template). STICK checks those files while the screen is open. Use the same keys to retain typed text and focus; invalid edits display a diagnostic and leave the last valid screen active. Use **Reload theme** to request a refresh manually.

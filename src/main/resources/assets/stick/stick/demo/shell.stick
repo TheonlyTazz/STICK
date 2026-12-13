@@ -1,0 +1,7 @@
+<panel class="alias-editor">
+  <column class="header">
+    <text class="eyebrow">STICK / ICON-STYLE DEMO</text>
+    {% block heading %}<text class="title">Template demo</text>{% endblock %}
+  </column>
+  {% block content %}{% endblock %}
+</panel>

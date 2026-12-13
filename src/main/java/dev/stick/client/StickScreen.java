@@ -1,0 +1,452 @@
+package dev.stick.client;
+
+import dev.stick.style.StyleSheet;
+import dev.stick.template.TemplateEngine.Node;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.ItemStack;
+import java.util.*;
+import java.util.function.Consumer;
+
+final class StickScreen extends Screen {
+    private static final Set<String> TAGS = Set.of("screen","panel","row","column","text","text-field",
+            "button","item-icon","scroll-list","widget","spacer");
+    private static final Set<String> LEAVES = Set.of("text","text-field","item-icon","spacer","widget");
+    private static final int PAPER = 0xfff5efff, EDGE = 0xff423955, FOCUS = 0xffffd479;
+    private static final int MAX_NODES = 1024;
+    private final StickUi.Definition definition;
+    private final StickUi.Controller controller;
+    private final Screen parent;
+    private final Map<String, AbstractWidget> widgets = new LinkedHashMap<>();
+    private final Map<String,Integer> scroll = new HashMap<>();
+    private final Map<String, ItemStack> icons = new HashMap<>();
+    private Assets.Bundle bundle;
+    private Box root;
+    private String error = "";
+    private String observed = "";
+    private boolean dirty, pending;
+    private int ticks;
+    private record Rect(int x,int y,int w,int h) {
+        boolean contains(double a,double b) {return a>=x && b>=y && a<x+w && b<y+h;}
+        boolean encloses(Rect r) {return r.x>=x && r.y>=y && r.x+r.w<=x+w && r.y+r.h<=y+h;}
+    }
+    private record Box(Node node, String key, Rect bounds, Map<String,String> css, Box parent, List<Box> children) {}
+
+    StickScreen(StickUi.Definition definition, StickUi.Controller controller, Screen parent) {
+        super(definition.title());
+        this.definition = definition; this.controller = controller; this.parent = parent;
+    }
+
+    @Override protected void init() {
+        if (bundle == null) {
+            var resources = Minecraft.getInstance().getResourceManager();
+            try { install(Assets.load(resources,definition)); }
+            catch (RuntimeException e) {
+                try { install(Assets.packaged(resources,definition)); }
+                catch (RuntimeException ignored) { /* Render a useful error even when packaged assets are invalid. */ }
+                error = compact(e);
+            }
+        } else invalidateView();
+    }
+
+    @Override public void tick() {
+        if (dirty && bundle != null) {
+            dirty = false;
+            try { rebuild(bundle.templates().render(definition.template(), controller.view().get()), bundle.style()); }
+            catch (RuntimeException e) { error=compact(e); }
+        }
+        if (++ticks % 10 == 0 && Assets.watchEnabled() && !pending) pollReload();
+    }
+
+    void invalidateView() { dirty = true; }
+
+    private void pollReload() {
+        pending = true;
+        var client=Minecraft.getInstance();
+        var resources=client.getResourceManager();
+        var prev=bundle == null ? Map.<String,String>of(definition.template()+".stick","",definition.stylesheet()+".css","")
+                : Map.copyOf(bundle.sources());
+        var previous=observed;
+        Thread.ofVirtual().name("stick-assets").start(() -> {
+            String next=Assets.fingerprint(resources,prev);
+            Assets.Bundle replacement=null;
+            RuntimeException problem=null;
+            if (!next.equals(previous)) {
+                try {replacement=Assets.load(resources,definition);}
+                catch(RuntimeException e) {problem=e;}
+            }
+            var ready=replacement;
+            var failure=problem;
+            client.execute(() -> {
+                pending=false;
+                if (client.screen != this || next.equals(previous)) return;
+                observed=next;
+                if(failure!=null) { error=compact(failure); return; }
+                try {install(ready);}
+                catch(RuntimeException e) {error=compact(e);}
+            });
+        });
+    }
+
+    void reloadAssets() {
+        try {install(Assets.load(Minecraft.getInstance().getResourceManager(), definition));}
+        catch(RuntimeException e) {error=compact(e);}
+    }
+
+    private void install(Assets.Bundle candidate) {
+        Node rendered=candidate.templates().render(definition.template(),controller.view().get());
+        rebuild(rendered,candidate.style());
+        bundle=candidate;
+        if (Assets.watchEnabled()) {
+            var all = new TreeMap<>(candidate.sources());
+            observed=String.join("\0",all.values())+"\0";
+        }
+        error="";
+    }
+
+    private void validate(Node node,int[] count,Set<String> explicit) {
+        if (++count[0] > MAX_NODES) throw new IllegalArgumentException("Screen exceeds " + MAX_NODES + " widgets");
+        if (!TAGS.contains(node.tag())) throw new IllegalArgumentException("Unknown widget: "+node.tag());
+        if (LEAVES.contains(node.tag()) && !node.children().isEmpty())
+            throw new IllegalArgumentException(node.tag()+" cannot contain other widgets");
+        var a=node.attrs();
+        var key=a.get("key");
+        if(key!=null && (key.isEmpty() || key.length()>160 || !explicit.add(key)))
+            throw new IllegalArgumentException("Invalid or duplicate widget key: "+key);
+        if(node.tag().equals("text-field") && !controller.inputs().containsKey(a.getOrDefault("model","")))
+            throw new IllegalArgumentException("No registered writable model: "+a.get("model"));
+        if(node.tag().equals("button") && !controller.actions().containsKey(a.getOrDefault("action","")))
+            throw new IllegalArgumentException("No registered action: "+a.get("action"));
+        if(node.tag().equals("widget")) {
+            if(!controller.customWidgets().containsKey(a.getOrDefault("type","")))
+                throw new IllegalArgumentException("No registered custom widget: "+a.get("type"));
+            if(a.containsKey("action") && !controller.actions().containsKey(a.get("action")))
+                throw new IllegalArgumentException("No registered custom action: "+a.get("action"));
+        }
+        for(var child:node.children()) validate(child,count,explicit);
+    }
+
+    private void rebuild(Node node, StyleSheet style) {
+        validate(node,new int[]{0},new HashSet<>());
+        int avail=Math.max(1,width-16);
+        var css=style.resolve(List.of(element(node,Set.of())));
+        int w=Math.min(avail,Math.max(1,size(css,"width",avail,Math.min(352,avail))));
+        int h=measure(node, style, List.of(), w, height, 0);
+        int x=(width-w)/2, y=Math.max(8,(height-h)/2);
+        var layout=place(node,style,List.of(),null,"root",x,y,w,h,0);
+        var focus=getFocused();
+        var prev = new LinkedHashMap<>(widgets);
+        clearWidgets();
+        widgets.clear();
+        root=layout;
+        installWidgets(layout,style,prev,new Rect(0,0,width,height));
+        if (focus instanceof AbstractWidget aw && aw.visible && widgets.containsValue(aw)) setFocused(aw);
+        else clearFocus();
+        if (icons.size()>256) icons.clear();
+    }
+
+    private static StyleSheet.Element element(Node n, Set<String> states) {
+        var attrs=n.attrs();
+        var classes=new HashSet<String>();
+        for(String c:attrs.getOrDefault("class","").split("\\s+")) if (!c.isEmpty()) classes.add(c);
+        var all = new HashSet<>(states);
+        if(flag(n,"disabled")) all.add("disabled");
+        if(flag(n,"selected")) all.add("selected");
+        if(flag(n,"checked")) all.add("checked");
+        return new StyleSheet.Element(n.tag(),attrs.getOrDefault("id",""),classes,all);
+    }
+
+    private static boolean flag(Node n,String name) { return Boolean.parseBoolean(n.attrs().get(name)); }
+    private static int px(String s,int scale,int fallback) {
+        if(s==null || s.equals("auto")) return fallback;
+        try {
+            if(s.endsWith("%")) return (int)Math.round(scale*Double.parseDouble(s.substring(0,s.length()-1))/100d);
+            if(s.endsWith("px")) s=s.substring(0,s.length()-2);
+            return Math.max(0,Math.min(16384,(int)Math.round(Double.parseDouble(s))));
+        } catch(NumberFormatException e) { return fallback; }
+    }
+    private static int size(Map<String,String> css,String key,int available,int fallback) {
+        var declared=px(css.get(key),available,fallback);
+        int min=px(css.get("min-"+key),available,0);
+        int max=px(css.get("max-"+key),available,16384);
+        return Math.max(min,Math.min(max,declared));
+    }
+    private static int color(Map<String,String> css,String key,int fallback) {
+        String s=css.get(key);
+        return s==null?fallback:StyleSheet.argb(s);
+    }
+    private static int[] insets(Map<String,String> css) {
+        var p=css.getOrDefault("padding","0").split("\\s+");
+        int a=px(p[0],0,0),b=p.length>1?px(p[1],0,0):a,c=p.length>2?px(p[2],0,0):a,e=p.length>3?px(p[3],0,0):b;
+        return new int[]{a,b,c,e};
+    }
+    private static List<StyleSheet.Element> path(List<StyleSheet.Element> prefix, StyleSheet.Element e) {
+        var out=new ArrayList<>(prefix);out.add(e);return out;
+    }
+    private static boolean horizontal(Node n) {
+        return n.tag().equals("row") || n.tag().equals("button");
+    }
+    private int[] widths(Node n, StyleSheet style, List<StyleSheet.Element> path,int available,int gap) {
+        int count=n.children().size();
+        int[] widths=new int[count];
+        int fixed=0, flex=0;
+        for(int i=0;i<count;i++) {
+            Node c=n.children().get(i);
+            var cs=style.resolve(path(path,element(c,Set.of())));
+            int natural=switch(c.tag()) {
+                case "item-icon" -> 16;
+                case "text" -> font.width(c.text());
+                default -> -1;
+            };
+            var requested=cs.get("width");
+            widths[i]=requested==null?natural:px(requested,available,natural);
+            if (widths[i]<0) flex++; else fixed+=widths[i];
+        }
+        int remain=Math.max(0,available-fixed-Math.max(0,count-1)*gap);
+        for(int i=0;i<count;i++) if(widths[i]<0) {
+            int split=remain/flex--; widths[i]=split; remain-=split;
+        }
+        return widths;
+    }
+    private int measure(Node n,StyleSheet style,List<StyleSheet.Element> prefix,int w,int available,int depth) {
+        if(depth>32) throw new IllegalArgumentException("Widget layout nesting exceeds 32");
+        var ps=path(prefix,element(n,Set.of()));
+        var css=style.resolve(ps);
+        int[] p=insets(css);
+        int asked=size(css,"height",available,-1);
+        if (css.containsKey("height") && !css.get("height").equals("auto")) return Math.max(1,asked);
+        int base=switch(n.tag()) {
+            case "text" -> Math.max(font.lineHeight,px(css.get("font-size"),0,font.lineHeight));
+            case "item-icon" -> 16;
+            case "button","text-field" -> 20;
+            case "widget" -> 54;
+            case "spacer" -> 6;
+            default -> 0;
+        };
+        int gap=px(css.get("gap"),0,2);
+        int inner=Math.max(1,w-p[1]-p[3]);
+        if(horizontal(n)) {
+            int[] ws=widths(n,style,ps,inner,gap);
+            for(int i=0;i<ws.length;i++) base=Math.max(base,measure(n.children().get(i),style,ps,ws[i],available,depth+1));
+        } else {
+            for(Node child:n.children()) base+=measure(child,style,ps,inner,available,depth+1);
+            base+=Math.max(0,n.children().size()-1)*gap;
+        }
+        if(n.tag().equals("scroll-list")) base=Math.min(base,96);
+        return Math.max(1,size(css,"height",available,base+p[0]+p[2]));
+    }
+    private Box place(Node n,StyleSheet style,List<StyleSheet.Element> prefix,Box parent,String key,
+                      int x,int y,int w,int h,int depth) {
+        var ps=path(prefix,element(n,Set.of()));
+        var css=style.resolve(ps);
+        var children=new ArrayList<Box>();
+        var box=new Box(n,n.attrs().getOrDefault("key",key),new Rect(x,y,w,h),css,parent,children);
+        int[] p=insets(css);
+        int gx=x+p[3], gy=y+p[0], inner=Math.max(1,w-p[1]-p[3]);
+        int gap=px(css.get("gap"),0,2);
+        var ns=n.children();
+        if(horizontal(n)) {
+            int[] ws=widths(n,style,ps,inner,gap);
+            int total=Arrays.stream(ws).sum()+Math.max(0,ws.length-1)*gap;
+            String justify=css.getOrDefault("justify-content","start");
+            if(justify.equals("center")) gx+=Math.max(0,(inner-total)/2);
+            if(justify.equals("end")||justify.equals("flex-end")) gx+=Math.max(0,inner-total);
+            if(justify.equals("space-between")&&ws.length>1) gap+=Math.max(0,inner-total)/(ws.length-1);
+            for(int i=0;i<ns.size();i++) {
+                int cw=Math.max(1,Math.min(ws[i],x+w-p[1]-gx));
+                int ch=measure(ns.get(i),style,ps,cw,h,depth+1);
+                int free=Math.max(0,h-p[0]-p[2]-ch);
+                String align=css.getOrDefault("align-items",n.tag().equals("button")?"center":"start");
+                int cy=gy+(align.equals("center")?free/2:align.equals("end")||align.equals("flex-end")?free:0);
+                if(cw>0 && gx<x+w) children.add(place(ns.get(i),style,ps,box,key+"/"+i,gx,cy,cw,ch,depth+1));
+                gx+=ws[i]+gap;
+            }
+        } else {
+            var heights=new ArrayList<Integer>();
+            int total=0;
+            for(Node child:ns) {int ch=measure(child,style,ps,inner,h,depth+1);heights.add(ch);total+=ch+gap;}
+            total=Math.max(0,total-gap);
+            if(n.tag().equals("scroll-list") || parent==null && h>height-16) {
+                int viewH=n.tag().equals("scroll-list")?h:height-16;
+                int max=Math.max(0,total-viewH+p[0]+p[2]);
+                int current=Math.min(max,scroll.getOrDefault(box.key,0));
+                if(current==0) scroll.remove(box.key); else scroll.put(box.key,current);
+                gy-=current;
+            }
+            for(int i=0;i<ns.size();i++) {
+                Node child=ns.get(i);
+                int ch=heights.get(i);
+                var cs=style.resolve(path(ps,element(child,Set.of())));
+                int cw=Math.max(1,Math.min(inner,size(cs,"width",inner,inner)));
+                children.add(place(child,style,ps,box,key+"/"+i,gx,gy,cw,ch,depth+1));
+                gy+=ch+gap;
+            }
+        }
+        return box;
+    }
+
+    private void installWidgets(Box box,StyleSheet style,Map<String,AbstractWidget> previous,Rect clip) {
+        var r=box.bounds;
+        if(box.node.tag().equals("scroll-list")) clip=intersection(clip,r);
+        var a=box.node.attrs();
+        boolean visible=clip.encloses(r);
+        boolean disabled=flag(box.node,"disabled");
+        if(box.node.tag().equals("text-field")) {
+            var old=previous.get(box.key);
+            var f=old instanceof EditBox e?e:new EditBox(font,r.x+4,r.y+4,Math.max(1,r.w-8),Math.max(1,r.h-8),Component.literal(a.getOrDefault("label","Input")));
+            f.setResponder(null);
+            f.setRectangle(Math.max(1,r.w-8),Math.max(1,r.h-8),r.x+4,r.y+4);
+            f.setMessage(Component.literal(a.getOrDefault("label","Input")));
+            f.setHint(Component.literal(a.getOrDefault("placeholder","")));
+            f.setMaxLength(Math.max(1,Math.min(256,px(a.get("max-length"),0,96))));
+            f.setBordered(false);
+            f.setTextColor(color(box.css,"color",PAPER));
+            f.setEditable(!disabled);
+            f.setVisible(visible);
+            f.active=!disabled;
+            String value=a.getOrDefault("value","");
+            if(!f.getValue().equals(value)) f.setValue(value);
+            f.setResponder(text -> run(controller.inputs(),a.get("model"),text));
+            widgets.put(box.key,addWidget(f));
+        } else if(box.node.tag().equals("button") || box.node.tag().equals("widget") && a.containsKey("action")) {
+            var old=previous.get(box.key);
+            var button=old instanceof ActionButton b?b:new ActionButton();
+            button.setRectangle(r.w,r.h,r.x,r.y);
+            button.setMessage(Component.literal(a.getOrDefault("label",caption(box.node))));
+            button.callback=()->run(controller.actions(),a.get("action"),a.getOrDefault("arg",""));
+            button.active=!disabled;button.visible=visible;
+            widgets.put(box.key,addWidget(button));
+        }
+        for(Box child:box.children) installWidgets(child,style,previous,clip);
+    }
+
+    private static String caption(Node n) {
+        if(!n.text().isBlank()) return n.text();
+        for(Node c:n.children()) {String text=caption(c);if(!text.isBlank()) return text;}
+        return "";
+    }
+
+    private void run(Map<String,Consumer<String>> handlers,String name,String value) {
+        try {
+            var handler=handlers.get(name);
+            if(handler==null) throw new IllegalArgumentException("No registered handler for "+name);
+            handler.accept(value);
+            dirty=true;
+        } catch (RuntimeException e) {error=compact(e);}
+    }
+
+    private static Rect intersection(Rect a, Rect b) {
+        int x=Math.max(a.x,b.x),y=Math.max(a.y,b.y);
+        return new Rect(x,y,Math.max(0,Math.min(a.x+a.w,b.x+b.w)-x),Math.max(0,Math.min(a.y+a.h,b.y+b.h)-y));
+    }
+    private static String compact(Throwable error) {
+        String s=Objects.toString(error.getMessage(),error.getClass().getSimpleName()).replaceAll("[\\r\\n]+"," ");
+        return s.substring(0,Math.min(s.length(),260));
+    }
+
+    @Override public void extractRenderState(GuiGraphicsExtractor graphics,int mouseX,int mouseY,float partial) {
+        graphics.fill(0,0,width,height,0x990c0912);
+        if(root!=null) {
+            graphics.enableScissor(0,0,width,height);
+            paint(graphics,root,mouseX,mouseY,partial);
+            graphics.disableScissor();
+        }
+        if(!error.isBlank()) {
+            graphics.fill(4,height-15,width-4,height-3,0xfe421b2a);
+            graphics.text(font,font.plainSubstrByWidth("STICK: "+error,Math.max(1,width-16)),8,height-13,0xffffccd5,true);
+        }
+    }
+
+    @Override public void extractBackground(GuiGraphicsExtractor g,int mx,int my,float dt) { }
+    private void paint(GuiGraphicsExtractor g,Box b,int mx,int my,float dt) {
+        Rect r=b.bounds;
+        if(r.y>=height||r.y+r.h<=0||r.x>=width||r.x+r.w<=0) return;
+        var controls=widgets.get(b.key);
+        boolean hover = r.contains(mx,my) && g.containsPointInScissor(mx,my);
+        boolean focus = controls!=null && controls.isFocused();
+        var flags=new HashSet<String>();
+        if(hover)flags.add("hover"); if(focus)flags.add("focus");
+        var css=b.css;
+        if(!flags.isEmpty() && bundle!=null) {
+            var lineage=new ArrayList<StyleSheet.Element>();
+            for(Box at=b;at!=null;at=at.parent) lineage.add(element(at.node,at==b?flags:Set.of()));
+            Collections.reverse(lineage);css=bundle.style().resolve(lineage);
+        }
+        var a=b.node.attrs();
+        var tag=b.node.tag();
+        boolean activator=tag.equals("button")||tag.equals("widget")&&a.containsKey("action");
+        int bg=color(css,"background-color",activator?0xff302942:tag.equals("text-field")?0xff171322:0);
+        int outline=color(css,"border-color",focus?FOCUS:EDGE);
+        int border=px(css.get("border-width"),0,activator||tag.equals("text-field")?1:0);
+        if(focus && border==0 && controls!=null)border=1;
+        if(bg!=0)g.fill(r.x,r.y,r.x+r.w,r.y+r.h,bg);
+        if(border>0) {
+            int t=Math.min(border,Math.min(r.w,r.h));
+            g.fill(r.x,r.y,r.x+r.w,r.y+t,outline);
+            g.fill(r.x,r.y+r.h-t,r.x+r.w,r.y+r.h,outline);
+            g.fill(r.x,r.y,r.x+t,r.y+r.h,outline);
+            g.fill(r.x+r.w-t,r.y,r.x+r.w,r.y+r.h,outline);
+        }
+        int c=color(css,"color",PAPER);
+        if(tag.equals("text") || tag.equals("button") && b.children.isEmpty()) {
+            int[] in=insets(css);
+            int max=Math.max(1,r.w-in[1]-in[3]-2);
+            String content=font.plainSubstrByWidth(b.node.text(),max);
+            int sy=r.y+(r.h-font.lineHeight)/2;
+            if(tag.equals("button")) g.centeredText(font,content,r.x+r.w/2,sy,c);
+            else g.text(font,content,r.x+in[3],sy,c,true);
+        } else if(tag.equals("item-icon")) {
+            var stack=icons.computeIfAbsent(a.getOrDefault("item",""),StickScreen::makeStack);
+            if(!stack.isEmpty()) {
+                g.item(stack,r.x+Math.max(0,(r.w-16)/2),r.y+Math.max(0,(r.h-16)/2));
+                if(hover && flag(b.node,"tooltip")) g.setTooltipForNextFrame(font,stack,mx,my);
+            }
+        } else if(tag.equals("widget")) {
+            try {controller.customWidgets().get(a.get("type")).draw(g,r.x,r.y,r.w,r.h,a);}
+            catch(RuntimeException e) {error=compact(e);}
+        }
+        if(controls instanceof EditBox) controls.extractRenderState(g,mx,my,dt);
+        if(tag.equals("scroll-list")) g.enableScissor(r.x,r.y,r.x+r.w,r.y+r.h);
+        for(var child:b.children) paint(g,child,mx,my,dt);
+        if(tag.equals("scroll-list")) g.disableScissor();
+    }
+    private static ItemStack makeStack(String item) {
+        var id=Identifier.tryParse(item);
+        return id==null?ItemStack.EMPTY:BuiltInRegistries.ITEM.get(id).map(h->new ItemStack(h.value())).orElse(ItemStack.EMPTY);
+    }
+
+    @Override public boolean mouseScrolled(double x,double y,double horizontal,double vertical) {
+        Box list=root==null?null:findScroll(root,x,y);
+        if(list!=null) {
+            int before=scroll.getOrDefault(list.key,0);
+            scroll.put(list.key,Math.max(0,before-(int)Math.signum(vertical)*25));
+            invalidateView();
+            return true;
+        }
+        if(root!=null && root.bounds.h>height-16) {
+            scroll.put(root.key,Math.max(0,scroll.getOrDefault(root.key,0)-(int)Math.signum(vertical)*25));
+            invalidateView(); return true;
+        }
+        return super.mouseScrolled(x,y,horizontal,vertical);
+    }
+    private static Box findScroll(Box b,double x,double y) {
+        if(!b.bounds.contains(x,y))return null;
+        for(Box child:b.children){Box found=findScroll(child,x,y);if(found!=null)return found;}
+        return b.node.tag().equals("scroll-list")?b:null;
+    }
+
+    @Override public boolean isPauseScreen() {return false;}
+    @Override public void onClose() { Minecraft.getInstance().setScreen(parent); }
+    private static final class ActionButton extends Button {
+        Runnable callback=()->{};
+        ActionButton(){super(0,0,1,1,Component.empty(),b->((ActionButton)b).callback.run(),DEFAULT_NARRATION);}
+        @Override protected void extractContents(GuiGraphicsExtractor g,int mx,int my,float dt) {}
+    }
+}

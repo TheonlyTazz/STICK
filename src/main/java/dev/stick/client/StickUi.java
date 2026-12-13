@@ -1,0 +1,59 @@
+package dev.stick.client;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+
+/** Client API. Construct/open on the Minecraft client thread. */
+public final class StickUi {
+    private StickUi() {}
+
+    public record Definition(Component title, String template, String stylesheet) {
+        public Definition {
+            Objects.requireNonNull(title);
+            Assets.id(template);
+            Assets.id(stylesheet);
+        }
+    }
+
+    /** Values may contain only maps, lists, and scalars. Action names and writable fields are explicit. */
+    public record Controller(Supplier<Map<String, ?>> view, Map<String, Consumer<String>> inputs,
+                             Map<String, Consumer<String>> actions, Map<String, CustomWidget> customWidgets) {
+        public Controller {
+            Objects.requireNonNull(view);
+            inputs = Map.copyOf(inputs);
+            actions = Map.copyOf(actions);
+            customWidgets = Map.copyOf(customWidgets);
+        }
+        public Controller(Supplier<Map<String, ?>> view, Map<String, Consumer<String>> inputs,
+                          Map<String, Consumer<String>> actions) {
+            this(view, inputs, actions, Map.of());
+        }
+    }
+
+    /** A mod-supplied renderer for a namespaced widget. The host retains input and layout. */
+    @FunctionalInterface
+    public interface CustomWidget {
+        void draw(GuiGraphicsExtractor graphics, int x, int y, int width, int height,
+                  Map<String, String> attributes);
+    }
+
+    public static Screen screen(Definition definition, Controller controller, Screen parent) {
+        return new StickScreen(definition, controller, parent);
+    }
+
+    public static void open(Definition definition, Controller controller) {
+        Minecraft client = Minecraft.getInstance();
+        client.setScreen(screen(definition, controller, client.screen));
+    }
+
+    /** Mark an externally updated controller dirty; call on the client thread. */
+    public static void refresh(Screen screen) {
+        if (screen instanceof StickScreen stick) stick.invalidateView();
+    }
+}

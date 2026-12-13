@@ -1,0 +1,37 @@
+{% extends "stick:demo/shell" %}
+{% block heading %}
+  <text class="title">Add an alias</text>
+  <text class="subtitle">Give a long item name a short code.</text>
+{% endblock %}
+{% block content %}
+  {% include "stick:demo/fields" %}
+  <text class="muted">{{ matchesCount }} matching items</text>
+  <scroll-list class="results" key="results">
+    {% for item in matches %}
+      <button key="{{ item.id }}" class="result" selected="{{ selected and item.id == selected.id }}"
+              action="pickItem" arg="{{ item.id }}" label="{{ item.name }}">
+        <item-icon item="{{ item.id }}" />
+        <column>
+          <text>{{ item.name }}</text>
+          <text class="small">{{ item.id }}</text>
+        </column>
+      </button>
+    {% else %}
+      <text class="muted">No matching items. Try another name.</text>
+    {% endfor %}
+  </scroll-list>
+  {% if selected %}
+    <row class="preview">
+      <item-icon item="{{ selected.id }}" tooltip="true" />
+      <text>Ready for the fight.</text>
+    </row>
+  {% else %}
+    <row class="preview"><text class="muted">Select an item to preview its icon.</text></row>
+  {% endif %}
+  {% if message %}<text class="success">{{ message }}</text>
+  {% else %}<text class="muted">{{ savedCount }} aliases saved locally</text>{% endif %}
+  <row class="footer">
+    <button class="secondary" action="reload" key="reload">Reload theme</button>
+    <button class="primary" action="saveAlias" disabled="{{ not canSave }}" key="save">Save alias</button>
+  </row>
+{% endblock %}

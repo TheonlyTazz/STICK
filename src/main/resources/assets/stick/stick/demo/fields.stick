@@ -1,0 +1,10 @@
+<row class="fields">
+  <column>
+    <text class="muted">Alias</text>
+    <text-field label="Alias" key="alias" model="alias" value="{{ alias }}" placeholder="@gap" max-length="22" />
+  </column>
+  <column>
+    <text class="muted">Find an item</text>
+    <text-field label="Find an item" key="query" model="query" value="{{ query }}" placeholder="Search..." />
+  </column>
+</row>

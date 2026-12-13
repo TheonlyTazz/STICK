@@ -1,0 +1,90 @@
+package dev.stick.client;
+
+import dev.stick.Stick;
+import dev.stick.demo.AliasBook;
+import net.minecraft.client.Minecraft;
+import net.minecraft.commands.Commands;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.fml.loading.FMLPaths;
+import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import java.util.*;
+
+@EventBusSubscriber(modid=Stick.ID,value=Dist.CLIENT)
+public final class StickClient {
+    private static final StickUi.Definition DEMO=new StickUi.Definition(Component.literal("STICK | Add an alias"),
+            "stick:demo/alias","stick:demo/alias");
+    private static boolean openQueued;
+    private StickClient() {}
+
+    @SubscribeEvent public static void register(RegisterClientCommandsEvent event) {
+        event.getDispatcher().register(Commands.literal("stick").executes(c->{openQueued=true;return 1;})
+                .then(Commands.literal("demo").executes(c->{openQueued=true;return 1;})));
+    }
+
+    @SubscribeEvent public static void onTick(ClientTickEvent.Post event) {
+        if (openQueued) { openQueued=false; open(); }
+    }
+
+    /** Opens the sample from integrations and client tests. */
+    public static void open() {
+        var client=Minecraft.getInstance();
+        client.execute(()->{
+            try {
+                Demo demo=new Demo(new AliasBook(FMLPaths.CONFIGDIR.get().resolve("stick/demo-aliases.txt")));
+                StickUi.open(DEMO,demo.controller());
+            } catch (Exception e) {
+                if(client.player!=null)client.gui.getChat().addClientSystemMessage(Component.literal("STICK: "+e.getMessage()));
+            }
+        });
+    }
+
+    private record Entry(String id, String label,Map<String,String> data,String search) {
+        Entry(String id,String label){this(id,label,Map.of("id",id,"name",label),(label+" "+id).toLowerCase(Locale.ROOT));}
+    }
+    private static final class Demo {
+        final AliasBook book;
+        final List<Entry> all;
+        String alias="",query="apple",message="";
+        Entry selected;
+        Demo(AliasBook book) {
+            this.book=book;
+            all=BuiltInRegistries.ITEM.stream().filter(item->!item.getDefaultInstance().isEmpty())
+                    .map(item->new Entry(BuiltInRegistries.ITEM.getKey(item).toString(),new ItemStack(item).getHoverName().getString()))
+                    .sorted(Comparator.comparing(Entry::label,String.CASE_INSENSITIVE_ORDER).thenComparing(Entry::id)).toList();
+        }
+        private List<Entry> matches() {
+            String[] words=query.strip().toLowerCase(Locale.ROOT).split("\\s+");
+            return all.stream().filter(e->Arrays.stream(words).allMatch(e.search::contains)).limit(40).toList();
+        }
+        Map<String,?> snapshot() {
+            var out=new LinkedHashMap<String,Object>();
+            var matches=matches();
+            out.put("alias",alias);out.put("query",query);out.put("matches",matches.stream().map(Entry::data).toList());
+            out.put("matchesCount",matches.size());out.put("selected",selected==null?null:selected.data);
+            out.put("canSave",selected!=null&&AliasBook.validAlias(alias));
+            out.put("message",message);out.put("savedCount",book.aliases().size());
+            return out;
+        }
+        StickUi.Controller controller(){
+            return new StickUi.Controller(this::snapshot,Map.of(
+                    "alias",value->{alias=value;message="";},"query",value->{query=value;message="";}),
+                    Map.of("pickItem",this::pick,"saveAlias",arg->save(),"reload",arg->{
+                        if(Minecraft.getInstance().screen instanceof StickScreen s)s.reloadAssets();
+                    }));
+        }
+        private void pick(String id) { selected=matches().stream().filter(e->e.id.equals(id)).findFirst().orElse(selected);message=""; }
+        private void save() {
+            if(selected==null || !AliasBook.validAlias(alias))return;
+            try {
+                book.save(alias,selected.id);
+                message="Saved :@"+AliasBook.normalize(alias)+":  →  "+selected.label;
+            } catch (Exception e) {throw new IllegalArgumentException("Could not save alias: "+e.getMessage(),e);}
+        }
+    }
+}

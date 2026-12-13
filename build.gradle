@@ -10,10 +10,16 @@ java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 neoForge {
     version = neo_version
     runs {
-        client { client() }
+        client {
+            client()
+            if (project.hasProperty('stickDevResources')) {
+                systemProperty 'stick.devResources', project.file(project.property('stickDevResources')).absolutePath
+            }
+        }
         gameTestServer {
             type = 'gameTestServer'
             systemProperty 'neoforge.enabledGameTestNamespaces', 'stick'
+            programArguments.addAll('--tests', 'stick:*', '--report', project.layout.buildDirectory.file('stick-gametest.xml').get().asFile.absolutePath)
         }
     }
     mods { stick { sourceSet(sourceSets.main) } }
@@ -31,3 +37,21 @@ def metadata = tasks.register('generateModMetadata', ProcessResources) {
 sourceSets.main.resources.srcDir(metadata)
 neoForge.ideSyncTask(metadata)
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+
+['TemplateChecks':'dev.stick.template.TemplateChecks',
+ 'StyleChecks':'dev.stick.style.StyleChecks',
+ 'AliasChecks':'dev.stick.demo.AliasChecks',
+ 'DemoResourceChecks':'dev.stick.demo.DemoResourceChecks'].each { taskId, entry ->
+    def job = tasks.register("run${taskId}", JavaExec) {
+        dependsOn(tasks.testClasses)
+        classpath = sourceSets.test.runtimeClasspath
+        mainClass = entry
+    }
+    tasks.check.configure { dependsOn(job) }
+}
+
+// These are dependency-free executable checks, not JUnit classes.
+tasks.test {
+    failOnNoDiscoveredTests = false
+    dependsOn('runTemplateChecks', 'runStyleChecks', 'runAliasChecks', 'runDemoResourceChecks')
+}
