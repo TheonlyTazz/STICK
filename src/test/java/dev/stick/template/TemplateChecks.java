@@ -34,6 +34,7 @@ public final class TemplateChecks {
         collectionTests();
         containmentExpressions();
         strictComparisons();
+        textEdgeComparisons();
         collectionFilters();
         endpointFilters();
         slicedCollections();
@@ -205,6 +206,20 @@ public final class TemplateChecks {
         rejects("Expected 'endwith'", () -> new TemplateEngine(id -> "<t>{% with %}{% endif %}</t>").validate("stick:bad"));
         rejects("stick:absent", () -> new TemplateEngine(id -> "stick:bad".equals(id) ?
             "<t>{% if false %}{% with only %}{% include 'stick:absent' %}{% endwith %}{% endif %}</t>" : null).validate("stick:bad"));
+    }
+
+    private static void textEdgeComparisons() {
+        var ctx=Map.of("itemId","minecraft:oak_slab","prefix","minecraft:","ends","friendly value");
+        equal("true/true",expressionText("itemId starts with prefix }}/{{ itemId ends with '_slab'",ctx));
+        equal("false/false",expressionText("itemId starts with 'Minecraft:' }}/{{ itemId ends with '_block'",ctx));
+        equal("true/true",expressionText("'🎮 STICK' starts with '🎮' }}/{{ 'STICK 🚀' ends with '🚀'",ctx));
+        equal("true/true",expressionText("'' starts with '' }}/{{ 'a' ends with ''",ctx));
+        equal("false/false/false",expressionText("missing starts with 's' }}/{{ itemId ends with null }}/{{ 123 ends with '3'",ctx));
+        equal("true",expressionText("itemId starts with 'MINECRAFT:' | lower and not itemId ends with '_block'",ctx));
+        equal("ok",expressionText("ends ends with 'value' ? 'ok' : 'no'",ctx));
+        equal("false",expressionText("itemId ends with '.*'",ctx));
+        rejects("Expected 'with'",()->expressionText("itemId ends '_slab'",ctx));
+        rejects("expression value",()->expressionText("itemId starts with",ctx));
     }
 
     private static void strictComparisons() {

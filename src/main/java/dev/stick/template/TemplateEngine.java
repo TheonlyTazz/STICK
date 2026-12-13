@@ -1132,6 +1132,13 @@ public final class TemplateEngine {
                     default -> throw error(test.offset, "Unknown template test '" + test.text + "'");
                 };
             }
+            if (head().kind == ExprKind.WORD && (head().text.equals("starts") || head().text.equals("ends"))) {
+                boolean prefix = accept("starts");
+                if (!prefix) need("ends");
+                need("with");
+                Expression right = filter();
+                return scope -> textEdge(left.evaluate(scope), right.evaluate(scope), prefix);
+            }
             if (accept("in")) {
                 Expression right = filter();
                 return scope -> contains(left.evaluate(scope), right.evaluate(scope), scope.context, loc);
@@ -1394,6 +1401,11 @@ public final class TemplateEngine {
         }
 
         private static boolean digit(char c) { return c >= '0' && c <= '9'; }
+    }
+
+    private static boolean textEdge(Object input, Object edge, boolean prefix) {
+        return input instanceof String text && edge instanceof String fragment
+                && (prefix ? text.startsWith(fragment) : text.endsWith(fragment));
     }
 
     private static boolean contains(Object needle, Object haystack, RenderContext ctx, Location loc) {

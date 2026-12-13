@@ -9,7 +9,7 @@
     {% set stripes = ["stripe-a", "stripe-b"] %}
     {% for itemId in choices | slice(pageStart ?? 0, pageLength ?? null) | keys %}
       <button key="{{ itemId }}" action="select" arg="{{ itemId }}" disabled="{{ itemId not in (allowed ?? (choices | keys)) }}"
-              label="{{ '{current} of {total}' | replace({'{current}': loop.index, '{total}': loop.length}) }}" class="{{ cycle(stripes, loop.index0) }}">{{ labels[itemId] }}</button>
+              native-item="{{ itemId starts with 'minecraft:' }}" label="{{ '{current} of {total}' | replace({'{current}': loop.index, '{total}': loop.length}) }}" class="{{ cycle(stripes, loop.index0) }}">{{ labels[itemId] }}</button>
     {% endfor %}
   {% endif %}
   {% include ["stick:optional/absent", "stick:optional/label"] %}

@@ -83,6 +83,8 @@ For a controller-owned toggle, bind a button's `checked` value to a boolean such
 
 Use [`in` and `not in`](https://twig.symfony.com/doc/3.x/templates.html#containment-operators) for checks such as `itemId in allowedItems`. This checks list elements, map values, or a case-sensitive text substring. For map keys, use `itemId in (items | keys)`. STICK doesn't use PHP coercion: text, booleans and numbers don't match each other, and text containment requires a text needle. Numeric decimals of the same value compare equal. Missing collections have no members. The tests inform UI state, not server permissions.
 
+Use literal [`starts with` and `ends with`](https://twig.symfony.com/doc/3.x/templates.html#containment-operators) for cases such as `itemId starts with 'minecraft:'` or `itemId ends with '_slab'`. Both are case-sensitive, require text on both sides, and return false for missing or non-text operands. They do not interpret regular expressions.
+
 ### Collection filters
 
 `choices | keys` returns the ordered map keys or zero-based list indices. `defaults | merge(overrides)` makes a shallow copy: two maps preserve the first map's key order and use the second map's values for matching keys; two lists concatenate. The inputs are unchanged. Mixed types are rejected, and both filters share a per-render collection limit. See Twig's [keys](https://twig.symfony.com/doc/3.x/filters/keys.html) and [merge](https://twig.symfony.com/doc/3.x/filters/merge.html).

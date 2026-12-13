@@ -120,6 +120,7 @@ public final class StickGameTests {
         test.assertValueEqual(page.attrs().get("key"), "minecraft:amethyst_block",
                 "Paging keeps the original registry key for the visible row");
         test.assertValueEqual(page.attrs().get("label"), "1 of 1", "Loop counters describe the visible page");
+        test.assertValueEqual(page.attrs().get("native-item"), "true", "The actual registry key has the vanilla namespace");
         var overrides = Map.of("minecraft:amethyst_block", "Selected shelf", "minecraft:diamond", "Not in world");
         var relabeled = engine.render("stick:keyed", Map.of("choices", choices, "overrides", overrides)).children()
                 .stream().filter(n -> n.tag().equals("button")).toList();
