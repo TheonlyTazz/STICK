@@ -71,6 +71,8 @@ Use [`slice`](https://twig.symfony.com/doc/3.x/filters/slice.html) for a bounded
 
 The alias demo pages the full registry search instead of truncating it. It reports the real matching range, keeps the selected item while you refine a search, and only sends one page of rows to the template. The live search and page navigation are controller actions, while STICK handles declarative button state and focus.
 
+For explicit null checks use [`is same as`](https://twig.symfony.com/doc/3.x/tests/sameas.html) (or `===`): `selection is same as(null)` is true for a supplied null, not an absent binding. Use `is not same as` or `!==` for the inverse. STICK keeps the existing `==`/ `!=` behavior, where missing and null match. Strict comparisons do not coerce strings, booleans or numbers. Numbers share one decimal type and compare by value; collections match only when they are the same value instance within a render.
+
 ### Containment tests
 
 Use [`in` and `not in`](https://twig.symfony.com/doc/3.x/templates.html#containment-operators) for checks such as `itemId in allowedItems`. This checks list elements, map values, or a case-sensitive text substring. For map keys, use `itemId in (items | keys)`. STICK doesn't use PHP coercion: text, booleans and numbers don't match each other, and text containment requires a text needle. Numeric decimals of the same value compare equal. Missing collections have no members. The tests inform UI state, not server permissions.

@@ -33,6 +33,7 @@ public final class TemplateChecks {
         conditionalValues();
         collectionTests();
         containmentExpressions();
+        strictComparisons();
         collectionFilters();
         endpointFilters();
         slicedCollections();
@@ -204,6 +205,25 @@ public final class TemplateChecks {
         rejects("Expected 'endwith'", () -> new TemplateEngine(id -> "<t>{% with %}{% endif %}</t>").validate("stick:bad"));
         rejects("stick:absent", () -> new TemplateEngine(id -> "stick:bad".equals(id) ?
             "<t>{% if false %}{% with only %}{% include 'stick:absent' %}{% endwith %}{% endif %}</t>" : null).validate("stick:bad"));
+    }
+
+    private static void strictComparisons() {
+        var ctx=new LinkedHashMap<String,Object>();
+        ctx.put("present",null);
+        ctx.put("keys",List.of("minecraft:oak"));
+        ctx.put("different",List.of("minecraft:oak"));
+        equal("true/false/true",expressionText("present === null }}/{{ missing === null }}/{{ missing !== null",ctx));
+        equal("true/false",expressionText("missing == null }}/{{ missing != null",ctx));
+        equal("true/false",expressionText("missing === absent }}/{{ missing !== absent",ctx));
+        equal("false/false/true",expressionText("false === 0 }}/{{ '1' === 1 }}/{{ 1.0 === 1",ctx));
+        equal("true/false",expressionText("keys === keys }}/{{ keys === different",ctx));
+        equal("false/true",expressionText("missing is same as(null) }}/{{ missing is not same as(null)",ctx));
+        equal("true/false",expressionText("present is same as(null) }}/{{ present is not same as(null)",ctx));
+        equal("yes",expressionText("present === null and not (missing === null) ? 'yes' : 'no'",ctx));
+        equal("true",expressionText("false is same as((false ?? true))",ctx));
+        rejects("Expected 'as'",()->expressionText("present is same(null)",ctx));
+        rejects("Expected '('",()->expressionText("present is same as null",ctx));
+        rejects("expression value",()->expressionText("present ===",ctx));
     }
 
     private static void containmentExpressions() {

@@ -1118,6 +1118,13 @@ public final class TemplateEngine {
                 return switch (test.text) {
                     case "defined" -> s -> (left.evaluate(s) != Missing.VALUE) != invert;
                     case "empty" -> s -> isEmpty(left.evaluate(s)) != invert;
+                    case "same" -> {
+                        need("as");
+                        need("(");
+                        Expression right = conditional();
+                        need(")");
+                        yield scope -> sameValue(left.evaluate(scope), right.evaluate(scope)) != invert;
+                    }
                     case "iterable" -> s -> {
                         Object value = left.evaluate(s);
                         return (value instanceof List<?> || value instanceof Map<?, ?>) != invert;
@@ -1136,9 +1143,11 @@ public final class TemplateEngine {
             }
             String operator = head().text;
             if (head().kind != ExprKind.SYMBOL
-                || !List.of("==", "!=", "<", ">", "<=", ">=").contains(operator)) return left;
+                || !List.of("==", "!=", "===", "!==", "<", ">", "<=", ">=").contains(operator)) return left;
             index++;
             Expression right = filter();
+            if (operator.equals("===") || operator.equals("!=="))
+                return s -> sameValue(left.evaluate(s), right.evaluate(s)) == operator.equals("===");
             return s -> compare(left.evaluate(s), right.evaluate(s), operator, loc);
         }
 
@@ -1372,7 +1381,10 @@ public final class TemplateEngine {
                     i++;
                     out.add(new ExprToken(ExprKind.SYMBOL, "??", null, start));
                 } else if ("()[]{}:,.!=<>|?".indexOf(ch) >= 0) {
-                    if ("!=<>".indexOf(ch) >= 0 && i < text.length() && text.charAt(i) == '=') i++;
+                    if ("!=<>".indexOf(ch) >= 0 && i < text.length() && text.charAt(i) == '=') {
+                        i++;
+                        if ((ch == '!' || ch == '=') && i < text.length() && text.charAt(i) == '=') i++;
+                    }
                     out.add(new ExprToken(ExprKind.SYMBOL, text.substring(start, i), null, start));
                 } else throw error(start, "Unsupported character in expression: '" + ch + "'");
                 if (out.size() > 192) throw error(start, "Expression exceeds its token limit");
@@ -1402,25 +1414,25 @@ public final class TemplateEngine {
         };
         for (Object candidate : entries) {
             ctx.step(loc);
-            if (needle instanceof BigDecimal a && candidate instanceof BigDecimal b) {
-                if (a.compareTo(b) == 0) return true;
-            } else if (needle != null && (needle instanceof Map<?,?> || needle instanceof List<?>)) {
-                if (needle == candidate) return true;
-            } else if (Objects.equals(needle,candidate)) return true;
+            if (sameValue(needle,candidate)) return true;
         }
         return false;
+    }
+
+    private static boolean sameValue(Object a, Object b) {
+        if (a == b) return true;
+        if (a instanceof BigDecimal first && b instanceof BigDecimal second)
+            return first.compareTo(second) == 0;
+        if (a instanceof Map<?,?> || b instanceof Map<?,?> || a instanceof List<?> || b instanceof List<?>)
+            return false; // Collections use render-local identity, not recursively compared data.
+        return Objects.equals(a,b);
     }
 
     private static boolean compare(Object a, Object b, String op, Location loc) {
         if (a == Missing.VALUE) a = null;
         if (b == Missing.VALUE) b = null;
         if (op.equals("==") || op.equals("!=")) {
-            boolean equal;
-            if (a instanceof BigDecimal an && b instanceof BigDecimal bn) equal = an.compareTo(bn) == 0;
-            else if (a instanceof Map<?, ?> || a instanceof List<?> || b instanceof Map<?, ?> || b instanceof List<?>)
-                equal = a == b;
-            else equal = Objects.equals(a, b);
-            return op.equals("==") == equal;
+            return op.equals("==") == sameValue(a,b);
         }
         if (a == null || b == null) return false;
         int n;
