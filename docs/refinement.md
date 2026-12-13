@@ -75,6 +75,8 @@ Alpha.21 adds ordered literal include candidates. Missing variants fall through,
 
 Alpha.22 lets a nested list refer to its enclosing loop's counters with `loop.parent.loop`. STICK exposes only engine-created iteration metadata, not arbitrary surrounding data, and isolated scopes hide that metadata unless explicitly passed.
 
+Alpha.23 adds bounded list literals and Twig-style `cycle(list, position)`. Native registry-derived button rows use it to pick alternating CSS classes without changing their stable action keys.
+
 ## Next candidates
 
 1. **Small windows and scaling:** expand in-game regression coverage across GUI scales, including long labels and dropdown-style controls.

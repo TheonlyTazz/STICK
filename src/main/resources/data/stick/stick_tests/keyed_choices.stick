@@ -6,9 +6,10 @@
   {% else %}
     {% set labels = choices | merge(overrides ?? {}) %}
     <text key="summary">{{ choices | join(", ", " and ") }}</text>
+    {% set stripes = ["stripe-a", "stripe-b"] %}
     {% for itemId in choices | keys %}
       <button key="{{ itemId }}" action="select" arg="{{ itemId }}"
-              label="{{ loop.index }} of {{ loop.length }}">{{ labels[itemId] }}</button>
+              label="{{ loop.index }} of {{ loop.length }}" class="{{ cycle(stripes, loop.index0) }}">{{ labels[itemId] }}</button>
     {% endfor %}
   {% endif %}
   {% include ["stick:optional/absent", "stick:optional/label"] only %}

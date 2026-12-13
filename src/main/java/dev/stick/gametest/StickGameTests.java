@@ -108,6 +108,8 @@ public final class StickGameTests {
         var rows = full.children().stream().filter(n -> n.tag().equals("button")).toList();
         test.assertValueEqual(rows.stream().map(n -> n.attrs().get("key")).toList(),
                 List.of("minecraft:bookshelf", "minecraft:amethyst_block"), "Key order follows the model");
+        test.assertValueEqual(rows.stream().map(n -> n.attrs().get("class")).toList(),
+                List.of("stripe-a", "stripe-b"), "Alternating row styles follow the observed iteration order");
         test.assertValueEqual(rows.getLast().attrs().get("arg"), "minecraft:amethyst_block",
                 "The stable registry key also becomes the action argument");
         var overrides = Map.of("minecraft:amethyst_block", "Selected shelf", "minecraft:diamond", "Not in world");

@@ -1060,6 +1060,7 @@ public final class TemplateEngine {
 
         private Expression primary() {
             if (accept("{")) return mapLiteral();
+            if (accept("[")) return listLiteral();
             if (accept("(")) {
                 Expression inner = coalesce();
                 need(")");
@@ -1074,10 +1075,41 @@ public final class TemplateEngine {
                     case "true" -> ignored -> true;
                     case "false" -> ignored -> false;
                     case "null", "none" -> ignored -> null;
+                    case "cycle" -> {
+                        if (!accept("(")) yield scope -> scope.get("cycle");
+                        Expression values = coalesce();
+                        need(",");
+                        Expression position = coalesce();
+                        need(")");
+                        yield scope -> cycle(values.evaluate(scope), position.evaluate(scope), loc);
+                    }
                     case "not", "and", "or", "is", "defined" -> throw loc.fail("Expected an expression value, not '" + t.text + "'");
                     default -> s -> s.get(t.text);
                 };
                 default -> throw loc.fail("Expected an expression value, not '" + t.text + "'");
+            };
+        }
+
+        private Expression listLiteral() {
+            var entries = new ArrayList<Expression>();
+            if (!accept("]")) {
+                while (true) {
+                    if (entries.size()==64) throw loc.fail("List literal supports at most 64 items");
+                    entries.add(coalesce());
+                    if (accept("]")) break;
+                    need(",");
+                    if (accept("]")) break;
+                }
+            }
+            return scope -> {
+                scope.context.deriveCollection(entries.size(),loc);
+                if (entries.isEmpty()) return List.of();
+                var out = new ArrayList<Object>(entries.size());
+                for (Expression entry:entries) {
+                    Object value=entry.evaluate(scope);
+                    out.add(value==Missing.VALUE?null:value);
+                }
+                return Collections.unmodifiableList(out);
             };
         }
 
@@ -1238,6 +1270,20 @@ public final class TemplateEngine {
             return Collections.unmodifiableList(result);
         }
         throw loc.fail("'keys' expects a list or map");
+    }
+
+    private static Object cycle(Object values, Object position, Location loc) {
+        if (!(values instanceof List<?> list) || list.isEmpty())
+            throw loc.fail("'cycle' expects a nonempty list");
+        if (!(position instanceof BigDecimal index))
+            throw loc.fail("'cycle' position must be a nonnegative whole number");
+        try {
+            long i=index.longValueExact();
+            if(i>=0)return list.get((int)(i%list.size()));
+        } catch(ArithmeticException ignored) {
+            // Fractions and values outside the supported index range are not positions.
+        }
+        throw loc.fail("'cycle' position must be a nonnegative whole number");
     }
 
     private static String joinSeparator(Object value, Location loc) {

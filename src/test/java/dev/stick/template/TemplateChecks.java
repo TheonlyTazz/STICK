@@ -21,6 +21,7 @@ public final class TemplateChecks {
         expressions();
         keyedLoops();
         nestedLoopMetadata();
+        cycleValues();
         withBlocks();
         scopedComposition();
         optionalIncludes();
@@ -360,6 +361,20 @@ public final class TemplateChecks {
             {{ loop.parent.loop.parent.loop.index }}.{{ loop.parent.loop.index }}.{{ loop.index }}
             {% endfor %}{% endfor %}{% endfor %}</t>
             """).render("stick:three",Map.of("rows",List.of("oak"))).text());
+    }
+
+    private static void cycleValues() {
+        var ctx = Map.of("name","Tazz","cycle","binding");
+        equal("A/B/A",expressionText("cycle(['A','B'],0) }}/{{ cycle(['A','B'],1) }}/{{ cycle(['A','B'],2)",ctx));
+        equal("Tazz/binding/0",expressionText("[name,null,][0] }}/{{ cycle }}/{{ [] | length",ctx));
+        equal("B/true/true",expressionText("cycle(['A','B'],9223372036854775807) }}/{{ [null][0] is defined }}/{{ [missing][0] is empty",ctx));
+        equal("inner",expressionText("cycle([[name],['inner']],1)[0]",ctx));
+        rejects("nonempty list",()->expressionText("cycle([],0)",ctx));
+        rejects("nonempty list",()->expressionText("cycle({a:'A'},0)",ctx));
+        rejects("nonnegative whole number",()->expressionText("cycle(['a'],-1)",ctx));
+        rejects("nonnegative whole number",()->expressionText("cycle(['a'],1.5)",ctx));
+        rejects("nonnegative whole number",()->expressionText("cycle(['a'],'1')",ctx));
+        rejects("at most 64",()->expressionText("["+String.join(",",java.util.Collections.nCopies(65,"0"))+"] | length",ctx));
     }
 
     private static void scopedComposition() {
