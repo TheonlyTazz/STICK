@@ -74,7 +74,7 @@ public final class TemplateEngine {
         @SuppressWarnings("unchecked")
         Map<String, Object> model = (Map<String, Object>) copy(Objects.requireNonNull(values), 0, new int[] {0, 0});
         var ctx = new RenderContext();
-        renderDocument(id, new Scope(model, null), ctx);
+        renderDocument(id, new Scope(model, null, ctx), ctx);
         return readXml(id, ctx);
     }
 
@@ -166,7 +166,7 @@ public final class TemplateEngine {
         return map.containsKey(key) ? map.get(key) : Missing.VALUE;
     }
 
-    private record Scope(Map<String, Object> bindings, Scope parent) {
+    private record Scope(Map<String, Object> bindings, Scope parent, RenderContext context) {
         Object get(String key) {
             for (Scope cursor = this; cursor != null; cursor = cursor.parent) {
                 if (cursor.bindings.containsKey(key)) return cursor.bindings.get(key);
@@ -262,10 +262,16 @@ public final class TemplateEngine {
         private final ArrayDeque<String> active = new ArrayDeque<>();
         private int steps;
         private int valueChars;
+        private int collectionEntries;
         private int chunkDepth;
 
         void step(Location location) {
             if (++steps > MAX_STEPS) throw location.fail("Template render exceeds its evaluation limit");
+        }
+        void deriveCollection(int size, Location loc) {
+            if (size > MAX_DATA - collectionEntries)
+                throw loc.fail("Template render exceeds its derived collection limit");
+            collectionEntries += size;
         }
         void append(String text, Location location, boolean raw) {
             if (output.length() + text.length() > MAX_OUTPUT) throw location.fail("Rendered template exceeds its size limit");
@@ -348,16 +354,16 @@ public final class TemplateEngine {
             "first", i == 0,
             "last", i + 1 == length
         ));
-        renderChunks(loop.body, new Scope(bindings, scope), ctx, overrides, cursor);
+        renderChunks(loop.body, new Scope(bindings, scope, ctx), ctx, overrides, cursor);
     }
 
     private static Scope scoped(Scope caller, Expression values, boolean only, Location loc, String operation) {
-        if (values == null) return only ? new Scope(Map.of(), null) : caller;
+        if (values == null) return only ? new Scope(Map.of(), null, caller.context) : caller;
         Object data = values.evaluate(caller);
         if (!(data instanceof Map<?, ?>)) throw loc.fail(operation + " expects a map");
         @SuppressWarnings("unchecked")
         Map<String, Object> bindings = (Map<String, Object>) data;
-        return new Scope(bindings, only ? null : caller);
+        return new Scope(bindings, only ? null : caller, caller.context);
     }
 
     private void renderChunks(List<Chunk> chunks, Scope inherited, RenderContext ctx, Map<String, List<Block>> overrides, BlockCursor cursor) {
@@ -375,7 +381,7 @@ public final class TemplateEngine {
                     case SetValue assignment -> {
                         if (locals == null) {
                             locals = new LinkedHashMap<>();
-                            scope = new Scope(locals, inherited);
+                            scope = new Scope(locals, inherited, ctx);
                         }
                         Object assigned=assignment.value.evaluate(scope);
                         locals.put(assignment.name, assigned == Missing.VALUE ? null : assigned);
@@ -921,12 +927,17 @@ public final class TemplateEngine {
                         Object value = base.evaluate(s);
                         return nil(value) ? fallback.evaluate(s) : value;
                     };
+                } else if (name.text.equals("merge")) {
+                    need("(");
+                    Expression right = coalesce();
+                    need(")");
+                    e = s -> mergeCollections(base.evaluate(s), right.evaluate(s), s.context, loc);
                 } else {
-                    if (!List.of("upper", "lower", "trim", "length").contains(name.text))
+                    if (!List.of("upper", "lower", "trim", "length", "keys").contains(name.text))
                         throw loc.fail("Unknown template filter '" + name.text + "'");
                     // Optional empty parentheses are accepted for non-argument filters.
                     if (accept("(")) need(")");
-                    e = s -> unaryFilter(name.text, base.evaluate(s), loc);
+                    e = s -> unaryFilter(name.text, base.evaluate(s), s.context, loc);
                 }
             }
             return e;
@@ -1112,7 +1123,41 @@ public final class TemplateEngine {
         };
     }
 
-    private static Object unaryFilter(String name, Object data, Location loc) {
+    private static Object mergeCollections(Object left, Object right, RenderContext ctx, Location loc) {
+        if (left instanceof List<?> a && right instanceof List<?> b) {
+            int size = a.size() + b.size();
+            ctx.deriveCollection(size, loc);
+            var result = new ArrayList<Object>(size);
+            result.addAll(a);
+            result.addAll(b);
+            return Collections.unmodifiableList(result);
+        }
+        if (left instanceof Map<?, ?> a && right instanceof Map<?, ?> b) {
+            // Charge for both inputs before copying, even if right-hand keys overwrite existing ones.
+            ctx.deriveCollection(a.size() + b.size(), loc);
+            var result = new LinkedHashMap<Object, Object>(a);
+            result.putAll(b);
+            return Collections.unmodifiableMap(result);
+        }
+        throw loc.fail("'merge' expects two lists or two maps");
+    }
+
+    private static List<?> keys(Object value, RenderContext ctx, Location loc) {
+        if (value instanceof Map<?, ?> map) {
+            ctx.deriveCollection(map.size(), loc);
+            return List.copyOf(map.keySet());
+        }
+        if (value instanceof List<?> list) {
+            ctx.deriveCollection(list.size(), loc);
+            var result = new ArrayList<BigDecimal>(list.size());
+            for (int i = 0; i < list.size(); i++) result.add(BigDecimal.valueOf(i));
+            return Collections.unmodifiableList(result);
+        }
+        throw loc.fail("'keys' expects a list or map");
+    }
+
+    private static Object unaryFilter(String name, Object data, RenderContext ctx, Location loc) {
+        if (name.equals("keys")) return keys(data, ctx, loc);
         if (data == Missing.VALUE) data = null;
         if (name.equals("length")) {
             int size = switch (data) {

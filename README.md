@@ -57,6 +57,10 @@ Use [Twig-style keyed loops](https://twig.symfony.com/doc/3.x/tags/for.html) to 
 
 STICK iterates map entries in the order supplied by Java (use `LinkedHashMap` when order matters). A one-name loop yields values; two names give the string map key or zero-based list index first. `loop.revindex` and `loop.revindex0` count down from the end. Use a domain key rather than a list index for widget identity when rows can move. Both loop bindings stay local to the loop.
 
+### Collection filters
+
+`choices | keys` returns the ordered map keys or zero-based list indices. `defaults | merge(overrides)` makes a shallow copy: two maps preserve the first map's key order and use the second map's values for matching keys; two lists concatenate. The inputs are unchanged. Mixed types are rejected, and both filters share a per-render collection limit. See Twig's [keys](https://twig.symfony.com/doc/3.x/filters/keys.html) and [merge](https://twig.symfony.com/doc/3.x/filters/merge.html).
+
 An optional model binding can use `{{ caption ?? 'Untitled' }}`. This replaces missing or null values without replacing `false`, zero, or empty text. `is defined` tests whether a binding exists, even when its value is null. Use `is empty` or `is iterable` to distinguish a supplied list or map from missing or scalar data. Zero and whitespace-only strings are not empty. Use parentheses around fallbacks mixed with boolean expressions if you share templates with older Twig versions; STICK follows the [lower precedence documented for Twig 4](https://twig.symfony.com/doc/3.x/operators_precedence.html).
 
 Malformed widget markup in an included fragment reports the originating template, line and column when it can be mapped to the reported token. A failed development reload keeps the last good UI and shows the diagnostic in-game.

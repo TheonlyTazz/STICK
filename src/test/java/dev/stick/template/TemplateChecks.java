@@ -24,6 +24,7 @@ public final class TemplateChecks {
         scopedComposition();
         optionalBindings();
         collectionTests();
+        collectionFilters();
         whitespaceControl();
         interpolationIsData();
         resourceValidation();
@@ -210,6 +211,31 @@ public final class TemplateChecks {
             "nil is defined }}/{{ missing is defined }}/{{ missing is not defined and missing is empty", ctx));
         rejects("Unknown template test 'sequence'", () -> new TemplateEngine(id -> "<t>{{ data is sequence }}</t>").validate("stick:wrong"));
         rejects("Expected a template test", () -> new TemplateEngine(id -> "<t>{{ data is 'empty' }}</t>").validate("stick:wrong"));
+    }
+
+    private static void collectionFilters() {
+        var labels = new LinkedHashMap<String,Object>();
+        labels.put("mod:alpha", "A");
+        labels.put("mod:beta", null);
+        var model = Map.of("labels", labels, "slots", List.of("first", "second"));
+        equal("mod:alpha/mod:beta/0/1", expressionText(
+            "(labels | keys)[0] }}/{{ (labels | keys)[1] }}/{{ (slots | keys)[0] }}/{{ (slots | keys)[1]", model));
+        equal("mod:alpha/mod:beta/c", expressionText(
+            "(labels | merge({'mod:alpha': 'Override', c: 'C'}) | keys)[0] }}/{{ (labels | merge({c: 'C'}) | keys)[1] }}/{{ (labels | merge({c: 'C'}) | keys)[2]", model));
+        equal("Override/A/true/true", expressionText(
+            "(labels | merge({'mod:alpha': 'Override'}))['mod:alpha'] }}/{{ labels['mod:alpha'] }}/{{ (labels | merge({}))['mod:beta'] is defined }}/{{ (labels | merge({}))['mod:beta'] is empty", model));
+        equal("3/tail", expressionText("(slots | merge(tail) | length) }}/{{ (slots | merge(tail))[2]",
+            Map.of("slots", List.of("one", "two"), "tail", List.of("tail"))));
+        equal("false", expressionText("false and ((true | keys) is iterable)", model));
+        equal("0/0", expressionText("{} | keys | length }}/{{ {} | merge({}) | length", model));
+        rejects("'merge' expects two lists or two maps", () -> expressionText("labels | merge(slots)", model));
+        rejects("'keys' expects a list or map", () -> expressionText("missing | keys", model));
+        rejects("derived collection limit", () -> new TemplateEngine(id -> """
+            <t>{% for row in rows %}{% with {slots: slots} only %}{% set a = slots | keys %}{% endwith %}{% endfor %}</t>
+            """).render("stick:quota", Map.of("rows", Collections.nCopies(40, 0), "slots", Collections.nCopies(1000, 0))));
+        rejects("derived collection limit", () -> new TemplateEngine(id -> """
+            <t>{% for row in rows %}{% set a = slots | merge(slots) %}{% endfor %}</t>
+            """).render("stick:quota", Map.of("rows", Collections.nCopies(20, 0), "slots", Collections.nCopies(1000, 0))));
     }
 
     private static void scopedComposition() {

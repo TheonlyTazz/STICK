@@ -103,6 +103,11 @@ public final class StickGameTests {
                 List.of("minecraft:bookshelf", "minecraft:amethyst_block"), "Key order follows the model");
         test.assertValueEqual(rows.getLast().attrs().get("arg"), "minecraft:amethyst_block",
                 "The stable registry key also becomes the action argument");
+        var overrides = Map.of("minecraft:amethyst_block", "Selected shelf", "minecraft:diamond", "Not in world");
+        var relabeled = engine.render("stick:keyed", Map.of("choices", choices, "overrides", overrides)).children();
+        test.assertValueEqual(relabeled.size(), 2, "Labels cannot add a choice absent from the model");
+        test.assertValueEqual(relabeled.getLast().text(), "Selected shelf",
+                "Display overrides apply without replacing stable registry key");
         choices.remove("minecraft:bookshelf");
         var remaining = engine.render("stick:keyed", Map.of("choices", choices)).children().getFirst();
         test.assertValueEqual(remaining.attrs().get("key"), "minecraft:amethyst_block",
