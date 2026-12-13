@@ -25,6 +25,7 @@ public final class TemplateChecks {
         withBlocks();
         scopedComposition();
         declaredFragmentInputs();
+        declaredFragmentDefaults();
         optionalIncludes();
         includeFallbacks();
         optionalBindings();
@@ -404,6 +405,29 @@ public final class TemplateChecks {
         rejects("nonnegative whole number",()->expressionText("cycle(['a'],1.5)",ctx));
         rejects("nonnegative whole number",()->expressionText("cycle(['a'],'1')",ctx));
         rejects("at most 64",()->expressionText("["+String.join(",",java.util.Collections.nCopies(65,"0"))+"] | length",ctx));
+    }
+
+    private static void declaredFragmentDefaults() {
+        var templates = new LinkedHashMap<String,String>();
+        templates.put("stick:component", "{% inputs title='Waiting, <here>', active=false, amount=-2.5, note=null %}<text class=\"{{active ? 'on' : 'off'}}\">{{ title ?? 'Explicit blank' }}/{{ amount }}/{{ note is defined }}</text>");
+        templates.put("stick:isolated", "<panel>{% include 'stick:component' %}</panel>");
+        templates.put("stick:explicit", "<panel>{% include 'stick:component' with {title:null, active:true, amount:0} %}</panel>");
+        templates.put("stick:extra", "<panel>{% include 'stick:component' with {typo:'unintended'} %}</panel>");
+        templates.put("stick:wrong", "<panel>{% include 'stick:component' with false %}</panel>");
+        var engine=new TemplateEngine(templates::get);
+        engine.validate("stick:isolated");
+        var node=engine.render("stick:isolated",Map.of("title","not visible","active",true)).children().getFirst();
+        equal("Waiting, <here>/-2.5/true",node.text());
+        equal("off",node.attrs().get("class"));
+        var explicit=engine.render("stick:explicit",Map.of()).children().getFirst();
+        equal("Explicit blank/0/true",explicit.text());
+        equal("on",explicit.attrs().get("class"));
+        equal("Waiting, <here>/-2.5/true",engine.render("stick:component",Map.of()).text());
+        rejects("undeclared input 'typo'",()->engine.render("stick:extra",Map.of()));
+        rejects("expects an explicit 'with' map",()->engine.render("stick:wrong",Map.of()));
+        rejects("scalar literals",()->new TemplateEngine(id->"{% inputs value = controller %}<text/>").validate("stick:x"));
+        rejects("scalar literals",()->new TemplateEngine(id->"{% inputs value = [] %}<text/>").validate("stick:x"));
+        rejects("Expected ','",()->new TemplateEngine(id->"{% inputs value = true or false %}<text/>").validate("stick:x"));
     }
 
     private static void declaredFragmentInputs() {

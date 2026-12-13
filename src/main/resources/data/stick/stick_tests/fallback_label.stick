@@ -1,2 +1,2 @@
-{% inputs label %}
+{% inputs label="Default prompt" %}
 <text key="fallback">{{ label }}{{ caller ?? '' }}</text>

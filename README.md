@@ -47,7 +47,7 @@ Use a [Twig-style `with` block](https://twig.symfony.com/doc/3.x/tags/with.html)
 
 ### Reusable fragments with declared inputs
 
-A shared fragment can start with `{% inputs label, selected %}` before any markup. Call it with `{% include 'my_mod:choice' with {label: row.name, selected: row.active} %}`. Declare up to 16 required names. This form is always isolated, even without `only`; missing and extra keys fail at the include site, while explicit null values are valid data. For an ordered fallback, the first available fragment must satisfy its input contract. A fragment declaring inputs cannot extend a layout or be extended. Existing includes without a declaration retain their existing scoping.
+A shared fragment can start with `{% inputs label, selected %}` before any markup. Call it with `{% include 'my_mod:choice' with {label: row.name, selected: row.active} %}`. Declare up to 16 names. Names are required unless they have an explicit scalar default, as in `{% inputs label = 'Choose an item', selected = false %}`. This form is always isolated, even without `only`. Missing required keys and extra keys fail at the include site. Defaults apply only to omitted keys; passing null, false, zero or empty text never triggers a default. If every input has a default, the caller may omit `with` entirely. For an ordered fallback, the first available fragment must satisfy its input contract. A fragment declaring inputs cannot extend a layout or be extended. Existing includes without a declaration retain their existing scoping.
 
 This gives native widget fragments the explicit-argument behavior of [Twig macros](https://twig.symfony.com/doc/3.x/tags/macro.html) without treating their output as executable template text.
 

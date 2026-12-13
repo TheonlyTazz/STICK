@@ -151,7 +151,7 @@ public final class TemplateEngine {
         for(String id:include.ids) {
             if (include.with == null) {
                 var candidate = documentOrNull(id);
-                if (candidate != null && candidate.inputs != null)
+                if (candidate != null && candidate.inputs != null && candidate.inputs.requiresMap)
                     throw include.loc.fail("Input-bound fragment " + id + " requires an explicit 'with' map");
             }
             depth=Math.max(depth,validateChain(id,stack,validated,include.loc,true));
@@ -188,7 +188,8 @@ public final class TemplateEngine {
 
     private record Cached(String source, Document document) {}
     private record Document(String id, List<Chunk> body, String parent, Map<String, Block> blocks, Inputs inputs) {}
-    private record Inputs(Location loc, List<String> names, Set<String> allowed) {}
+    private record Input(String name, Object fallback) {}
+    private record Inputs(Location loc, List<Input> parameters, Set<String> allowed, boolean requiresMap) {}
     private record Location(String id, int line, int column) {
         TemplateException fail(String reason) {
             return new TemplateException(id + ":" + line + ":" + column + ": " + reason,
@@ -456,17 +457,24 @@ public final class TemplateEngine {
     private static Scope inputScope(Document fragment, Object data, RenderContext ctx, Location call) {
         if (!(data instanceof Map<?, ?> map))
             throw call.fail("Input-bound fragment " + fragment.id + " expects an explicit 'with' map");
-        for (String required : fragment.inputs.names)
-            if (!map.containsKey(required))
-                throw call.fail("Fragment " + fragment.id + " is missing input '" + required + "'");
-        // Map keys are data strings; don't copy a large incorrect map into a new scope.
-        if (map.size() != fragment.inputs.names.size())
+        Map<String,Object> defaults = null;
+        for (Input parameter : fragment.inputs.parameters) {
+            if (map.containsKey(parameter.name)) continue;
+            if (parameter.fallback == Missing.VALUE)
+                throw call.fail("Fragment " + fragment.id + " is missing input '" + parameter.name + "'");
+            if (defaults == null) defaults = new LinkedHashMap<>();
+            defaults.put(parameter.name, parameter.fallback);
+        }
+        // If every declared key was provided there cannot be extras with the same map size.
+        if (map.size() != fragment.inputs.parameters.size() || defaults != null)
             for (Object key : map.keySet())
                 if (!fragment.inputs.allowed.contains(key))
                     throw call.fail("Fragment " + fragment.id + " has undeclared input '" + key + "'");
         @SuppressWarnings("unchecked")
         Map<String,Object> bindings = (Map<String,Object>) map;
-        return new Scope(bindings, null, ctx);
+        if (defaults == null) return new Scope(bindings, null, ctx);
+        defaults.putAll(bindings);
+        return new Scope(defaults, null, ctx);
     }
 
     private void renderChunks(List<Chunk> chunks, Scope inherited, RenderContext ctx, Map<String, List<Block>> overrides, BlockCursor cursor) {
@@ -525,7 +533,8 @@ public final class TemplateEngine {
                         if(target!=null) {
                             Scope bindings = target.inputs == null
                                     ? scoped(scope, include.with, include.only, loc, "Include 'with'")
-                                    : inputScope(target, include.with == null ? null : include.with.evaluate(scope), ctx, loc);
+                                    : inputScope(target, include.with != null ? include.with.evaluate(scope)
+                                            : target.inputs.requiresMap ? null : Map.of(), ctx, loc);
                             renderDocument(target.id, target, bindings, ctx);
                         } else if(!include.optional) throw missingInclude(include);
                     }
@@ -759,15 +768,7 @@ public final class TemplateEngine {
                                 if (depth != 0 || inputs != null || parent != null
                                         || body.stream().anyMatch(c -> !(c instanceof Raw r && r.value.isBlank())))
                                     throw t.loc.fail("'inputs' is allowed once at the start of a standalone fragment");
-                                var names = new java.util.LinkedHashSet<String>();
-                                for (String part : args.split(",", -1)) {
-                                    String name = part.strip();
-                                    if (!NAME.matcher(name).matches() || RESERVED_BINDINGS.contains(name))
-                                        throw t.loc.fail("'inputs' expects comma-separated, non-reserved names");
-                                    if (!names.add(name)) throw t.loc.fail("Duplicate fragment input '" + name + "'");
-                                    if (names.size() > 16) throw t.loc.fail("'inputs' supports at most 16 names");
-                                }
-                                inputs = new Inputs(t.loc, List.copyOf(names), Set.copyOf(names));
+                                inputs = new ExpressionParser(args,t.argumentLoc(0)).inputContract(t.loc);
                             }
                             case "if" -> body.add(branch(t, depth + 1));
                             case "for" -> {
@@ -1002,6 +1003,39 @@ public final class TemplateEngine {
             this.input = input;
             if (input.length() > 4096) throw loc.fail("Expression is too long");
             this.tokens = lex(input);
+        }
+
+        Inputs inputContract(Location directive) {
+            var parameters = new ArrayList<Input>();
+            var names = new java.util.LinkedHashSet<String>();
+            boolean requiresMap = false;
+            do {
+                ExprToken name = head();
+                if (name.kind != ExprKind.WORD || RESERVED_BINDINGS.contains(name.text))
+                    throw error(name.offset,"'inputs' expects comma-separated, non-reserved names");
+                index++;
+                if (!names.add(name.text)) throw error(name.offset,"Duplicate fragment input '" + name.text + "'");
+                if (names.size() > 16) throw error(name.offset,"'inputs' supports at most 16 names");
+                Object fallback = Missing.VALUE;
+                if (accept("=")) {
+                    ExprToken literal = head();
+                    fallback = switch (literal.kind) {
+                        case TEXT, NUMBER -> literal.value;
+                        case WORD -> switch (literal.text) {
+                            case "true" -> true;
+                            case "false" -> false;
+                            case "null", "none" -> null;
+                            default -> throw error(literal.offset,"Fragment input defaults must be scalar literals");
+                        };
+                        default -> throw error(literal.offset,"Fragment input defaults must be scalar literals");
+                    };
+                    index++;
+                } else requiresMap = true;
+                parameters.add(new Input(name.text,fallback));
+                if (head().kind == ExprKind.END) break;
+                need(",");
+            } while (true);
+            return new Inputs(directive,List.copyOf(parameters),Set.copyOf(names),requiresMap);
         }
 
         Expression parse() {
