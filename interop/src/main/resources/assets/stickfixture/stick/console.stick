@@ -5,7 +5,8 @@
   <text class="muted">This screen, its style and actions live in a separate mod JAR.</text>
 {% endblock %}
 {% block contents %}
-  <widget type="stickfixture:signal-grid" class="grid" key="grid"
+  {# This explicit key deliberately matches the Reset button's automatic position. #}
+  <widget type="stickfixture:signal-grid" class="grid" key="root/4"
           action="activate" arg="{{ selection }}" selected="{{ selection }}" label="Signal grid" />
   {% include "stickfixture:status" with {selection: selection, count: activations} only %}
   {% with {choices: signals, active: selection} only %}

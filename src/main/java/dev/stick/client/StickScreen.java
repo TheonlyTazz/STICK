@@ -27,10 +27,10 @@ final class StickScreen extends Screen {
     private final StickUi.Definition definition;
     private final StickUi.Controller controller;
     private final Screen parent;
-    private final Map<String, AbstractWidget> widgets = new LinkedHashMap<>();
-    private final Map<String,Integer> scroll = new HashMap<>();
-    private Map<String,ScrollViewport> scrollWindows=Map.of();
-    private String pendingFocus;
+    private final Map<WidgetKey, AbstractWidget> widgets = new LinkedHashMap<>();
+    private final Map<WidgetKey,Integer> scroll = new HashMap<>();
+    private Map<WidgetKey,ScrollViewport> scrollWindows=Map.of();
+    private WidgetKey pendingFocus;
     private final Map<String, ItemStack> icons = new HashMap<>();
     private Assets.Bundle bundle;
     private Box root;
@@ -43,7 +43,7 @@ final class StickScreen extends Screen {
         boolean contains(double a,double b) {return a>=x && b>=y && a<x+w && b<y+h;}
         boolean encloses(Rect r) {return r.x>=x && r.y>=y && r.x+r.w<=x+w && r.y+r.h<=y+h;}
     }
-    private record Box(Node node, String key, Rect bounds, Map<String,String> css, Box parent, List<Box> children) {}
+    private record Box(Node node, WidgetKey key, Rect bounds, Map<String,String> css, Box parent, List<Box> children) {}
 
     StickScreen(StickUi.Definition definition, StickUi.Controller controller, Screen parent) {
         super(definition.title());
@@ -155,7 +155,7 @@ final class StickScreen extends Screen {
         int w=Math.min(avail,Math.max(1,size(css,"width",avail,Math.min(352,avail))));
         int h=measure(node, style, List.of(), w, height, 0);
         int x=(width-w)/2, y=Math.max(8,(height-h)/2);
-        var windows = new HashMap<String,ScrollViewport>();
+        var windows = new HashMap<WidgetKey,ScrollViewport>();
         var layout=place(node,style,List.of(),null,"root",x,y,w,h,0,windows);
         scrollWindows=Map.copyOf(windows);
         scroll.keySet().retainAll(windows.keySet());
@@ -267,11 +267,11 @@ final class StickScreen extends Screen {
         return Math.max(1,size(css,"height",available,base+p[0]+p[2]));
     }
     private Box place(Node n,StyleSheet style,List<StyleSheet.Element> prefix,Box parent,String key,
-                      int x,int y,int w,int h,int depth,Map<String,ScrollViewport> windows) {
+                      int x,int y,int w,int h,int depth,Map<WidgetKey,ScrollViewport> windows) {
         var ps=path(prefix,element(n,Set.of()));
         var css=style.resolve(ps);
         var children=new ArrayList<Box>();
-        var box=new Box(n,n.attrs().getOrDefault("key",key),new Rect(x,y,w,h),css,parent,children);
+        var box=new Box(n,WidgetKey.of(n.attrs().get("key"),key),new Rect(x,y,w,h),css,parent,children);
         int[] p=insets(css);
         int gx=x+p[3], gy=y+p[0], inner=Math.max(1,w-p[1]-p[3]);
         int gap=px(css.get("gap"),0,2);
@@ -317,7 +317,7 @@ final class StickScreen extends Screen {
         return box;
     }
 
-    private void installWidgets(Box box,StyleSheet style,Map<String,AbstractWidget> previous,Rect clip) {
+    private void installWidgets(Box box,StyleSheet style,Map<WidgetKey,AbstractWidget> previous,Rect clip) {
         var r=box.bounds;
         if(box.node.tag().equals("scroll-list")) clip=intersection(clip,r);
         var a=box.node.attrs();
