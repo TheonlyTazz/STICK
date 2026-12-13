@@ -4,7 +4,7 @@
 
 ## Try the packaged mod
 
-Put `stick-0.1.0-alpha.8.jar` in the matching NeoForge instance's `mods` folder. Load a world and run **`/stick demo`**. The client command does not need server permissions. Select a registry item, type `@gap`, then choose **Save alias**. In the results, use up/down or Home/End to move focus and scroll, and Enter to choose the focused item. The preview uses a native Minecraft item stack. The demo writes a local `config/stick/demo-aliases.txt` file; it does not install ICON, intercept chat, or affect server state.
+Put `stick-0.1.0-alpha.9.jar` in the matching NeoForge instance's `mods` folder. Load a world and run **`/stick demo`**. The client command does not need server permissions. Select a registry item, type `@gap`, then choose **Save alias**. In the results, use up/down or Home/End to move focus and scroll, and Enter to choose the focused item. The preview uses a native Minecraft item stack. The demo writes a local `config/stick/demo-aliases.txt` file; it does not install ICON, intercept chat, or affect server state.
 
 ## Write a screen
 
@@ -66,6 +66,12 @@ Run **`/stick map`** for the shelf-map demo. You can click any shelf or select i
 Run `./gradlew lintStickUi` to validate all STICK templates and generated styles, including missing or circular includes inside inactive branches. It runs automatically with `check`. To lint another assets directory, pass `-PstickAssets=<directory>`. Like [Symfony’s Twig linter](https://symfony.com/doc/current/templates.html#linting-twig-templates), this is a preflight: model values, rendered XML and widget behavior still need render tests.
 
 GameTest writes `build/stick-gametest.xml`. The client smoke test is separate: open the demo, type an alias, change the filter, select a real item, save, and reopen to check the persisted count.
+
+## Test a separate consuming mod
+
+Run `./gradlew interopJar lintStickInterop`. Install the separate `stick-interop-fixture-0.1.0.jar` alongside STICK, then use **`/stickinterop`**. The fixture supplies its own stylesheet, template, controller and custom widget from an independent mod JAR. Its template extends STICK's workbench across namespaces. The standalone fixture is not bundled inside the STICK runtime.
+
+For other mods, pass dependency asset roots with `-PstickDependencyAssets=<paths>`, joined by your platform's path separator. The lint task resolves cross-namespace references from those roots and rejects duplicate resource IDs.
 
 ## SCSS and live edits
 

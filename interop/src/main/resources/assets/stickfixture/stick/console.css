@@ -1,0 +1,9 @@
+.workbench { width: 360px; background-color: #152431; border: 1px solid #456782; padding: 12px; gap: 7px; color: #eef7ff; }
+.header, .status, .controls { gap: 6px; }
+.eyebrow { color: #a4d5f8; }
+.title { color: #e8f4ff; }
+.muted { color: #acc0d2; }
+.grid { height: 65px; background-color: #13202b; border: 1px solid #456782; }
+.status { background-color: #20394c; padding: 6px; }
+.secondary { background-color: #29475f; border: 1px solid #4d718c; height: 20px; }
+.primary { background-color: #91c6ee; color: #152431; height: 22px; }

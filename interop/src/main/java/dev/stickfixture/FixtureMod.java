@@ -1,0 +1,73 @@
+package dev.stickfixture;
+
+import dev.stick.client.StickUi;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.commands.Commands;
+import net.minecraft.network.chat.Component;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
+import java.util.Map;
+
+/** An independent mod, not part of the STICK production JAR. */
+@Mod(FixtureMod.ID)
+@EventBusSubscriber(modid=FixtureMod.ID,value=Dist.CLIENT)
+public final class FixtureMod {
+    public static final String ID="stickfixture";
+    private static boolean queued;
+    private static final String[] KEYS={"WEST","CENTER","EAST"};
+    private String selected="CENTER";
+    private int activations;
+
+    @SubscribeEvent public static void register(RegisterClientCommandsEvent event) {
+        event.getDispatcher().register(Commands.literal("stickinterop").executes(c->{queued=true;return 1;}));
+    }
+    @SubscribeEvent public static void tick(ClientTickEvent.Post event) {
+        if(queued) {queued=false;new FixtureMod().open();}
+    }
+
+    private void open() {
+        StickUi.open(new StickUi.Definition(Component.literal("STICK interoperability fixture"),
+            "stickfixture:console","stickfixture:console"),
+            new StickUi.Controller(()->Map.of("selection",selected,"activations",activations),Map.of(),
+                Map.of("activate",this::activate,"reset",arg->{selected="CENTER";activations=0;}),
+                Map.of("stickfixture:signal-grid",new SignalGrid())));
+    }
+
+    private void activate(String key) {
+        for(String allowed:KEYS) if(allowed.equals(key)) {
+            selected=key;
+            activations++;
+            return;
+        }
+    }
+
+    private static final class SignalGrid implements StickUi.InteractiveWidget {
+        private static final int[] GLOW={0xff9f9af0,0xff85c9f3,0xff89e4ba};
+
+        @Override public String hit(int x,int y,int w,int h,Map<String,String> attrs) {
+            if(w<36||h<19||x<0||x>=w||y<0||y>=h)return null;
+            int index=(int)(((long)x*3)/w);
+            int l=index*w/3+4,r=(index+1)*w/3-4;
+            return x>=l&&x<r&&y>=6&&y<h-6?KEYS[index]:null;
+        }
+
+        @Override public void draw(GuiGraphicsExtractor g,int x,int y,int w,int h,Map<String,String> attrs) {
+            if(w<36||h<19)return;
+            for(int i=0;i<3;i++) {
+                int l=x+i*w/3+4,r=x+(i+1)*w/3-4,top=y+6,bottom=y+h-6;
+                boolean selected=KEYS[i].equals(attrs.get("selected"));
+                g.fill(l,top,r,bottom,selected?0xff739ec4:0xff39546d);
+                g.fill(l+1,top+1,r-1,bottom-1,selected?0xff2e5168:0xff203848);
+                int mid=(l+r)/2;
+                for(int bar=0;bar<3;bar++){
+                    int barX=mid-9+bar*6, barHeight=5+bar*5;
+                    g.fill(barX,bottom-6-barHeight,barX+4,bottom-6,GLOW[i]);
+                }
+            }
+        }
+    }
+}

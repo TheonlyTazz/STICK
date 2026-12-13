@@ -30,7 +30,21 @@ public final class LintChecks {
             err.reset();
             if(UiLint.lint(root,new PrintStream(out),new PrintStream(err))<2 || !err.toString().contains("Circular STICK"))
                 throw new AssertionError(err);
-            System.out.println("STICK lint checks passed: valid assets, unreachable include, bad CSS, circular includes");
+            Files.delete(assets.resolve("bad.css"));
+            Files.delete(assets.resolve("row.stick"));
+            var dep=Files.createDirectories(root.resolve("external"));
+            var depAssets=Files.createDirectories(dep.resolve("other/stick"));
+            Files.writeString(depAssets.resolve("base.stick"),"<panel>{% block content %}{% endblock %}</panel>");
+            Files.writeString(valid,"{% extends 'other:base' %}{% block content %}<text>External</text>{% endblock %}");
+            err.reset();
+            if(UiLint.lint(root,new PrintStream(out),new PrintStream(err))!=1)throw new AssertionError(err);
+            err.reset();
+            if(UiLint.lint(java.util.List.of(root,dep),new PrintStream(out),new PrintStream(err))!=0)throw new AssertionError(err);
+            var duplicate=Files.createDirectories(dep.resolve("sample/stick"));
+            Files.writeString(duplicate.resolve("valid.stick"),"<panel/>");
+            if(UiLint.lint(java.util.List.of(root,dep),new PrintStream(out),new PrintStream(err))!=1 ||
+                !err.toString().contains("Duplicate asset"))throw new AssertionError(err);
+            System.out.println("STICK lint checks passed: valid assets, unreachable include, bad CSS, circular includes, cross-mod dependencies and collisions");
         } finally {
             try(var walk=Files.walk(root)){
                 for(var path:walk.sorted(Comparator.reverseOrder()).toList())Files.delete(path);

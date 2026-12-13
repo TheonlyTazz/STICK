@@ -39,6 +39,10 @@ The development watcher records dependency reads that failed as well as assets i
 
 Template writers can trim adjacent literal whitespace with `-` and preserve line boundaries with `~`. This remains explicit: ordinary delimiters retain literal spacing, and values supplied by the controller are not trimmed. Coverage includes conditional tags, comments, negative numbers, and source diagnostics after CRLF trimming.
 
+## Independent mod API proof
+
+The `interop` fixture compiles against the packaged STICK JAR and ships as a separate optional mod. It exercises cross-namespace inheritance and an external registered Java controller and widget. Multi-root build lint can validate this graph before running the client and rejects ambiguous duplicate resources rather than depending on directory order.
+
 ## Next candidates
 
 1. **Small windows and scaling:** expand in-game regression coverage across GUI scales, including long labels and dropdown-style controls.

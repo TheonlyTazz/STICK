@@ -1,0 +1,18 @@
+license="All Rights Reserved"
+[[mods]]
+modId="stickfixture"
+version="0.1.0"
+displayName="STICK Interop Fixture"
+description="A separate development-only mod that exercises STICK's public client API."
+[[dependencies.stickfixture]]
+modId="stick"
+type="required"
+versionRange="[0.1.0-alpha.8,)"
+ordering="AFTER"
+side="BOTH"
+[[dependencies.stickfixture]]
+modId="neoforge"
+type="required"
+versionRange="[26.1.2.130,)"
+ordering="NONE"
+side="BOTH"

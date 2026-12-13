@@ -68,5 +68,38 @@ def lintStickUi = tasks.register('lintStickUi', JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'dev.stick.tool.UiLint'
     args(project.file(providers.gradleProperty('stickAssets').getOrElse('src/main/resources/assets')).absolutePath)
+    if (project.hasProperty('stickDependencyAssets')) {
+        args(project.property('stickDependencyAssets').toString().split(java.util.regex.Pattern.quote(File.pathSeparator))
+             .findAll { !it.isBlank() }.collect { project.file(it).absolutePath })
+    }
 }
 tasks.check.configure { dependsOn(lintStickUi) }
+
+// Compile a separate sample mod against the packaged STICK API. Do not ship it inside STICK.
+sourceSets {
+    interop {
+        java.srcDir('interop/src/main/java')
+        resources.srcDir('interop/src/main/resources')
+    }
+}
+sourceSets.interop.compileClasspath += sourceSets.main.compileClasspath + files(tasks.named('jar'))
+tasks.named('compileInteropJava') { dependsOn(tasks.named('jar')) }
+def interopJar = tasks.register('interopJar', Jar) {
+    group = 'verification'
+    description = 'Build a standalone mod that exercises public STICK widgets, templates and actions.'
+    from(sourceSets.interop.output)
+    archiveBaseName = 'stick-interop-fixture'
+    archiveVersion = '0.1.0'
+}
+tasks.check.configure { dependsOn(interopJar) }
+
+def lintStickInterop = tasks.register('lintStickInterop', JavaExec) {
+    group = 'verification'
+    description = 'Lint the separate fixture with STICK as an explicit asset dependency.'
+    dependsOn(tasks.classes)
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'dev.stick.tool.UiLint'
+    args(project.file('interop/src/main/resources/assets').absolutePath,
+         project.file('src/main/resources/assets').absolutePath)
+}
+tasks.check.configure { dependsOn(lintStickInterop) }

@@ -1,0 +1,4 @@
+<row class="status">
+  <text>Selected: {{ selection }}</text>
+  <text class="muted">Activations: {{ count }}</text>
+</row>

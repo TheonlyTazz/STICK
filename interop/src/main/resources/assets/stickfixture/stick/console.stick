@@ -1,0 +1,19 @@
+{% extends "stick:demo/workbench" %}
+{% block heading %}
+  <text class="eyebrow">STICK / EXTERNAL MOD FIXTURE</text>
+  <text class="title">Signal console</text>
+  <text class="muted">This screen, its style and actions live in a separate mod JAR.</text>
+{% endblock %}
+{% block contents %}
+  <widget type="stickfixture:signal-grid" class="grid" key="grid"
+          action="activate" arg="{{ selection }}" selected="{{ selection }}" label="Signal grid" />
+  {% include "stickfixture:status" with {selection: selection, count: activations} only %}
+  <row class="controls">
+    <button class="secondary" action="activate" arg="WEST">West</button>
+    <button class="secondary" action="activate" arg="CENTER">Center</button>
+    <button class="secondary" action="activate" arg="EAST">East</button>
+  </row>
+{% endblock %}
+{% block footer %}
+  <button class="primary" action="reset">Reset</button>
+{% endblock %}
