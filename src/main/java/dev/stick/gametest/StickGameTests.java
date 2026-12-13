@@ -1,0 +1,124 @@
+package dev.stick.gametest;
+
+import dev.stick.style.StyleSheet;
+import dev.stick.template.TemplateEngine;
+import dev.stick.template.TemplateEngine.Node;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.registries.RegisterEvent;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+@EventBusSubscriber(modid = "stick")
+public final class StickGameTests {
+    private static final String FIXTURE = "stick:workbench";
+    private static final BlockPos CENTER = BlockPos.ZERO;
+
+    private StickGameTests() {}
+
+    @SubscribeEvent
+    public static void register(RegisterEvent event) {
+        event.register(Registries.TEST_FUNCTION, entries -> {
+            entries.register(id("live_registry_binding"), StickGameTests::liveRegistryBinding);
+            entries.register(id("selection_updates"), StickGameTests::selectionUpdates);
+            entries.register(id("world_state_styling"), StickGameTests::worldStateStyling);
+        });
+    }
+
+    private static void liveRegistryBinding(GameTestHelper test) {
+        test.setBlock(CENTER, Blocks.BOOKSHELF);
+        ItemStack stack = test.getBlockState(CENTER).getBlock().asItem().getDefaultInstance();
+        Identifier registryId = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        test.assertTrue(stack.is(Items.BOOKSHELF), "The world bookshelf must resolve to its real vanilla item");
+
+        Node tree = engine(test).render(FIXTURE, view(stack));
+        Node icon = child(tree, "item-icon");
+        test.assertValueEqual(icon.attrs().get("item"), registryId.toString(),
+                "The template must bind the item ID derived from the world");
+        test.assertValueEqual(child(tree, "button").attrs().get("action"), "select",
+                "The bundled button retains its declarative action");
+        test.succeed();
+    }
+
+    private static void selectionUpdates(GameTestHelper test) {
+        SimpleContainer inventory = new SimpleContainer(1);
+        TemplateEngine engine = engine(test);
+        Node empty = engine.render(FIXTURE, view(inventory.getItem(0)));
+        test.assertTrue(empty.children().stream().noneMatch(n -> n.tag().equals("item-icon")),
+                "Empty inventory must not render an icon");
+        test.assertValueEqual(child(empty, "button").attrs().get("disabled"), "true",
+                "The declarative selection action is disabled when the input is empty");
+
+        inventory.setItem(0, Items.ENCHANTED_GOLDEN_APPLE.getDefaultInstance());
+        Node filled = engine.render(FIXTURE, view(inventory.getItem(0)));
+        test.assertValueEqual(child(filled, "item-icon").attrs().get("item"), "minecraft:enchanted_golden_apple",
+                "Rerendering must replace the empty branch with the real stack preview");
+        test.assertValueEqual(child(filled, "button").attrs().get("disabled"), "false",
+                "The action becomes available when the inventory changes");
+        test.succeed();
+    }
+
+    private static void worldStateStyling(GameTestHelper test) {
+        StyleSheet styles = StyleSheet.parse(resource(test, "stick_tests/workbench.css"));
+        test.setBlock(CENTER, Blocks.AIR);
+        Map<String, String> empty = selectedStyle(styles, test);
+        test.assertValueEqual(empty.get("border-color"), "#405060", "Base style applies before selection");
+
+        test.setBlock(CENTER, Blocks.AMETHYST_BLOCK);
+        Map<String, String> picked = selectedStyle(styles, test);
+        test.assertValueEqual(picked.get("border-color"), "#ffd479",
+                "The selected rule must cascade once the world contains the selected block");
+        test.assertValueEqual(picked.get("color"), "#f0e0b0", "Selection does not discard less specific properties");
+        test.succeed();
+    }
+
+    private static Map<String, String> selectedStyle(StyleSheet styles, GameTestHelper test) {
+        Set<String> states = test.getBlockState(CENTER).isAir() ? Set.of() : Set.of("selected");
+        return styles.resolve(List.of(
+                new StyleSheet.Element("panel", "", Set.of("workbench"), Set.of()),
+                new StyleSheet.Element("button", "", Set.of("preview"), states)
+        ));
+    }
+
+    private static TemplateEngine engine(GameTestHelper test) {
+        return new TemplateEngine(name -> FIXTURE.equals(name)
+                ? resource(test, "stick_tests/workbench.stick") : null);
+    }
+
+    private static Map<String, ?> view(ItemStack stack) {
+        return Map.of(
+                "hasItem", !stack.isEmpty(),
+                "item", Map.of("id", BuiltInRegistries.ITEM.getKey(stack.getItem()).toString())
+        );
+    }
+
+    private static Node child(Node tree, String tag) {
+        return tree.children().stream().filter(n -> n.tag().equals(tag)).findFirst().orElseThrow();
+    }
+
+    private static String resource(GameTestHelper test, String path) {
+        try (var stream = test.getLevel().getServer().getResourceManager().open(id(path))) {
+            return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException ex) {
+            throw new UncheckedIOException(path, ex);
+        }
+    }
+
+    private static Identifier id(String path) {
+        return Identifier.fromNamespaceAndPath("stick", path);
+    }
+}

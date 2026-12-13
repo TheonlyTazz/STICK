@@ -1,0 +1,8 @@
+<panel class="workbench">
+  {% if hasItem %}
+    <item-icon item="{{ item.id }}" />
+  {% else %}
+    <text>No item selected</text>
+  {% endif %}
+  <button class="preview" action="select" disabled="{{ not hasItem }}">Select</button>
+</panel>

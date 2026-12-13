@@ -1,0 +1,8 @@
+.workbench > .preview {
+  color: #f0e0b0;
+  border-color: #405060;
+}
+
+.workbench > .preview:selected {
+  border-color: #ffd479;
+}
