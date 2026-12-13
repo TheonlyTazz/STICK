@@ -31,6 +31,10 @@ Gradle `lintStickUi` checks source template syntax and static include/extends gr
 
 An overriding block can insert its immediate inherited version with `{{ parent() }}`. Multi-level and nested block compositions retain the normal expansion limits and escaped data bindings. The shelf map extends a reusable workbench layout and appends its usage line without replacing the base header.
 
+## Recover when a missing include is created
+
+The development watcher records dependency reads that failed as well as assets in the last good revision. It compares bounded content signatures, including whether each file was readable; creating a missing include triggers a retry without editing the original screen again. Failed dependency keys are cleared on a successful revision.
+
 ## Next candidates
 
 1. **Small windows and scaling:** expand in-game regression coverage across GUI scales, including long labels and dropdown-style controls.

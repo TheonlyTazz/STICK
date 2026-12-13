@@ -4,7 +4,7 @@
 
 ## Try the packaged mod
 
-Put `stick-0.1.0-alpha.6.jar` in the matching NeoForge instance's `mods` folder. Load a world and run **`/stick demo`**. The client command does not need server permissions. Select a registry item, type `@gap`, then choose **Save alias**. In the results, use up/down or Home/End to move focus and scroll, and Enter to choose the focused item. The preview uses a native Minecraft item stack. The demo writes a local `config/stick/demo-aliases.txt` file; it does not install ICON, intercept chat, or affect server state.
+Put `stick-0.1.0-alpha.7.jar` in the matching NeoForge instance's `mods` folder. Load a world and run **`/stick demo`**. The client command does not need server permissions. Select a registry item, type `@gap`, then choose **Save alias**. In the results, use up/down or Home/End to move focus and scroll, and Enter to choose the focused item. The preview uses a native Minecraft item stack. The demo writes a local `config/stick/demo-aliases.txt` file; it does not install ICON, intercept chat, or affect server state.
 
 ## Write a screen
 
@@ -69,4 +69,4 @@ GameTest writes `build/stick-gametest.xml`. The client smoke test is separate: o
 
 Run `npm ci` once for tooling, then `npm run styles` to compile the checked-in demo SCSS and `npm run styles:check` to detect stale packaged CSS. No Node tooling is required to build from the checked-in generated assets or to run the mod. See [the style tooling guide](tools/STYLES.md).
 
-For live template and CSS edits, run `./gradlew runClient -PstickDevResources=<directory>`. Use the layout `<directory>/stick/demo/alias.css` (and `alias.stick`, if overriding the template). STICK checks those files while the screen is open. Use the same keys to retain typed text and focus; invalid edits display a diagnostic and leave the last valid screen active. Use **Reload theme** to request a refresh manually.
+For live template and CSS edits, run `./gradlew runClient -PstickDevResources=<directory>`. Use the layout `<directory>/stick/demo/alias.css` (and `alias.stick`, if overriding the template). STICK checks those files while the screen is open. Use the same keys to retain typed text and focus; invalid edits display a diagnostic and leave the last valid screen active. If an edit introduces a missing include, creating that file alone now retries the reload. Use **Reload theme** to request a refresh manually.

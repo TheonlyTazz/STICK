@@ -9,6 +9,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.Map;
 import java.util.regex.Pattern;
 import dev.stick.template.TemplateEngine;
@@ -17,7 +19,7 @@ import dev.stick.style.StyleSheet;
 final class Assets {
     private static final Pattern NAME = Pattern.compile("[a-z0-9_][a-z0-9_-]{0,47}:[a-z0-9_][a-z0-9_/-]{0,119}");
     private static final int LIMIT = 131_072;
-    record Bundle(TemplateEngine templates, StyleSheet style, Map<String,String> sources) { }
+    record Bundle(TemplateEngine templates, StyleSheet style, Map<String,String> sources, Set<String> requested) { }
 
     static String id(String value) {
         if (value == null || !NAME.matcher(value).matches() || value.contains("//") || value.endsWith("/"))
@@ -43,24 +45,25 @@ final class Assets {
 
     private static Bundle load(ResourceManager resources, StickUi.Definition definition, boolean dev) {
         var sources = new LinkedHashMap<String,String>();
+        var requested = new LinkedHashSet<String>();
+        var cssKey=definition.stylesheet()+".css";
         var styles = read(resources, definition.stylesheet(), ".css", dev);
-        sources.put(definition.stylesheet()+".css", styles);
+        sources.put(cssKey, styles);
+        requested.add(cssKey);
         return new Bundle(new TemplateEngine(name -> {
             String key = id(name)+".stick";
+            if(!requested.contains(key) && requested.size()>=ReloadProbe.CAP)
+                throw new IllegalArgumentException("STICK screen exceeds its asset dependency limit");
+            requested.add(key); // Remember failed reads too so creating the file can trigger recovery.
             return sources.computeIfAbsent(key, k -> read(resources, name, ".stick", dev));
-        }), StyleSheet.parse(styles), sources);
+        }), StyleSheet.parse(styles), sources, requested);
     }
 
-    static String fingerprint(ResourceManager resources, Map<String, String> previous) {
-        // Always include bytes, not just timestamps: many editors swap files atomically.
-        var out = new StringBuilder();
-        previous.keySet().stream().sorted().forEach(key -> {
+    static Map<String,ReloadProbe.Digest> fingerprint(ResourceManager resources, Set<String> keys) {
+        return ReloadProbe.capture(keys,key -> {
             int dot = key.lastIndexOf('.');
-            try { out.append(read(resources, key.substring(0,dot), key.substring(dot), true)); }
-            catch (RuntimeException e) { out.append(e.getMessage()); }
-            out.append('\0');
+            return read(resources,key.substring(0,dot),key.substring(dot),true);
         });
-        return out.toString();
     }
 
     static String read(ResourceManager resources, String name, String suffix, boolean dev) {

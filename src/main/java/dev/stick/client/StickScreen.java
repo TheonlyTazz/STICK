@@ -35,7 +35,8 @@ final class StickScreen extends Screen {
     private Assets.Bundle bundle;
     private Box root;
     private String error = "";
-    private String observed = "";
+    private Map<String,ReloadProbe.Digest> observed = Map.of();
+    private final ReloadProbe reloadProbe;
     private boolean dirty, pending;
     private int ticks;
     private record Rect(int x,int y,int w,int h) {
@@ -47,16 +48,20 @@ final class StickScreen extends Screen {
     StickScreen(StickUi.Definition definition, StickUi.Controller controller, Screen parent) {
         super(definition.title());
         this.definition = definition; this.controller = controller; this.parent = parent;
+        this.reloadProbe=new ReloadProbe(definition.template(),definition.stylesheet());
     }
 
     @Override protected void init() {
         if (bundle == null) {
             var resources = Minecraft.getInstance().getResourceManager();
-            try { install(Assets.load(resources,definition)); }
-            catch (RuntimeException e) {
+            Assets.Bundle attempted=null;
+            try {
+                attempted=Assets.load(resources,definition);
+                install(attempted);
+            } catch (RuntimeException e) {
                 try { install(Assets.packaged(resources,definition)); }
                 catch (RuntimeException ignored) { /* Render a useful error even when packaged assets are invalid. */ }
-                error = compact(e);
+                rememberFailure(attempted,e);
             }
         } else invalidateView();
     }
@@ -76,11 +81,10 @@ final class StickScreen extends Screen {
         pending = true;
         var client=Minecraft.getInstance();
         var resources=client.getResourceManager();
-        var prev=bundle == null ? Map.<String,String>of(definition.template()+".stick","",definition.stylesheet()+".css","")
-                : Map.copyOf(bundle.sources());
+        var prev=reloadProbe.keys(bundle==null ? Set.of() : bundle.requested());
         var previous=observed;
         Thread.ofVirtual().name("stick-assets").start(() -> {
-            String next=Assets.fingerprint(resources,prev);
+            var next=Assets.fingerprint(resources,prev);
             Assets.Bundle replacement=null;
             RuntimeException problem=null;
             if (!next.equals(previous)) {
@@ -93,26 +97,32 @@ final class StickScreen extends Screen {
                 pending=false;
                 if (client.screen != this || next.equals(previous)) return;
                 observed=next;
-                if(failure!=null) { error=compact(failure); return; }
+                if(failure!=null) { rememberFailure(ready,failure); return; }
                 try {install(ready);}
-                catch(RuntimeException e) {error=compact(e);}
+                catch(RuntimeException e) {rememberFailure(ready,e);}
             });
         });
     }
 
     void reloadAssets() {
-        try {install(Assets.load(Minecraft.getInstance().getResourceManager(), definition));}
-        catch(RuntimeException e) {error=compact(e);}
+        Assets.Bundle attempted=null;
+        try {
+            attempted=Assets.load(Minecraft.getInstance().getResourceManager(),definition);
+            install(attempted);
+        } catch(RuntimeException e) {rememberFailure(attempted,e);}
+    }
+
+    private void rememberFailure(Assets.Bundle attempted, RuntimeException error) {
+        if(attempted!=null) reloadProbe.failed(attempted.requested());
+        this.error=compact(error);
     }
 
     private void install(Assets.Bundle candidate) {
         Node rendered=candidate.templates().render(definition.template(),controller.view().get());
         rebuild(rendered,candidate.style());
         bundle=candidate;
-        if (Assets.watchEnabled()) {
-            var all = new TreeMap<>(candidate.sources());
-            observed=String.join("\0",all.values())+"\0";
-        }
+        reloadProbe.accepted();
+        if (Assets.watchEnabled()) observed=ReloadProbe.loaded(candidate.sources());
         error="";
     }
 
