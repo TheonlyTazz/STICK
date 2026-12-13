@@ -73,6 +73,8 @@ An optional model binding can use `{{ caption ?? 'Untitled' }}`. This replaces m
 
 For one inline label or attribute, use a [conditional expression](https://twig.symfony.com/doc/3.x/templates.html#other-operators): `selected ? 'active' : 'muted'`. STICK requires both branches, only evaluates the chosen one, and binds it below `??`. Parenthesize nested conditionals for clarity. Use an `if` block when the structure, not just a value, should change.
 
+For CI or editor integrations, run `java -cp stick.jar dev.stick.tool.UiLint --json path/to/assets [dependency/assets ...]` with the packaged JAR. The versioned JSON report includes each problematic asset, the reason, and the originating resource ID and one-based location when known. A report containing problems exits with code 1. Style locations refer to the compiled CSS; the tool does not render data-dependent markup. Omit `--json` for the readable command-line output.
+
 Expression errors point to the offending token, including multiline expressions and directives in included files. Malformed widget markup in an included fragment reports the originating template, line and column when it can be mapped to the reported token. A failed development reload keeps the last good UI and shows the diagnostic in-game.
 
 ### Template and style contracts

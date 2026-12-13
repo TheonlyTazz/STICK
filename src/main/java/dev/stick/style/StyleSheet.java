@@ -81,12 +81,15 @@ public final class StyleSheet {
     public static final class StyleException extends IllegalArgumentException {
         private final int line;
         private final int column;
+        private final String detail;
 
         private StyleException(String message, int line, int column) {
             super("CSS " + line + ":" + column + ": " + message);
             this.line = line;
             this.column = column;
+            this.detail = message;
         }
+        public String detail() { return detail; }
         public int line() { return line; }
         public int column() { return column; }
     }

@@ -153,15 +153,32 @@ public final class TemplateEngine {
 
     public void clearCache() { cache.clear(); }
 
+    public record Diagnostic(String resourceId, int line, int column, String message) {}
+
     public static final class TemplateException extends IllegalArgumentException {
-        public TemplateException(String message) { super(message); }
-        public TemplateException(String message, Throwable cause) { super(message, cause); }
+        private final Diagnostic diagnostic;
+
+        public TemplateException(String message) { this(message, null, null); }
+        public TemplateException(String message, Throwable cause) { this(message, cause, null); }
+
+        private TemplateException(String message, Throwable cause, Diagnostic diagnostic) {
+            super(message, cause);
+            this.diagnostic = diagnostic;
+        }
+
+        /** Absent when a failure cannot be attributed to a specific source position. */
+        public java.util.Optional<Diagnostic> diagnostic() {
+            return java.util.Optional.ofNullable(diagnostic);
+        }
     }
 
     private record Cached(String source, Document document) {}
     private record Document(String id, List<Chunk> body, String parent, Map<String, Block> blocks) {}
     private record Location(String id, int line, int column) {
-        TemplateException fail(String reason) { return new TemplateException(id + ":" + line + ":" + column + ": " + reason); }
+        TemplateException fail(String reason) {
+            return new TemplateException(id + ":" + line + ":" + column + ": " + reason,
+                null, new Diagnostic(id, line, column, reason));
+        }
     }
     private sealed interface Chunk permits Raw, Value, If, Loop, Include, Block, SetValue, ParentContent, WithScope {
         Location loc();
@@ -571,7 +588,8 @@ public final class TemplateEngine {
         Location source = ctx.sourceAt(line, col);
         String where = source == null ? entry : source.id + ":" + source.line + ":" + source.column;
         String rendered = line < 1 ? "rendered markup" : "rendered markup " + line + ":" + col;
-        return new TemplateException(where + " (" + rendered + "): " + e.getMessage(), e);
+        return new TemplateException(where + " (" + rendered + "): " + e.getMessage(), e,
+            source == null ? null : new Diagnostic(source.id, source.line, source.column, e.getMessage()));
     }
 
     private static final class TreeHandler extends DefaultHandler {

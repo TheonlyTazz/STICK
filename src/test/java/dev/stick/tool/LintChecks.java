@@ -44,6 +44,29 @@ public final class LintChecks {
             Files.writeString(duplicate.resolve("valid.stick"),"<panel/>");
             if(UiLint.lint(java.util.List.of(root,dep),new PrintStream(out),new PrintStream(err))!=1 ||
                 !err.toString().contains("Duplicate asset"))throw new AssertionError(err);
+            Files.delete(duplicate.resolve("valid.stick"));
+            Files.writeString(depAssets.resolve("base.stick"),"<panel>\n{{ value | typo }}</panel>");
+            out.reset();
+            if(UiLint.lintJson(java.util.List.of(root,dep),new PrintStream(out))!=2)throw new AssertionError(out);
+            String report=out.toString();
+            if(!report.contains("\"formatVersion\":1") || !report.contains("\"asset\":\"sample:valid.stick\"")
+                || !report.contains("\"source\":{\"resourceId\":\"other:base\",\"line\":2,\"column\":12}"))
+                throw new AssertionError(report);
+            Files.writeString(valid,"<panel>{{ value @ 'unused' }}</panel>");
+            Files.delete(depAssets.resolve("base.stick"));
+            out.reset();
+            if(UiLint.lintJson(java.util.List.of(root),new PrintStream(out))!=1
+                || !out.toString().contains("Unsupported character in expression: '@'")) throw new AssertionError(out);
+            Files.writeString(valid,"<panel/>");
+            Files.writeString(assets.resolve("valid.css"),"/* intro */\npanel {display:grid;}");
+            out.reset();
+            if(UiLint.lintJson(java.util.List.of(root),new PrintStream(out))!=1
+                || !out.toString().contains("\"source\":{\"resourceId\":\"sample:valid\",\"line\":2,\"column\":8}"))
+                throw new AssertionError(out);
+            var empty=Files.createDirectories(root.resolve("empty"));
+            out.reset();
+            if(UiLint.lintJson(java.util.List.of(empty),new PrintStream(out))!=1
+                || !out.toString().contains("\"kind\":\"empty\"")) throw new AssertionError(out);
             System.out.println("STICK lint checks passed: valid assets, unreachable include, bad CSS, circular includes, cross-mod dependencies and collisions");
         } finally {
             try(var walk=Files.walk(root)){
