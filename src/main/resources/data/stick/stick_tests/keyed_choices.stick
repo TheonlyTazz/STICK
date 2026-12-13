@@ -1,8 +1,12 @@
 <panel>
-  {% for itemId, title in choices %}
+  {% if choices is not iterable %}
+    <text>Choices unavailable</text>
+  {% elseif choices is empty %}
+    <text>No choices</text>
+  {% else %}
+    {% for itemId, title in choices %}
     <button key="{{ itemId }}" action="select" arg="{{ itemId }}"
             label="{{ loop.index }} of {{ loop.length }}">{{ title }}</button>
-  {% else %}
-    <text>No choices</text>
-  {% endfor %}
+    {% endfor %}
+  {% endif %}
 </panel>

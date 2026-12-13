@@ -434,6 +434,18 @@ public final class TemplateEngine {
         }
     }
 
+    private static boolean isEmpty(Object value) {
+        return switch (value) {
+            case null -> true;
+            case Missing ignored -> true;
+            case Boolean b -> !b;
+            case String text -> text.isEmpty();
+            case Map<?, ?> map -> map.isEmpty();
+            case List<?> list -> list.isEmpty();
+            default -> false;
+        };
+    }
+
     private static boolean truth(Object value) {
         return switch (value) {
             case null -> false;
@@ -873,8 +885,18 @@ public final class TemplateEngine {
             Expression left = filter();
             if (accept("is")) {
                 boolean invert = accept("not");
-                need("defined");
-                return s -> (left.evaluate(s) != Missing.VALUE) != invert;
+                ExprToken test = head();
+                if (test.kind != ExprKind.WORD) throw loc.fail("Expected a template test after 'is'");
+                index++;
+                return switch (test.text) {
+                    case "defined" -> s -> (left.evaluate(s) != Missing.VALUE) != invert;
+                    case "empty" -> s -> isEmpty(left.evaluate(s)) != invert;
+                    case "iterable" -> s -> {
+                        Object value = left.evaluate(s);
+                        return (value instanceof List<?> || value instanceof Map<?, ?>) != invert;
+                    };
+                    default -> throw loc.fail("Unknown template test '" + test.text + "'");
+                };
             }
             String operator = head().text;
             if (head().kind != ExprKind.SYMBOL

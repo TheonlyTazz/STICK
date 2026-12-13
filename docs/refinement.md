@@ -49,9 +49,11 @@ Alpha.10 adds [Twig-style keyed loops](https://twig.symfony.com/doc/3.x/tags/for
 
 Alpha.11 adds [local `with` scopes](https://twig.symfony.com/doc/3.x/tags/with.html), including `only` for explicitly passed bindings. The standalone signal-console fixture combines the two by generating its native buttons from its own map inside an isolated block. STICK remains a data-only UI DSL, not a way to run arbitrary Twig/PHP or Java methods.
 
+Alpha.12 adds explicit [empty](https://twig.symfony.com/doc/3.x/tests/empty.html) and [iterable](https://twig.symfony.com/doc/3.x/tests/iterable.html) tests for the bounded STICK data types, with `is not` support. A model can render different messages for “loaded with no results” and “not available.” The runtime recognizes lists and maps only; it does not call arbitrary Java objects to test them. Numeric zero is not empty.
+
 ## Next candidates
 
 1. **Small windows and scaling:** expand in-game regression coverage across GUI scales, including long labels and dropdown-style controls.
 2. **Template diagnostics:** move from best-effort SAX token mapping to structured diagnostics accessible to developer tooling.
-3. **Template list ergonomics:** compare Twig’s explicit empty tests and collection filters, and retain STICK’s missing/null distinctions.
+3. **Template list ergonomics:** compare Twig’s collection filters while retaining STICK’s missing/null distinctions.
 4. **Library adoption:** integrate the measured API with an external mod such as BEER, preserving the mod’s own authority and runtime data.

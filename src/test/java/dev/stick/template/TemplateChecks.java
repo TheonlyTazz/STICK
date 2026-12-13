@@ -23,6 +23,7 @@ public final class TemplateChecks {
         withBlocks();
         scopedComposition();
         optionalBindings();
+        collectionTests();
         whitespaceControl();
         interpolationIsData();
         resourceValidation();
@@ -188,6 +189,27 @@ public final class TemplateChecks {
         rejects("Expected 'endwith'", () -> new TemplateEngine(id -> "<t>{% with %}{% endif %}</t>").validate("stick:bad"));
         rejects("stick:absent", () -> new TemplateEngine(id -> "stick:bad".equals(id) ?
             "<t>{% if false %}{% with only %}{% include 'stick:absent' %}{% endwith %}{% endif %}</t>" : null).validate("stick:bad"));
+    }
+
+    private static void collectionTests() {
+        var ctx = new HashMap<String, Object>();
+        ctx.put("emptyList", List.of());
+        ctx.put("emptyMap", Map.of());
+        ctx.put("choices", Map.of("a", "Alpha"));
+        ctx.put("count", 0);
+        ctx.put("nil", null);
+        equal("true/true/true/true/true/true", expressionText(
+            "emptyList is empty }}/{{ emptyMap is empty }}/{{ nil is empty }}/{{ false is empty }}/{{ missing is empty }}/{{ '' is empty", ctx));
+        equal("false/false/false/false", expressionText(
+            "count is empty }}/{{ '0' is empty }}/{{ ' ' is empty }}/{{ choices is empty", ctx));
+        equal("true/true/false/false/false", expressionText(
+            "choices is iterable }}/{{ emptyList is iterable }}/{{ 'abc' is iterable }}/{{ count is iterable }}/{{ missing is iterable", ctx));
+        equal("true/true/true/false", expressionText(
+            "count is not empty }}/{{ 'abc' is not iterable }}/{{ choices is iterable and choices is not empty }}/{{ emptyMap is not empty", ctx));
+        equal("true/false/true", expressionText(
+            "nil is defined }}/{{ missing is defined }}/{{ missing is not defined and missing is empty", ctx));
+        rejects("Unknown template test 'sequence'", () -> new TemplateEngine(id -> "<t>{{ data is sequence }}</t>").validate("stick:wrong"));
+        rejects("Expected a template test", () -> new TemplateEngine(id -> "<t>{{ data is 'empty' }}</t>").validate("stick:wrong"));
     }
 
     private static void scopedComposition() {

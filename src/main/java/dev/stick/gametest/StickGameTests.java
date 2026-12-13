@@ -108,6 +108,11 @@ public final class StickGameTests {
         test.assertValueEqual(remaining.attrs().get("key"), "minecraft:amethyst_block",
                 "Removing an earlier entry cannot change this widget's identity");
         test.assertValueEqual(remaining.attrs().get("label"), "1 of 1", "Loop metadata reflects the updated map");
+        choices.clear();
+        test.assertValueEqual(engine.render("stick:keyed", Map.of("choices", choices)).children().getFirst().text(),
+                "No choices", "A supplied empty map uses its own empty state");
+        test.assertValueEqual(engine.render("stick:keyed", Map.of()).children().getFirst().text(),
+                "Choices unavailable", "An unavailable map is distinct from an empty collection");
         test.succeed();
     }
 
