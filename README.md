@@ -77,6 +77,8 @@ For explicit null checks use [`is same as`](https://twig.symfony.com/doc/3.x/tes
 
 Opt a text field into Enter by adding `submit="save"`, where `save` is the explicit key of a native button on the same screen. Plain Enter and keypad Enter activate that button only while both controls are visible and enabled. A missing, hidden or disabled target does nothing. Repeats while Enter is held do not resubmit. The latest view is evaluated first, and Java still owns validation and the registered action. The alias demo wires Enter from the alias field to Save; the item search field does not submit. Unstyled disabled controls use a distinct, readable fallback palette. Authored CSS, including `:disabled` rules, still controls any colors you explicitly set.
 
+For a controller-owned toggle, bind a button's `checked` value to a boolean such as `checked="{{ showIds }}"`. The button's registered action still owns the change. STICK exposes `:checked` for styles, provides a distinct default appearance, and adds the localized On/Off state to Minecraft's button narration when `checked` is present. The alias demo's ID display control is an example; switching it does not change item identity or the search.
+
 ### Containment tests
 
 Use [`in` and `not in`](https://twig.symfony.com/doc/3.x/templates.html#containment-operators) for checks such as `itemId in allowedItems`. This checks list elements, map values, or a case-sensitive text substring. For map keys, use `itemId in (items | keys)`. STICK doesn't use PHP coercion: text, booleans and numbers don't match each other, and text containment requires a text needle. Numeric decimals of the same value compare equal. Missing collections have no members. The tests inform UI state, not server permissions.

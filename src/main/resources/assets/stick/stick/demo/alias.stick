@@ -16,7 +16,7 @@
   {% endif %}
   <scroll-list class="results" key="results-{{ page.revision ?? 0 }}">
     {% for item in matches %}
-      {% include "stick:demo/item-row" with {item: item, selectedId: selected.id} only %}
+      {% include "stick:demo/item-row" with {item: item, selectedId: selected.id, showIds: showIds ?? true} %}
     {% else %}
       <text class="muted">No matching items. Try another name.</text>
     {% endfor %}
@@ -33,6 +33,7 @@
   {% else %}<text class="muted">{{ savedCount }} aliases saved locally</text>{% endif %}
   <row class="footer">
     <button class="secondary" action="reload" key="reload">Reload theme</button>
+    <button class="secondary" key="toggle-ids" action="toggleIds" checked="{{ showIds ?? true }}" label="Show registry IDs">{{ (showIds ?? true) ? 'IDs: on' : 'IDs: off' }}</button>
     <button class="primary" action="saveAlias" disabled="{{ not canSave }}" key="save">Save alias</button>
   </row>
 {% endblock %}

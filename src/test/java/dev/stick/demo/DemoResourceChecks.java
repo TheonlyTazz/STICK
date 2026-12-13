@@ -45,7 +45,15 @@ public final class DemoResourceChecks {
         assertValue(find(lastPage,"results-9")!=null,"page revision resets the list's scroll identity");
         assertValue(find(lastPage,"alias").attrs().get("submit").equals("save"),"Alias Enter points to the visible Save button key");
         assertValue(!find(lastPage,"query").attrs().containsKey("submit"),"typing a search never submits the alias");
-        System.out.println("STICK: 19 bundled demo asset checks passed");
+        var idsOn=find(lastPage,"toggle-ids");
+        assertValue(idsOn.attrs().get("checked").equals("true") && idsOn.text().equals("IDs: on"),"ID display defaults on");
+        assertValue(contains(lastPage,"minecraft:enchanted_golden_apple"),"on state displays the registry ID");
+        data.put("showIds",false);
+        var idsOff=engine.render("stick:demo/alias",data);
+        assertValue(find(idsOff,"toggle-ids").attrs().get("checked").equals("false"),"controller can uncheck the native toggle");
+        assertValue(find(idsOff,"toggle-ids").text().equals("IDs: off") && !contains(idsOff,"minecraft:enchanted_golden_apple"),"IDs disappear, not the item");
+        assertValue(find(idsOff,"minecraft:enchanted_golden_apple")!=null,"toggle preserves row key and position");
+        System.out.println("STICK: 24 bundled demo asset checks passed");
     }
     private static String read(String id,String suffix){
         var parts=id.split(":");

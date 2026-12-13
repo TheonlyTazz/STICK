@@ -57,6 +57,7 @@ public final class StickClient {
         final CatalogPager<Entry> items;
         String alias="",query="apple",message="";
         Entry selected;
+        boolean showIds=true;
         Demo(AliasBook book) {
             this.book=book;
             List<Entry> all=BuiltInRegistries.ITEM.stream().filter(item->!item.getDefaultInstance().isEmpty())
@@ -72,6 +73,7 @@ public final class StickClient {
             out.put("matchesCount",page.total());out.put("selected",selected==null?null:selected.data);
             out.put("page",Map.of("first",page.first(),"last",page.last(),"number",page.number(),"pages",page.pages(),
                     "previous",page.hasPrevious(),"next",page.hasNext(),"revision",page.revision()));
+            out.put("showIds",showIds);
             out.put("canSave",selected!=null&&AliasBook.validAlias(alias));
             out.put("message",message);out.put("savedCount",book.aliases().size());
             return out;
@@ -79,7 +81,7 @@ public final class StickClient {
         StickUi.Controller controller(){
             return new StickUi.Controller(this::snapshot,Map.of(
                     "alias",value->{alias=value;message="";},"query",value->{query=value;items.search(value);message="";}),
-                    Map.of("pickItem",this::pick,"saveAlias",arg->save(),
+                    Map.of("pickItem",this::pick,"saveAlias",arg->save(),"toggleIds",arg->showIds=!showIds,
                            "previousPage",arg->items.move(-1),"nextPage",arg->items.move(1),"reload",arg->{
                         if(Minecraft.getInstance().screen instanceof StickScreen s)s.reloadAssets();
                     }));

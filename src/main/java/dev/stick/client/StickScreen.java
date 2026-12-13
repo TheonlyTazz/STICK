@@ -366,6 +366,7 @@ final class StickScreen extends Screen {
             var button=old instanceof ActionButton b?b:new ActionButton();
             button.setRectangle(r.w,r.h,r.x,r.y);
             button.setMessage(Component.literal(a.getOrDefault("label",caption(box.node))));
+            button.checked=a.containsKey("checked") ? flag(box.node,"checked") : null;
             button.callback=()->run(controller.actions(),a.get("action"),a.getOrDefault("arg",""));
             button.pointer=null;
             if(box.node.tag().equals("widget") && controller.customWidgets().get(a.get("type")) instanceof StickUi.InteractiveWidget widget) {
@@ -486,7 +487,8 @@ final class StickScreen extends Screen {
         var a=b.node.attrs();
         var tag=b.node.tag();
         boolean activator=tag.equals("button")||tag.equals("widget")&&a.containsKey("action");
-        ControlPalette palette=ControlPalette.forWidget(activator,tag.equals("text-field"),flag(b.node,"disabled"));
+        ControlPalette palette=ControlPalette.forWidget(activator,tag.equals("text-field"),
+                flag(b.node,"disabled"),flag(b.node,"checked"));
         int bg=color(css,"background-color",palette.fill());
         int outline=color(css,"border-color",focus?FOCUS:palette.outline());
         int border=px(css.get("border-width"),0,activator||tag.equals("text-field")?1:0);
@@ -647,7 +649,12 @@ final class StickScreen extends Screen {
     private static final class ActionButton extends Button {
         Runnable callback=()->{};
         Consumer<MouseButtonEvent> pointer;
+        Boolean checked;
         ActionButton(){super(0,0,1,1,Component.empty(),b->((ActionButton)b).callback.run(),DEFAULT_NARRATION);}
+        @Override protected net.minecraft.network.chat.MutableComponent createNarrationMessage() {
+            if (checked==null) return super.createNarrationMessage();
+            return wrapDefaultNarrationMessage(net.minecraft.network.chat.CommonComponents.optionStatus(getMessage(),checked));
+        }
         @Override public void onClick(MouseButtonEvent event,boolean doubleClick) {
             if(pointer==null)super.onClick(event,doubleClick); else pointer.accept(event);
         }

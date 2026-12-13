@@ -21,7 +21,10 @@ public final class SubmitChecks {
                 "unedited fields have a distinct fallback ink");
         expect(ControlPalette.forWidget(false,false,true).fill()==0,"plain content does not gain a disabled background");
         expect(contrast(disabled.ink(),disabled.fill())>4.5,"disabled labels remain readable");
-        System.out.println("STICK submit and fallback paint checks passed (27 assertions)");
+        var checked=ControlPalette.forWidget(true,false,false,true);
+        expect(checked.fill()!=enabled.fill() && checked.outline()!=enabled.outline(),"unstyled toggle has a checked appearance");
+        expect(ControlPalette.forWidget(true,false,true,true).equals(disabled),"disabled appearance takes precedence");
+        System.out.println("STICK submit and fallback paint checks passed (29 assertions)");
     }
     private static double contrast(int a,int b) {
         double x=luminance(a), y=luminance(b);
