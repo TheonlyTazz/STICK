@@ -25,6 +25,7 @@ public final class TemplateChecks {
         optionalBindings();
         collectionTests();
         collectionFilters();
+        endpointFilters();
         whitespaceControl();
         interpolationIsData();
         resourceValidation();
@@ -236,6 +237,20 @@ public final class TemplateChecks {
         rejects("derived collection limit", () -> new TemplateEngine(id -> """
             <t>{% for row in rows %}{% set a = slots | merge(slots) %}{% endfor %}</t>
             """).render("stick:quota", Map.of("rows", Collections.nCopies(20, 0), "slots", Collections.nCopies(1000, 0))));
+    }
+
+    private static void endpointFilters() {
+        var choices = new LinkedHashMap<String, Object>();
+        choices.put("mod:first", null);
+        choices.put("mod:last", "last choice");
+        var model = Map.of("choices", choices, "arr", List.of(1, 0), "label", "✦Ore🧱", "empty", List.of());
+        equal("1/0/✦/🧱", expressionText("arr | first }}/{{ arr | last }}/{{ label | first }}/{{ label | last", model));
+        equal("true/last choice", expressionText("(choices | first) is defined }}/{{ choices | last", model));
+        equal("false/false/false", expressionText("(empty | first) is defined }}/{{ (missing | last) is defined }}/{{ ('' | last) is defined", model));
+        equal("one/new", expressionText("{a: 'one', b: 'two'} | first }}/{{ choices | merge({c: 'new'}) | last", model));
+        equal("fallback", expressionText("empty | last ?? 'fallback'", model));
+        rejects("'first' expects text", () -> expressionText("true | first", model));
+        rejects("'last' expects text", () -> expressionText("22 | last", model));
     }
 
     private static void scopedComposition() {

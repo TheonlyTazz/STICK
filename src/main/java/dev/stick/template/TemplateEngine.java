@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.SequencedMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.regex.Matcher;
@@ -201,7 +202,7 @@ public final class TemplateEngine {
         }
         if (value instanceof Map<?, ?> map) {
             if (map.size() > MAX_DATA) throw new TemplateException("Template map is too large");
-            Map<String, Object> fields = new LinkedHashMap<>();
+            var fields = new LinkedHashMap<String,Object>();
             for (var entry : map.entrySet()) {
                 if (!(entry.getKey() instanceof String key) || key.length() > 256)
                     throw new TemplateException("Template map keys must be short strings");
@@ -209,7 +210,7 @@ public final class TemplateEngine {
                 if ((count[1] += key.length()) > MAX_OUTPUT) throw new TemplateException("Template model text exceeds its size limit");
                 fields.put(key, copy(entry.getValue(), depth + 1, count));
             }
-            return Collections.unmodifiableMap(fields);
+            return Collections.unmodifiableSequencedMap(fields);
         }
         if (value instanceof List<?> list) {
             if (list.size() > MAX_DATA) throw new TemplateException("Template list is too large");
@@ -933,7 +934,7 @@ public final class TemplateEngine {
                     need(")");
                     e = s -> mergeCollections(base.evaluate(s), right.evaluate(s), s.context, loc);
                 } else {
-                    if (!List.of("upper", "lower", "trim", "length", "keys").contains(name.text))
+                    if (!List.of("upper", "lower", "trim", "length", "keys", "first", "last").contains(name.text))
                         throw loc.fail("Unknown template filter '" + name.text + "'");
                     // Optional empty parentheses are accepted for non-argument filters.
                     if (accept("(")) need(")");
@@ -1020,7 +1021,7 @@ public final class TemplateEngine {
                     Object evaluated=value.evaluate(scope);
                     out.put(name, evaluated == Missing.VALUE ? null : evaluated);
                 });
-                return Collections.unmodifiableMap(out);
+                return Collections.unmodifiableSequencedMap(out);
             };
         }
 
@@ -1137,7 +1138,7 @@ public final class TemplateEngine {
             ctx.deriveCollection(a.size() + b.size(), loc);
             var result = new LinkedHashMap<Object, Object>(a);
             result.putAll(b);
-            return Collections.unmodifiableMap(result);
+            return Collections.unmodifiableSequencedMap(result);
         }
         throw loc.fail("'merge' expects two lists or two maps");
     }
@@ -1156,8 +1157,37 @@ public final class TemplateEngine {
         throw loc.fail("'keys' expects a list or map");
     }
 
+    private static Object endpoint(String name, Object data, RenderContext ctx, Location loc) {
+        boolean first = name.equals("first");
+        if (nil(data)) return Missing.VALUE;
+        return switch (data) {
+            case List<?> list -> list.isEmpty() ? Missing.VALUE : first ? list.getFirst() : list.getLast();
+            case SequencedMap<?, ?> map -> {
+                var entry = first ? map.firstEntry() : map.lastEntry();
+                yield entry == null ? Missing.VALUE : entry.getValue();
+            }
+            case Map<?, ?> map -> {
+                // Some engine-authored metadata is small and not sequenced; bound its tail scan.
+                if (map.isEmpty()) yield Missing.VALUE;
+                var values = map.values();
+                if (first) yield values.iterator().next();
+                ctx.deriveCollection(values.size(), loc);
+                Object last = Missing.VALUE;
+                for (Object value : values) last = value;
+                yield last;
+            }
+            case String text -> {
+                if (text.isEmpty()) yield Missing.VALUE;
+                int cp = first ? text.codePointAt(0) : text.codePointBefore(text.length());
+                yield Character.toString(cp);
+            }
+            default -> throw loc.fail("'" + name + "' expects text, a list, or a map");
+        };
+    }
+
     private static Object unaryFilter(String name, Object data, RenderContext ctx, Location loc) {
         if (name.equals("keys")) return keys(data, ctx, loc);
+        if (name.equals("first") || name.equals("last")) return endpoint(name, data, ctx, loc);
         if (data == Missing.VALUE) data = null;
         if (name.equals("length")) {
             int size = switch (data) {
