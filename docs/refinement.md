@@ -63,6 +63,10 @@ Alpha.16 adds `first` and `last` without copying ordered maps. Alpha.17 adds a b
 
 Alpha.18 reuses two lazy selector-work rows per uncached cascade, skips impossible selector prefixes, and avoids matching-token iterator allocations. The synthetic `dev.stick.style.StyleAllocation` fixture uses 180 nested rules and a 14-element path. On the same Java 25 runtime the median allocation per uncached resolve went from 105,576 to 768 bytes, and the 8,000-resolve batch from roughly 499 to 210 ms. Both runs produced the same styles; these are fixture results, not in-game FPS.
 
+## Predictable row widths
+
+Alpha.19 honors individual min/max widths in horizontal rows. Fixed widths are clamped, flexible widths start at their minimum, and extra space goes to other flexible controls when a child hits its cap. If the combined minimums do not fit, later content is clipped. Verification includes 512 comparisons against a pixel-by-pixel allocator and a native 800×480 window with three correctly capped buttons and keyboard activation.
+
 ## Next candidates
 
 1. **Small windows and scaling:** expand in-game regression coverage across GUI scales, including long labels and dropdown-style controls.

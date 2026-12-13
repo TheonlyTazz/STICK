@@ -101,7 +101,7 @@ For other mods, pass dependency asset roots with `-PstickDependencyAssets=<paths
 
 ## SCSS and live edits
 
-Parent-dependent input styles work during painting. For example, `.controls:focus-within button` can highlight a group when one child has native focus, while `.controls:hover button` applies as the cursor crosses the group. These styles affect painting, not widget measurement or hitboxes.
+Parent-dependent input styles work during painting. For example, `.controls:focus-within button` can highlight a group when one child has native focus, while `.controls:hover button` applies as the cursor crosses the group. These styles affect painting, not widget measurement or hitboxes. Horizontal rows honor each child's minimum and maximum width and share spare space between flexible children. If declared minimums cannot fit, later content is clipped to the available space.
 
 Run `npm ci` once for tooling, then `npm run styles` to compile the checked-in demo SCSS and `npm run styles:check` to detect stale packaged CSS. No Node tooling is required to build from the checked-in generated assets or to run the mod. See [the style tooling guide](tools/STYLES.md).
 

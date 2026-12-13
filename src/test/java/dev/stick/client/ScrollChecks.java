@@ -15,8 +15,59 @@ public final class ScrollChecks {
         eq(220,new ScrollViewport(40,100,400,220).offset(),"shorter content clamps retained scroll");
         eq(0,new ScrollViewport(40,0,50,0).reveal(80,40),"empty viewport stays at origin");
         identities();
-        System.out.println("STICK scroll and widget identity checks passed (15 assertions)");
+        rows();
+        referenceRows();
+        System.out.println("STICK scroll and widget identity checks passed (24 targeted assertions; 512 row reference cases)");
     }
+    private static void rows() {
+        var flex = new int[]{-1,-1,-1};
+        var zeros = new int[]{0,0,0};
+        var roomy = new int[]{100,100,100};
+        row(new int[]{3,3,4}, RowWidths.fit(10,0,flex,zeros,roomy));
+        row(new int[]{10,42,44}, RowWidths.fit(100,2,flex,new int[]{0,0,2},new int[]{10,100,100}));
+        row(new int[]{30,10,20}, RowWidths.fit(100,0,new int[]{90,4,-1},new int[]{0,10,0},new int[]{30,100,20}));
+        row(new int[]{15,5,0}, RowWidths.fit(10,0,flex,new int[]{15,5,0},roomy));
+        row(new int[]{0,8,2}, RowWidths.fit(10,0,flex,new int[]{0,0,0},new int[]{0,8,2}));
+        row(new int[]{1,1,3}, RowWidths.fit(5,0,flex,zeros,new int[]{1,1,100}));
+        row(new int[]{2,2,2}, RowWidths.fit(100,2,flex,zeros,new int[]{2,2,2}));
+        row(new int[]{3,4,0}, RowWidths.fit(4,4,flex,new int[]{3,4,0},new int[]{1,2,0}));
+        row(new int[]{}, RowWidths.fit(0,4,new int[]{},new int[]{},new int[]{}));
+    }
+
+    private static void referenceRows() {
+        var random = new java.util.Random(2612L);
+        for (int c = 0; c < 512; c++) {
+            int n = 1 + random.nextInt(7), available = random.nextInt(80), gap = random.nextInt(5);
+            int[] preferred = new int[n], minimum = new int[n], maximum = new int[n];
+            int[] expected = new int[n], extra = new int[n];
+            int remaining = Math.max(0, available - (n - 1) * gap);
+            for (int i = 0; i < n; i++) {
+                preferred[i] = random.nextBoolean() ? -1 : random.nextInt(26);
+                minimum[i] = random.nextInt(11);
+                maximum[i] = random.nextInt(36);
+                expected[i] = preferred[i] < 0 ? minimum[i] :
+                    Math.clamp(preferred[i], minimum[i], Math.max(minimum[i], maximum[i]));
+                remaining -= expected[i];
+            }
+            // Slow specification: level uncapped flexible cells one pixel at a time.
+            while (remaining-- > 0) {
+                int next = -1;
+                for (int i = 0; i < n; i++)
+                    if (preferred[i] < 0 && expected[i] < maximum[i] && (next < 0 || extra[i] <= extra[next]))
+                        next = i;
+                if (next < 0) break;
+                expected[next]++;
+                extra[next]++;
+            }
+            row(expected, RowWidths.fit(available,gap,preferred,minimum,maximum));
+        }
+    }
+
+    private static void row(int[] expected,int[] actual) {
+        if (!java.util.Arrays.equals(expected,actual))
+            throw new AssertionError(java.util.Arrays.toString(expected)+" != "+java.util.Arrays.toString(actual));
+    }
+
     private static void identities() {
         var explicit = WidgetKey.of("root/4", "root/1");
         var implicit = WidgetKey.of(null, "root/4");

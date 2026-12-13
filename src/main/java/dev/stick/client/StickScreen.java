@@ -221,8 +221,7 @@ final class StickScreen extends Screen {
     }
     private int[] widths(Node n, StyleSheet style, List<StyleSheet.Element> path,int available,int gap) {
         int count=n.children().size();
-        int[] widths=new int[count];
-        int fixed=0, flex=0;
+        int[] preferred=new int[count], minimum=new int[count], maximum=new int[count];
         for(int i=0;i<count;i++) {
             Node c=n.children().get(i);
             var cs=style.resolve(path(path,element(c,Set.of())));
@@ -235,14 +234,11 @@ final class StickScreen extends Screen {
                 default -> -1;
             };
             var requested=cs.get("width");
-            widths[i]=requested==null?natural:px(requested,available,natural);
-            if (widths[i]<0) flex++; else fixed+=widths[i];
+            preferred[i]=requested==null?natural:px(requested,available,natural);
+            minimum[i]=px(cs.get("min-width"),available,0);
+            maximum[i]=px(cs.get("max-width"),available,16384);
         }
-        int remain=Math.max(0,available-fixed-Math.max(0,count-1)*gap);
-        for(int i=0;i<count;i++) if(widths[i]<0) {
-            int split=remain/flex--; widths[i]=split; remain-=split;
-        }
-        return widths;
+        return RowWidths.fit(available,gap,preferred,minimum,maximum);
     }
     private int measure(Node n,StyleSheet style,List<StyleSheet.Element> prefix,int w,int available,int depth) {
         if(depth>32) throw new IllegalArgumentException("Widget layout nesting exceeds 32");
@@ -290,12 +286,13 @@ final class StickScreen extends Screen {
             if(justify.equals("end")||justify.equals("flex-end")) gx+=Math.max(0,inner-total);
             if(justify.equals("space-between")&&ws.length>1) gap+=Math.max(0,inner-total)/(ws.length-1);
             for(int i=0;i<ns.size();i++) {
-                int cw=Math.max(1,Math.min(ws[i],x+w-p[1]-gx));
+                int cw=Math.min(ws[i],x+w-p[1]-gx);
+                if(cw<=0) { gx+=ws[i]+gap; continue; }
                 int ch=measure(ns.get(i),style,ps,cw,h,depth+1);
                 int free=Math.max(0,h-p[0]-p[2]-ch);
                 String align=css.getOrDefault("align-items",n.tag().equals("button")?"center":"start");
                 int cy=gy+(align.equals("center")?free/2:align.equals("end")||align.equals("flex-end")?free:0);
-                if(cw>0 && gx<x+w) children.add(place(ns.get(i),style,ps,box,key+"/"+i,gx,cy,cw,ch,depth+1,windows));
+                if(gx<x+w) children.add(place(ns.get(i),style,ps,box,key+"/"+i,gx,cy,cw,ch,depth+1,windows));
                 gx+=ws[i]+gap;
             }
         } else {
