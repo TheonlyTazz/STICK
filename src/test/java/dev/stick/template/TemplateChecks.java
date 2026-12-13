@@ -20,6 +20,7 @@ public final class TemplateChecks {
         expressions();
         scopedComposition();
         optionalBindings();
+        whitespaceControl();
         interpolationIsData();
         resourceValidation();
         sourceOrigins();
@@ -185,6 +186,19 @@ public final class TemplateChecks {
 
     private static String expressionText(String expr, Map<String, ?> ctx) {
         return new TemplateEngine(id -> "<t>{{ " + expr + " }}</t>").render("stick:expr",ctx).text();
+    }
+
+    private static void whitespaceControl() {
+        var model=Map.of("b","B");
+        equal("ABC",new TemplateEngine(id->"<text>A \n {{- b -}}\n C</text>").render("stick:space",model).text());
+        equal("A\nB\n C",new TemplateEngine(id->"<text>A\n\t{{~ b ~}}\t\n C</text>").render("stick:space",model).text());
+        equal("A  B  C",new TemplateEngine(id->"<text>A  {{ b }}  C</text>").render("stick:space",model).text());
+        equal("AC",new TemplateEngine(id->"<text>A \n{#- note -#}\n C</text>").render("stick:space",model).text());
+        equal("ABC",new TemplateEngine(id->"<text>A {%- if true -%} B {%- endif -%} C</text>").render("stick:space",model).text());
+        equal("A-3B",new TemplateEngine(id->"<text>A {{- -3 -}} B</text>").render("stick:space",model).text());
+        equal("A-~B",new TemplateEngine(id->"<text>A {{- '-~' -}} B</text>").render("stick:space",model).text());
+        equal("A  B ",new TemplateEngine(id->"<text>A {{ ' B ' -}} </text>").render("stick:space",model).text());
+        rejects("stick:space:3:",()->new TemplateEngine(id->"<text>A{{ 'B' -}}\r\n \r\n&wrong;</text>").render("stick:space",model));
     }
 
     private static void interpolationIsData() {

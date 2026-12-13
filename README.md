@@ -4,7 +4,7 @@
 
 ## Try the packaged mod
 
-Put `stick-0.1.0-alpha.7.jar` in the matching NeoForge instance's `mods` folder. Load a world and run **`/stick demo`**. The client command does not need server permissions. Select a registry item, type `@gap`, then choose **Save alias**. In the results, use up/down or Home/End to move focus and scroll, and Enter to choose the focused item. The preview uses a native Minecraft item stack. The demo writes a local `config/stick/demo-aliases.txt` file; it does not install ICON, intercept chat, or affect server state.
+Put `stick-0.1.0-alpha.8.jar` in the matching NeoForge instance's `mods` folder. Load a world and run **`/stick demo`**. The client command does not need server permissions. Select a registry item, type `@gap`, then choose **Save alias**. In the results, use up/down or Home/End to move focus and scroll, and Enter to choose the focused item. The preview uses a native Minecraft item stack. The demo writes a local `config/stick/demo-aliases.txt` file; it does not install ICON, intercept chat, or affect server state.
 
 ## Write a screen
 
@@ -36,6 +36,8 @@ Pass named data into a reusable widget fragment with `include … with … only`
 A fragment can use `{% set picked = item.id == selectedId %}` to name a derived value. Simple assignments are local to the current STICK render sequence, so loop iterations, branches, includes, and block bodies cannot write back into the caller. Map literals can use named or quoted keys. All values remain escaped or bound as data.
 
 An overriding block may use [`{{ parent() }}`](https://twig.symfony.com/doc/3.x/functions/parent.html) as a standalone insertion to preserve its inherited contents and add to them. It follows the nearest block in the inheritance chain, not necessarily the root layout. Normal model data still renders as text or typed attributes, never as new markup. The shelf map uses this to add its instructions without duplicating the base workbench heading.
+
+For inline labels you can trim adjacent **literal** whitespace with Twig-style delimiters: `{{- value -}}` trims spaces and line breaks; `{{~ value ~}}` trims only spaces and tabs. Both modifiers also work on statement and comment delimiters. They never trim whitespace inside a value supplied by the view model.
 
 An optional model binding can use `{{ caption ?? 'Untitled' }}`. This replaces missing or null values without replacing `false`, zero, or empty text. `is defined` tests whether a binding exists, even when its value is null. Use parentheses around fallbacks mixed with boolean expressions if you share templates with older Twig versions; STICK follows the [lower precedence documented for Twig 4](https://twig.symfony.com/doc/3.x/operators_precedence.html).
 

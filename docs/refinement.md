@@ -35,6 +35,10 @@ An overriding block can insert its immediate inherited version with `{{ parent()
 
 The development watcher records dependency reads that failed as well as assets in the last good revision. It compares bounded content signatures, including whether each file was readable; creating a missing include triggers a retry without editing the original screen again. Failed dependency keys are cleared on a successful revision.
 
+## Whitespace control
+
+Template writers can trim adjacent literal whitespace with `-` and preserve line boundaries with `~`. This remains explicit: ordinary delimiters retain literal spacing, and values supplied by the controller are not trimmed. Coverage includes conditional tags, comments, negative numbers, and source diagnostics after CRLF trimming.
+
 ## Next candidates
 
 1. **Small windows and scaling:** expand in-game regression coverage across GUI scales, including long labels and dropdown-style controls.

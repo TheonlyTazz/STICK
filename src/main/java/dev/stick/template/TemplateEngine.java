@@ -679,20 +679,32 @@ public final class TemplateEngine {
     private static List<Token> scan(String id, String source) {
         List<Token> tokens = new ArrayList<>();
         int i = 0, line = 1, column = 1;
+        char trimRight = 0;
         while (i < source.length()) {
             Location location = new Location(id, line, column);
             int start = i;
             char sigil = delimiter(source, i);
             if (sigil == 0) {
                 do { i++; } while (i < source.length() && delimiter(source, i) == 0);
-                String s = source.substring(start, i);
-                tokens.add(new Token(TokenType.RAW, location, s));
+                int content = start;
+                while (content < i && removable(source.charAt(content),trimRight)) content++;
+                trimRight = 0;
+                if (content < i) {
+                    var origin=advanceSource(location,source,start,content);
+                    tokens.add(new Token(TokenType.RAW,origin,source.substring(content,i)));
+                }
             } else {
                 char closing = sigil == '{' ? '}' : sigil;
+                int body = i+2;
+                trimRight = 0;
+                if(body<source.length() && trimMarker(source.charAt(body))) {
+                    trimPrevious(tokens,source.charAt(body));
+                    body++;
+                }
                 int close = -1;
                 char quote = 0;
                 int maps = 0;
-                for (i += 2; i + 1 < source.length(); i++) {
+                for (i=body; i + 1 < source.length(); i++) {
                     char ch = source.charAt(i);
                     if (quote != 0) {
                         if (ch == '\\') i++;
@@ -708,19 +720,44 @@ public final class TemplateEngine {
                     } else if (sigil != '#' && (ch == '\'' || ch == '"')) quote = ch;
                 }
                 if (close == -1) throw location.fail("Unclosed template directive");
+                if(close>body && trimMarker(source.charAt(close-1))) trimRight=source.charAt(--close);
                 if (sigil != '#') tokens.add(new Token(sigil == '{' ? TokenType.VALUE : TokenType.TAG,
-                    location, source.substring(start + 2, close).strip()));
+                    location, source.substring(body, close).strip()));
             }
-            for (int n = start; n < i; n++) {
-                char c = source.charAt(n);
-                if (c == '\r' || c == '\n') {
-                    if (c != '\n' || n == 0 || source.charAt(n - 1) != '\r') line++;
-                    column = 1;
-                } else column++;
-            }
+            Location after=advanceSource(location,source,start,i);
+            line=after.line;
+            column=after.column;
             if (tokens.size() > 8192) throw location.fail("Template exceeds its token limit");
         }
         return List.copyOf(tokens);
+    }
+
+    private static Location advanceSource(Location origin,String source,int start,int end) {
+        int line=origin.line, column=origin.column;
+        for(int i=start;i<end;i++) {
+            char c=source.charAt(i);
+            if(c=='\r' || c=='\n') {
+                if(c!='\n' || i==0 || source.charAt(i-1)!='\r') line++;
+                column=1;
+            } else column++;
+        }
+        return new Location(origin.id,line,column);
+    }
+
+    private static boolean trimMarker(char c) { return c=='-' || c=='~'; }
+
+    private static boolean removable(char c,char marker) {
+        return marker=='-' ? Character.isWhitespace(c) : marker=='~' && (c==' ' || c=='\t');
+    }
+
+    private static void trimPrevious(List<Token> tokens,char marker) {
+        if(tokens.isEmpty())return;
+        Token previous=tokens.getLast();
+        if(previous.type!=TokenType.RAW)return;
+        int end=previous.value.length();
+        while(end>0 && removable(previous.value.charAt(end-1),marker))end--;
+        if(end==0)tokens.removeLast();
+        else if(end<previous.value.length())tokens.set(tokens.size()-1,new Token(TokenType.RAW,previous.loc,previous.value.substring(0,end)));
     }
 
     private static char delimiter(String s, int index) {
