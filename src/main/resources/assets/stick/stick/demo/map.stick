@@ -18,8 +18,8 @@
 {% endblock %}
 {% block footer %}
   <row class="footer">
-    <text class="good">{{ activeCount }} active</text>
-    <text class="warn">{{ blockedCount }} blocked</text>
+    {% include "stick:demo/status-label" with {caption: '{count} active' | replace({'{count}': activeCount}), tone: 'good'} %}
+    {% include "stick:demo/status-label" with {caption: '{count} blocked' | replace({'{count}': blockedCount}), tone: 'warn'} %}
     <button class="primary" key="reset" action="reset">Reset</button>
   </row>
 {% endblock %}

@@ -25,7 +25,18 @@ public final class DemoResourceChecks {
         var style=StyleSheet.parse(read("stick:demo/alias",".css"));
         var element=new StyleSheet.Element("button","",Set.of("result"),Set.of("selected"));
         assertValue(style.resolve(List.of(element)).get("border-color").equals("#ffd479"),"compiled Sass selected styling");
-        System.out.println("STICK: 7 bundled demo asset checks passed");
+        engine.validate("stick:demo/map");
+        var east=Map.of("id","east","label","East center","blocked",true);
+        var west=Map.of("id","west","label","West north","blocked",false);
+        var blocked=engine.render("stick:demo/map",Map.of("selected",east,"shelves",List.of(east,west),"activeCount",1,"blockedCount",1));
+        assertValue(find(blocked,"map").attrs().get("selected").equals("east"),"custom map remains selected by its stable key");
+        assertValue(tone(blocked,"SELECTED SHELF").equals("muted"),"status label uses its default tone");
+        assertValue(tone(blocked,"BLOCKED").equals("warn"),"shared label renders blocked status");
+        assertValue(tone(blocked,"1 active").equals("good") && tone(blocked,"1 blocked").equals("warn"),"footer uses the same component");
+        var active=engine.render("stick:demo/map",Map.of("selected",west,"shelves",List.of(east,west),"activeCount",1,"blockedCount",1));
+        assertValue(tone(active,"ACTIVE").equals("good"),"changing shelf updates the status tone");
+        assertValue(find(active,"west").attrs().get("selected").equals("true"),"shelf list stays in sync");
+        System.out.println("STICK: 13 bundled demo asset checks passed");
     }
     private static String read(String id,String suffix){
         var parts=id.split(":");
@@ -37,6 +48,11 @@ public final class DemoResourceChecks {
         if(key.equals(node.attrs().get("key")))return node;
         for(var child:node.children()){var found=find(child,key);if(found!=null)return found;}
         return null;
+    }
+    private static String tone(TemplateEngine.Node node,String text){
+        if(node.tag().equals("text") && node.text().equals(text))return node.attrs().getOrDefault("class","");
+        for(var child:node.children()){var found=tone(child,text);if(!found.isEmpty())return found;}
+        return "";
     }
     private static boolean contains(TemplateEngine.Node node,String text){
         return node.text().contains(text) || node.children().stream().anyMatch(n->contains(n,text));

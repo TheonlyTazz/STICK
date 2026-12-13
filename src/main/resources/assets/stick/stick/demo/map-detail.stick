@@ -1,8 +1,8 @@
 {% inputs shelf %}
 <column class="details">
-  <text class="muted">SELECTED SHELF</text>
+  {% include "stick:demo/status-label" with {caption: 'SELECTED SHELF'} %}
   <text class="title">{{ shelf.label ?? 'No shelf' }}</text>
-  <text class="{{ shelf.blocked ? 'warn' : 'good' }}">{{ shelf.blocked ? 'BLOCKED' : 'ACTIVE' }}</text>
+  {% include "stick:demo/status-label" with {caption: shelf.blocked ? 'BLOCKED' : 'ACTIVE', tone: shelf.blocked ? 'warn' : 'good'} %}
   {% if shelf.blocked %}
     <text>Amethyst Block</text>
     <text class="muted">822, 172, 1321</text>

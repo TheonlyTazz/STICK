@@ -1,0 +1,2 @@
+{% inputs caption, tone = 'muted' %}
+<text class="{{ tone }}">{{ caption }}</text>
