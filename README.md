@@ -39,6 +39,20 @@ An overriding block may use [`{{ parent() }}`](https://twig.symfony.com/doc/3.x/
 
 For inline labels you can trim adjacent **literal** whitespace with Twig-style delimiters: `{{- value -}}` trims spaces and line breaks; `{{~ value ~}}` trims only spaces and tabs. Both modifiers also work on statement and comment delimiters. They never trim whitespace inside a value supplied by the view model.
 
+### Keyed choice lists
+
+Use [Twig-style keyed loops](https://twig.symfony.com/doc/3.x/tags/for.html) to turn a controller map into stable widgets without copying each key into its value:
+
+```twig
+{% for itemId, label in choices %}
+  <button key="{{ itemId }}" action="select" arg="{{ itemId }}">{{ label }}</button>
+{% else %}
+  <text>No matching items</text>
+{% endfor %}
+```
+
+STICK iterates map entries in the order supplied by Java (use `LinkedHashMap` when order matters). A one-name loop yields values; two names give the string map key or zero-based list index first. `loop.revindex` and `loop.revindex0` count down from the end. Use a domain key rather than a list index for widget identity when rows can move. Both loop bindings stay local to the loop.
+
 An optional model binding can use `{{ caption ?? 'Untitled' }}`. This replaces missing or null values without replacing `false`, zero, or empty text. `is defined` tests whether a binding exists, even when its value is null. Use parentheses around fallbacks mixed with boolean expressions if you share templates with older Twig versions; STICK follows the [lower precedence documented for Twig 4](https://twig.symfony.com/doc/3.x/operators_precedence.html).
 
 Malformed widget markup in an included fragment reports the originating template, line and column when it can be mapped to the reported token. A failed development reload keeps the last good UI and shows the diagnostic in-game.

@@ -20,6 +20,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
@@ -36,6 +37,7 @@ public final class StickGameTests {
             entries.register(id("live_registry_binding"), StickGameTests::liveRegistryBinding);
             entries.register(id("selection_updates"), StickGameTests::selectionUpdates);
             entries.register(id("world_state_styling"), StickGameTests::worldStateStyling);
+            entries.register(id("keyed_world_choices"), StickGameTests::keyedWorldChoices);
         });
     }
 
@@ -83,6 +85,29 @@ public final class StickGameTests {
         test.assertValueEqual(picked.get("border-color"), "#ffd479",
                 "The selected rule must cascade once the world contains the selected block");
         test.assertValueEqual(picked.get("color"), "#f0e0b0", "Selection does not discard less specific properties");
+        test.succeed();
+    }
+
+    private static void keyedWorldChoices(GameTestHelper test) {
+        BlockPos second = CENTER.east();
+        test.setBlock(CENTER, Blocks.BOOKSHELF);
+        test.setBlock(second, Blocks.AMETHYST_BLOCK);
+        var choices = new LinkedHashMap<String, String>();
+        for (BlockPos pos : List.of(CENTER, second)) {
+            var item = test.getBlockState(pos).getBlock().asItem();
+            choices.put(BuiltInRegistries.ITEM.getKey(item).toString(), "Shelf " + pos.getX());
+        }
+        var engine = new TemplateEngine(name -> resource(test, "stick_tests/keyed_choices.stick"));
+        var rows = engine.render("stick:keyed", Map.of("choices", choices)).children();
+        test.assertValueEqual(rows.stream().map(n -> n.attrs().get("key")).toList(),
+                List.of("minecraft:bookshelf", "minecraft:amethyst_block"), "Key order follows the model");
+        test.assertValueEqual(rows.getLast().attrs().get("arg"), "minecraft:amethyst_block",
+                "The stable registry key also becomes the action argument");
+        choices.remove("minecraft:bookshelf");
+        var remaining = engine.render("stick:keyed", Map.of("choices", choices)).children().getFirst();
+        test.assertValueEqual(remaining.attrs().get("key"), "minecraft:amethyst_block",
+                "Removing an earlier entry cannot change this widget's identity");
+        test.assertValueEqual(remaining.attrs().get("label"), "1 of 1", "Loop metadata reflects the updated map");
         test.succeed();
     }
 

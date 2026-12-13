@@ -42,7 +42,8 @@ public final class TemplateEngine {
     private static final Pattern ID = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_.-]+(?:/[a-z0-9_.-]+)*");
     private static final Pattern NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_]{0,63}");
     private static final Pattern XML_NAME = Pattern.compile("[a-z][a-z0-9_.-]{0,63}");
-    private static final Pattern FOR = Pattern.compile("([A-Za-z_][A-Za-z0-9_]{0,63})\\s+in\\s+(.+)", Pattern.DOTALL);
+    private static final Pattern FOR = Pattern.compile("(" + NAME.pattern() + ")(?:\\s*,\\s*(" + NAME.pattern() + "))?\\s+in\\s+(.+)", Pattern.DOTALL);
+    private static final List<String> RESERVED_BINDINGS = List.of("loop","true","false","null","none","and","or","not","is","defined");
     private static final Pattern RESOURCE_ARG = Pattern.compile("(['\"])([^'\"]+)\\1(?:\\s+with\\s+(.+))?", Pattern.DOTALL);
 
     private static final Pattern INCLUDE_ARG = Pattern.compile("(['\"])([^'\"]+)\\1(?:\\s+with\\s+(.+?))?(?:\\s+(only))?", Pattern.DOTALL);
@@ -146,7 +147,7 @@ public final class TemplateEngine {
     private record Raw(Location loc, String value) implements Chunk {}
     private record Value(Location loc, Expression expression) implements Chunk {}
     private record If(Location loc, Expression guard, List<Chunk> yes, List<Chunk> no) implements Chunk {}
-    private record Loop(Location loc, String name, Expression items, List<Chunk> body, List<Chunk> empty) implements Chunk {}
+    private record Loop(Location loc, String key, String name, Expression items, List<Chunk> body, List<Chunk> empty) implements Chunk {}
     private record Include(Location loc, String id, Expression with, boolean only) implements Chunk {}
     private record SetValue(Location loc, String name, Expression value) implements Chunk {}
     private record Block(Location loc, String name, List<Chunk> body) implements Chunk {}
@@ -329,6 +330,24 @@ public final class TemplateEngine {
         }
     }
 
+    private void renderIteration(Loop loop, Object key, Object value, int i, int length, Scope scope,
+                                 RenderContext ctx, Map<String, List<Block>> overrides, BlockCursor cursor) {
+        ctx.step(loop.loc);
+        Map<String, Object> bindings = new HashMap<>(4);
+        if (loop.key != null) bindings.put(loop.key, key);
+        bindings.put(loop.name, value);
+        bindings.put("loop", Map.of(
+            "index", BigDecimal.valueOf(i + 1),
+            "index0", BigDecimal.valueOf(i),
+            "revindex", BigDecimal.valueOf(length - i),
+            "revindex0", BigDecimal.valueOf(length - i - 1),
+            "length", BigDecimal.valueOf(length),
+            "first", i == 0,
+            "last", i + 1 == length
+        ));
+        renderChunks(loop.body, new Scope(bindings, scope), ctx, overrides, cursor);
+    }
+
     private void renderChunks(List<Chunk> chunks, Scope inherited, RenderContext ctx, Map<String, List<Block>> overrides, BlockCursor cursor) {
         // Most fragments have no assignments. Create a lexical frame only on the first write.
         Map<String,Object> locals = null;
@@ -353,24 +372,26 @@ public final class TemplateEngine {
                     case If branch -> renderChunks(truth(branch.guard.evaluate(scope)) ? branch.yes : branch.no, scope, ctx, overrides, cursor);
                     case Loop loop -> {
                         Object items = loop.items.evaluate(scope);
-                        if (nil(items)) {
-                            renderChunks(loop.empty, scope, ctx, overrides, cursor);
-                            break;
-                        }
-                        if (!(items instanceof List<?> list)) throw loc.fail("'for' expects a list");
-                        if (list.isEmpty()) renderChunks(loop.empty, scope, ctx, overrides, cursor);
-                        for (int i = 0; i < list.size(); i++) {
-                            ctx.step(loc);
-                            Map<String, Object> bindings = new HashMap<>();
-                            bindings.put(loop.name, list.get(i));
-                            bindings.put("loop", Map.of(
-                                "index", BigDecimal.valueOf(i + 1),
-                                "index0", BigDecimal.valueOf(i),
-                                "length", BigDecimal.valueOf(list.size()),
-                                "first", i == 0,
-                                "last", i + 1 == list.size()
-                            ));
-                            renderChunks(loop.body, new Scope(bindings, scope), ctx, overrides, cursor);
+                        switch (items) {
+                            case List<?> list -> {
+                                if (list.isEmpty()) renderChunks(loop.empty, scope, ctx, overrides, cursor);
+                                for (int i = 0; i < list.size(); i++) {
+                                    Object key = loop.key == null ? null : BigDecimal.valueOf(i);
+                                    renderIteration(loop, key, list.get(i), i, list.size(), scope, ctx, overrides, cursor);
+                                }
+                            }
+                            case Map<?, ?> map -> {
+                                if (map.isEmpty()) renderChunks(loop.empty, scope, ctx, overrides, cursor);
+                                int i = 0;
+                                for (var entry : map.entrySet()) {
+                                    renderIteration(loop, entry.getKey(), entry.getValue(), i++, map.size(), scope, ctx, overrides, cursor);
+                                }
+                            }
+                            case null -> renderChunks(loop.empty, scope, ctx, overrides, cursor);
+                            default -> {
+                                if (!nil(items)) throw loc.fail("'for' expects a list or map");
+                                renderChunks(loop.empty, scope, ctx, overrides, cursor);
+                            }
                         }
                     }
                     case Include include -> {
@@ -590,11 +611,15 @@ public final class TemplateEngine {
                             case "if" -> body.add(branch(t, depth + 1));
                             case "for" -> {
                                 Matcher m = FOR.matcher(args);
-                                if (!m.matches() || m.group(1).equals("loop")) throw t.loc.fail("Expected: for name in expression");
-                                Expression items = expression(m.group(2), t.loc);
+                                if (!m.matches()) throw t.loc.fail("Expected: for [key,] name in expression");
+                                String key = m.group(2) == null ? null : m.group(1);
+                                String name = m.group(2) == null ? m.group(1) : m.group(2);
+                                if (RESERVED_BINDINGS.contains(name) || key != null && (key.equals(name) || RESERVED_BINDINGS.contains(key)))
+                                    throw t.loc.fail("Loop bindings must be distinct, non-reserved names");
+                                Expression items = expression(m.group(3), t.loc);
                                 List<Chunk> inner = sequence(depth + 1);
                                 List<Chunk> empty = closeOrElse("endfor", depth + 1, t.loc);
-                                body.add(new Loop(t.loc, m.group(1), items, inner, empty));
+                                body.add(new Loop(t.loc, key, name, items, inner, empty));
                             }
                             case "include" -> {
                                 Matcher m = INCLUDE_ARG.matcher(args);
@@ -605,7 +630,7 @@ public final class TemplateEngine {
                             }
                             case "set" -> {
                                 Matcher m = SET.matcher(args);
-                                if (!m.matches() || List.of("loop","true","false","null","none","and","or","not","is","defined").contains(m.group(1)))
+                                if (!m.matches() || RESERVED_BINDINGS.contains(m.group(1)))
                                     throw t.loc.fail("Expected: set name = expression");
                                 body.add(new SetValue(t.loc, m.group(1), expression(m.group(2), t.loc)));
                             }

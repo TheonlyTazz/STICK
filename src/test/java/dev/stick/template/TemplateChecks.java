@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.*;
 import dev.stick.template.TemplateEngine.Node;
@@ -18,6 +19,7 @@ public final class TemplateChecks {
         syntaxAndLayout();
         inheritedBlocks();
         expressions();
+        keyedLoops();
         scopedComposition();
         optionalBindings();
         whitespaceControl();
@@ -120,6 +122,38 @@ public final class TemplateChecks {
         equal("}} %} &#", new TemplateEngine(id -> "<t>{{ '}} %} &#' }}</t>").render("stick:expr", Map.of()).text());
         equal("false", new TemplateEngine(id -> "<t>{{ false and (4 > 'x') }}</t>").render("stick:expr", Map.of()).text());
         equal("true", new TemplateEngine(id -> "<t>{{ true or (4 > 'x') }}</t>").render("stick:expr", Map.of()).text());
+    }
+
+    private static void keyedLoops() {
+        var engine = new TemplateEngine(id -> """
+            <panel>{% for key, value in choices %}
+              <button key="{{ key }}" first="{{ loop.first }}" last="{{ loop.last }}"
+                  remaining="{{ loop.revindex }}" after="{{ loop.revindex0 }}">{{ value ?? 'unknown' }}</button>
+            {% else %}<text>No choices</text>{% endfor %}
+            <text>{{ key }} / {{ loop is defined }}</text></panel>
+            """);
+        var options = new LinkedHashMap<String,Object>();
+        options.put("mod:copper", "Copper");
+        options.put("mod:iron & tin", null);
+        var rows = engine.render("stick:keys", Map.of("choices", options, "key", "outside")).children();
+        equal(List.of("mod:copper", "mod:iron & tin"), rows.subList(0, 2).stream().map(n -> n.attrs().get("key")).toList());
+        equal("Copper", rows.getFirst().text());
+        equal("unknown", rows.get(1).text());
+        equal("true", rows.getFirst().attrs().get("first"));
+        equal("2", rows.getFirst().attrs().get("remaining"));
+        equal("1", rows.getFirst().attrs().get("after"));
+        equal("true", rows.get(1).attrs().get("last"));
+        equal("0", rows.get(1).attrs().get("after"));
+        equal("outside / false", rows.getLast().text());
+        equal("0", engine.render("stick:keys", Map.of("choices", List.of("zero"))).children().getFirst().attrs().get("key"));
+        equal("No choices", engine.render("stick:keys", Map.of("choices", Map.of())).children().getFirst().text());
+        equal("No choices", engine.render("stick:keys", Map.of()).children().getFirst().text());
+        equal("Fine", new TemplateEngine(id -> "<t>{% for name in {a: 'Fine'} %}{{ name }}{% endfor %}</t>")
+            .render("stick:keys", Map.of()).text());
+        rejects("list or map", () -> engine.render("stick:keys", Map.of("choices", "text")));
+        rejects("distinct, non-reserved", () -> new TemplateEngine(id -> "<t>{% for v, v in rows %}{% endfor %}</t>").validate("stick:bad"));
+        rejects("distinct, non-reserved", () -> new TemplateEngine(id -> "<t>{% for loop, v in rows %}{% endfor %}</t>").validate("stick:bad"));
+        rejects("distinct, non-reserved", () -> new TemplateEngine(id -> "<t>{% for v, null in rows %}{% endfor %}</t>").validate("stick:bad"));
     }
 
     private static void scopedComposition() {
