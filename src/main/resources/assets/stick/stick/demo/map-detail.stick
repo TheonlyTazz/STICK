@@ -1,3 +1,4 @@
+{% inputs shelf %}
 <column class="details">
   <text class="muted">SELECTED SHELF</text>
   <text class="title">{{ shelf.label ?? 'No shelf' }}</text>

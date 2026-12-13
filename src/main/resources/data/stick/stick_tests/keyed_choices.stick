@@ -12,5 +12,5 @@
               label="{{ '{current} of {total}' | replace({'{current}': loop.index, '{total}': loop.length}) }}" class="{{ cycle(stripes, loop.index0) }}">{{ labels[itemId] }}</button>
     {% endfor %}
   {% endif %}
-  {% include ["stick:optional/absent", "stick:optional/label"] only %}
+  {% include ["stick:optional/absent", "stick:optional/label"] with {label: "Default prompt"} %}
 </panel>

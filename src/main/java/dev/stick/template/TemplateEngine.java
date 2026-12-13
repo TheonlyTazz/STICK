@@ -81,7 +81,11 @@ public final class TemplateEngine {
         @SuppressWarnings("unchecked")
         Map<String, Object> model = (Map<String, Object>) copy(Objects.requireNonNull(values), 0, new int[] {0, 0});
         var ctx = new RenderContext();
-        renderDocument(id, null, new Scope(model, null, ctx), ctx);
+        Document entry = documentOrNull(id);
+        if (entry == null) throw new TemplateException("Missing STICK template " + id);
+        Scope root = entry.inputs == null ? new Scope(model, null, ctx)
+                : inputScope(entry, model, ctx, entry.inputs.loc);
+        renderDocument(id, entry, root, ctx);
         return readXml(id, ctx);
     }
 
@@ -113,7 +117,12 @@ public final class TemplateEngine {
         stack.addLast(id);
         try {
             int depth=0;
-            if(doc.parent!=null) depth=validateChain(doc.parent,stack,validated,new Location(doc.id,1,1),false);
+            if(doc.parent!=null) {
+                var parent = documentOrNull(doc.parent);
+                if (parent != null && parent.inputs != null)
+                    throw new Location(doc.id,1,1).fail("Cannot extend input-bound fragment " + doc.parent);
+                depth=validateChain(doc.parent,stack,validated,new Location(doc.id,1,1),false);
+            }
             depth=Math.max(depth, validateIncludes(doc.body,stack,validated));
             int result=depth+1;
             validated.put(id,result);
@@ -140,6 +149,11 @@ public final class TemplateEngine {
     private int validateInclude(Include include, ArrayDeque<String> stack, Map<String,Integer> validated) {
         int depth=0;
         for(String id:include.ids) {
+            if (include.with == null) {
+                var candidate = documentOrNull(id);
+                if (candidate != null && candidate.inputs != null)
+                    throw include.loc.fail("Input-bound fragment " + id + " requires an explicit 'with' map");
+            }
             depth=Math.max(depth,validateChain(id,stack,validated,include.loc,true));
         }
         if(depth==0 && !include.optional) throw missingInclude(include);
@@ -173,7 +187,8 @@ public final class TemplateEngine {
     }
 
     private record Cached(String source, Document document) {}
-    private record Document(String id, List<Chunk> body, String parent, Map<String, Block> blocks) {}
+    private record Document(String id, List<Chunk> body, String parent, Map<String, Block> blocks, Inputs inputs) {}
+    private record Inputs(Location loc, List<String> names, Set<String> allowed) {}
     private record Location(String id, int line, int column) {
         TemplateException fail(String reason) {
             return new TemplateException(id + ":" + line + ":" + column + ": " + reason,
@@ -379,6 +394,8 @@ public final class TemplateEngine {
                 Document doc = known == null ? documentOrNull(current) : known;
                 known = null;
                 if (doc == null) throw new TemplateException("Missing STICK template " + current);
+                if (!current.equals(id) && doc.inputs != null)
+                    throw new Location(id,1,1).fail("Cannot extend input-bound fragment " + current);
                 if (doc.parent == null) {
                     renderChunks(doc.body, scope, ctx, overrides, null);
                     return;
@@ -436,6 +453,22 @@ public final class TemplateEngine {
         return new Scope(bindings, only ? null : caller, caller.context);
     }
 
+    private static Scope inputScope(Document fragment, Object data, RenderContext ctx, Location call) {
+        if (!(data instanceof Map<?, ?> map))
+            throw call.fail("Input-bound fragment " + fragment.id + " expects an explicit 'with' map");
+        for (String required : fragment.inputs.names)
+            if (!map.containsKey(required))
+                throw call.fail("Fragment " + fragment.id + " is missing input '" + required + "'");
+        // Map keys are data strings; don't copy a large incorrect map into a new scope.
+        if (map.size() != fragment.inputs.names.size())
+            for (Object key : map.keySet())
+                if (!fragment.inputs.allowed.contains(key))
+                    throw call.fail("Fragment " + fragment.id + " has undeclared input '" + key + "'");
+        @SuppressWarnings("unchecked")
+        Map<String,Object> bindings = (Map<String,Object>) map;
+        return new Scope(bindings, null, ctx);
+    }
+
     private void renderChunks(List<Chunk> chunks, Scope inherited, RenderContext ctx, Map<String, List<Block>> overrides, BlockCursor cursor) {
         // Most fragments have no assignments. Create a lexical frame only on the first write.
         Map<String,Object> locals = null;
@@ -489,9 +522,12 @@ public final class TemplateEngine {
                             target=documentOrNull(id);
                             if(target!=null)break;
                         }
-                        if(target!=null) renderDocument(target.id, target,
-                            scoped(scope, include.with, include.only, loc, "Include 'with'"), ctx);
-                        else if(!include.optional) throw missingInclude(include);
+                        if(target!=null) {
+                            Scope bindings = target.inputs == null
+                                    ? scoped(scope, include.with, include.only, loc, "Include 'with'")
+                                    : inputScope(target, include.with == null ? null : include.with.evaluate(scope), ctx, loc);
+                            renderDocument(target.id, target, bindings, ctx);
+                        } else if(!include.optional) throw missingInclude(include);
                     }
                     case WithScope with -> renderChunks(with.body,
                         scoped(scope, with.values, with.only, loc, "'with'"), ctx, overrides, cursor);
@@ -680,6 +716,7 @@ public final class TemplateEngine {
         private int index;
         private int blockLevel;
         private String parent;
+        private Inputs inputs;
 
         TemplateParser(String id, String source) {
             this.id = id;
@@ -698,7 +735,7 @@ public final class TemplateEngine {
                         throw c.loc().fail("A child template may only declare blocks outside its parent layout");
                 }
             }
-            return new Document(id, List.copyOf(body), parent, Map.copyOf(blocks));
+            return new Document(id, List.copyOf(body), parent, Map.copyOf(blocks), inputs);
         }
 
         private List<Chunk> sequence(int depth) {
@@ -718,6 +755,20 @@ public final class TemplateEngine {
                     case TAG -> {
                         String args = t.arguments();
                         switch (t.command()) {
+                            case "inputs" -> {
+                                if (depth != 0 || inputs != null || parent != null
+                                        || body.stream().anyMatch(c -> !(c instanceof Raw r && r.value.isBlank())))
+                                    throw t.loc.fail("'inputs' is allowed once at the start of a standalone fragment");
+                                var names = new java.util.LinkedHashSet<String>();
+                                for (String part : args.split(",", -1)) {
+                                    String name = part.strip();
+                                    if (!NAME.matcher(name).matches() || RESERVED_BINDINGS.contains(name))
+                                        throw t.loc.fail("'inputs' expects comma-separated, non-reserved names");
+                                    if (!names.add(name)) throw t.loc.fail("Duplicate fragment input '" + name + "'");
+                                    if (names.size() > 16) throw t.loc.fail("'inputs' supports at most 16 names");
+                                }
+                                inputs = new Inputs(t.loc, List.copyOf(names), Set.copyOf(names));
+                            }
                             case "if" -> body.add(branch(t, depth + 1));
                             case "for" -> {
                                 Matcher m = FOR.matcher(args);
@@ -759,7 +810,7 @@ public final class TemplateEngine {
                             }
                             case "extends" -> {
                                 Matcher m = RESOURCE_ARG.matcher(args);
-                                if (depth != 0 || parent != null || !m.matches() || m.group(3) != null
+                                if (depth != 0 || parent != null || inputs != null || !m.matches() || m.group(3) != null
                                     || body.stream().anyMatch(c -> !(c instanceof Raw r && r.value.isBlank())))
                                     throw t.loc.fail("Expected one 'extends \"namespace:path\"' at the start of the template");
                                 parent = resource(m.group(2), t.loc);

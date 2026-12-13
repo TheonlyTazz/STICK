@@ -7,7 +7,7 @@
   <row class="body">
     <widget type="stick:shelf-map" action="selectShelf" label="Shelf map" class="map"
             key="map" arg="{{ selected.id }}" selected="{{ selected.id }}" />
-    {% include "stick:demo/map-detail" with {shelf: selected} only %}
+    {% include "stick:demo/map-detail" with {shelf: selected} %}
   </row>
   <scroll-list class="choices" key="shelves">
     {% for shelf in shelves %}

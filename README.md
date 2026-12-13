@@ -45,6 +45,12 @@ For inline labels you can trim adjacent **literal** whitespace with Twig-style d
 
 Use a [Twig-style `with` block](https://twig.symfony.com/doc/3.x/tags/with.html) to keep temporary bindings local without creating a separate file. `{% with %}` creates an inner scope. `{% with {label: row.name} only %}` evaluates the map in the caller, then exposes only those bindings to the body until `{% endwith %}`. Templates inside the block still go through dependency linting. All values remain escaped data.
 
+### Reusable fragments with declared inputs
+
+A shared fragment can start with `{% inputs label, selected %}` before any markup. Call it with `{% include 'my_mod:choice' with {label: row.name, selected: row.active} %}`. Declare up to 16 required names. This form is always isolated, even without `only`; missing and extra keys fail at the include site, while explicit null values are valid data. For an ordered fallback, the first available fragment must satisfy its input contract. A fragment declaring inputs cannot extend a layout or be extended. Existing includes without a declaration retain their existing scoping.
+
+This gives native widget fragments the explicit-argument behavior of [Twig macros](https://twig.symfony.com/doc/3.x/tags/macro.html) without treating their output as executable template text.
+
 ### Keyed choice lists
 
 Use [Twig-style keyed loops](https://twig.symfony.com/doc/3.x/tags/for.html) to turn a controller map into stable widgets without copying each key into its value:

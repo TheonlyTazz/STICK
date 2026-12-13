@@ -24,6 +24,7 @@ public final class TemplateChecks {
         cycleValues();
         withBlocks();
         scopedComposition();
+        declaredFragmentInputs();
         optionalIncludes();
         includeFallbacks();
         optionalBindings();
@@ -403,6 +404,42 @@ public final class TemplateChecks {
         rejects("nonnegative whole number",()->expressionText("cycle(['a'],1.5)",ctx));
         rejects("nonnegative whole number",()->expressionText("cycle(['a'],'1')",ctx));
         rejects("at most 64",()->expressionText("["+String.join(",",java.util.Collections.nCopies(65,"0"))+"] | length",ctx));
+    }
+
+    private static void declaredFragmentInputs() {
+        var templates = new LinkedHashMap<String,String>();
+        templates.put("stick:component", "{# Palette cell #}\n{% inputs title, active %}<button class=\"{{active ? 'on' : 'off'}}\">{{ title }} / {{ caller ?? 'private' }}</button>");
+        templates.put("stick:screen", "<panel>{% include 'stick:component' with {title:label, active:enabled} %}</panel>");
+        templates.put("stick:missing", "<panel>\n{% include 'stick:component' with {title:label} %}</panel>");
+        templates.put("stick:extra", "<panel>{% include 'stick:component' with {title:label, active:false, caller:'extra'} %}</panel>");
+        templates.put("stick:implicit", "<panel>{% include 'stick:component' %}</panel>");
+        templates.put("stick:alternate", "<button>Fallback</button>");
+        templates.put("stick:fallback", "<panel>{% include ['stick:component','stick:alternate'] ignore missing with {title:label} %}</panel>");
+        templates.put("stick:descendant", "{% extends 'stick:component' %}");
+        var engine=new TemplateEngine(templates::get);
+        var values=Map.of("label","Oak < Ash","enabled",true,"caller","hidden");
+        engine.validate("stick:screen");
+        var node=engine.render("stick:screen",values).children().getFirst();
+        equal("Oak < Ash / private",node.text());
+        equal("on",node.attrs().get("class"));
+        equal("off",engine.render("stick:screen",Map.of("label","Spruce","enabled",false)).children().getFirst().attrs().get("class"));
+        equal(" / private",engine.render("stick:component",Map.of("title","","active",true)).text());
+        var nullable=new LinkedHashMap<String,Object>();
+        nullable.put("title",null);
+        nullable.put("active",false);
+        equal(" / private",engine.render("stick:component",nullable).text());
+        rejects("stick:missing:2:1:",()->engine.render("stick:missing",values),"missing input 'active'");
+        rejects("undeclared input 'caller'",()->engine.render("stick:extra",values));
+        rejects("requires an explicit 'with' map",()->engine.validate("stick:implicit"));
+        rejects("expects an explicit 'with' map",()->engine.render("stick:implicit",Map.of("title","Hi","active",true)));
+        rejects("missing input 'active'",()->engine.render("stick:fallback",values));
+        rejects("Cannot extend input-bound fragment",()->engine.validate("stick:descendant"));
+        rejects("Cannot extend input-bound fragment",()->engine.render("stick:descendant",values));
+        templates.remove("stick:component");
+        equal("Fallback",engine.render("stick:fallback",values).children().getFirst().text());
+        rejects("Duplicate fragment input",()->new TemplateEngine(id->"{% inputs status, status %}<text/>").validate("stick:x"));
+        rejects("standalone fragment",()->new TemplateEngine(id->"<panel>{% inputs title %}</panel>").validate("stick:x"));
+        rejects("non-reserved",()->new TemplateEngine(id->"{% inputs loop %}<text/>").validate("stick:x"));
     }
 
     private static void scopedComposition() {
