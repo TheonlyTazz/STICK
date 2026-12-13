@@ -22,7 +22,7 @@ final class StickScreen extends Screen {
     private static final Set<String> TAGS = Set.of("screen","panel","row","column","text","text-field",
             "button","item-icon","scroll-list","widget","spacer");
     private static final Set<String> LEAVES = Set.of("text","text-field","item-icon","spacer","widget");
-    private static final int PAPER = 0xfff5efff, EDGE = 0xff423955, FOCUS = 0xffffd479;
+    private static final int FOCUS = 0xffffd479;
     private static final int MAX_NODES = 1024;
     private final StickUi.Definition definition;
     private final StickUi.Controller controller;
@@ -351,7 +351,8 @@ final class StickScreen extends Screen {
             f.setHint(Component.literal(a.getOrDefault("placeholder","")));
             f.setMaxLength(Math.max(1,Math.min(256,px(a.get("max-length"),0,96))));
             f.setBordered(false);
-            f.setTextColor(color(box.css,"color",PAPER));
+            f.setTextColor(color(box.css,"color",ControlPalette.forWidget(false,true,false).ink()));
+            f.setTextColorUneditable(color(box.css,"color",ControlPalette.forWidget(false,true,true).ink()));
             f.setEditable(!disabled);
             f.setVisible(visible);
             f.active=!disabled;
@@ -485,8 +486,9 @@ final class StickScreen extends Screen {
         var a=b.node.attrs();
         var tag=b.node.tag();
         boolean activator=tag.equals("button")||tag.equals("widget")&&a.containsKey("action");
-        int bg=color(css,"background-color",activator?0xff302942:tag.equals("text-field")?0xff171322:0);
-        int outline=color(css,"border-color",focus?FOCUS:EDGE);
+        ControlPalette palette=ControlPalette.forWidget(activator,tag.equals("text-field"),flag(b.node,"disabled"));
+        int bg=color(css,"background-color",palette.fill());
+        int outline=color(css,"border-color",focus?FOCUS:palette.outline());
         int border=px(css.get("border-width"),0,activator||tag.equals("text-field")?1:0);
         if(focus && border==0 && controls!=null)border=1;
         if(bg!=0)g.fill(r.x,r.y,r.x+r.w,r.y+r.h,bg);
@@ -495,7 +497,7 @@ final class StickScreen extends Screen {
             int ring=brightness(bg)>=135?0xff312639:FOCUS;
             drawOutline(g,new Rect(r.x+1,r.y+1,r.w-2,r.h-2),1,ring);
         }
-        int c=color(css,"color",PAPER);
+        int c=color(css,"color",palette.ink());
         if(tag.equals("text") || tag.equals("button") && b.children.isEmpty()) {
             int[] in=insets(css);
             int max=Math.max(1,r.w-in[1]-in[3]-2);

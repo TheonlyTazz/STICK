@@ -75,7 +75,7 @@ For explicit null checks use [`is same as`](https://twig.symfony.com/doc/3.x/tes
 
 ### Keyboard form submission
 
-Opt a text field into Enter by adding `submit="save"`, where `save` is the explicit key of a native button on the same screen. Plain Enter and keypad Enter activate that button only while both controls are visible and enabled. A missing, hidden or disabled target does nothing. Repeats while Enter is held do not resubmit. The latest view is evaluated first, and Java still owns validation and the registered action. The alias demo wires Enter from the alias field to Save; the item search field does not submit.
+Opt a text field into Enter by adding `submit="save"`, where `save` is the explicit key of a native button on the same screen. Plain Enter and keypad Enter activate that button only while both controls are visible and enabled. A missing, hidden or disabled target does nothing. Repeats while Enter is held do not resubmit. The latest view is evaluated first, and Java still owns validation and the registered action. The alias demo wires Enter from the alias field to Save; the item search field does not submit. Unstyled disabled controls use a distinct, readable fallback palette. Authored CSS, including `:disabled` rules, still controls any colors you explicitly set.
 
 ### Containment tests
 

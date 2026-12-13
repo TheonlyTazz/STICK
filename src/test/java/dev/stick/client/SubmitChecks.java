@@ -14,7 +14,25 @@ public final class SubmitChecks {
         expect(keys.tryPress(true) && keys.tryPress(false),"screen removal rearms");
         for (int i=0;i<16;i++)
             expect(SubmitKeys.canActivate((i&1)!=0,(i&2)!=0,(i&4)!=0,(i&8)!=0)==(i==15),"both controls must be visible and active");
-        System.out.println("STICK submit checks passed (23 assertions)");
+        var enabled=ControlPalette.forWidget(true,false,false);
+        var disabled=ControlPalette.forWidget(true,false,true);
+        expect(enabled.fill()!=disabled.fill() && enabled.ink()!=disabled.ink(),"unstyled disabled button is visually distinct");
+        expect(ControlPalette.forWidget(false,true,false).ink()!=ControlPalette.forWidget(false,true,true).ink(),
+                "unedited fields have a distinct fallback ink");
+        expect(ControlPalette.forWidget(false,false,true).fill()==0,"plain content does not gain a disabled background");
+        expect(contrast(disabled.ink(),disabled.fill())>4.5,"disabled labels remain readable");
+        System.out.println("STICK submit and fallback paint checks passed (27 assertions)");
+    }
+    private static double contrast(int a,int b) {
+        double x=luminance(a), y=luminance(b);
+        return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);
+    }
+    private static double luminance(int color) {
+        return .2126*light(color>>16&255)+.7152*light(color>>8&255)+.0722*light(color&255);
+    }
+    private static double light(int channel) {
+        double normalized=channel/255d;
+        return normalized<=.04045 ? normalized/12.92 : Math.pow((normalized+.055)/1.055,2.4);
     }
     private static void expect(boolean ok,String name){if(!ok)throw new AssertionError(name);}
 }
