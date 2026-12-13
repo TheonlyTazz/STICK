@@ -55,18 +55,23 @@ final class Assets {
             if(!requested.contains(key) && requested.size()>=ReloadProbe.CAP)
                 throw new IllegalArgumentException("STICK screen exceeds its asset dependency limit");
             requested.add(key); // Remember failed reads too so creating the file can trigger recovery.
-            return sources.computeIfAbsent(key, k -> read(resources, name, ".stick", dev));
+            if(!sources.containsKey(key)) sources.put(key, read(resources, name, ".stick", dev, true));
+            return sources.get(key);
         }), StyleSheet.parse(styles), sources, requested);
     }
 
     static Map<String,ReloadProbe.Digest> fingerprint(ResourceManager resources, Set<String> keys) {
         return ReloadProbe.capture(keys,key -> {
             int dot = key.lastIndexOf('.');
-            return read(resources,key.substring(0,dot),key.substring(dot),true);
+            return read(resources,key.substring(0,dot),key.substring(dot),true,key.endsWith(".stick"));
         });
     }
 
     static String read(ResourceManager resources, String name, String suffix, boolean dev) {
+        return read(resources,name,suffix,dev,false);
+    }
+
+    private static String read(ResourceManager resources, String name, String suffix, boolean dev, boolean missingAllowed) {
         id(name);
         String[] parts = name.split(":",2);
         var location = Identifier.fromNamespaceAndPath(parts[0], "stick/" + parts[1] + suffix);
@@ -82,7 +87,12 @@ final class Assets {
                     try (var in = Files.newInputStream(realFile)) { return readBounded(in); }
                 }
             }
-            try (var in = resources.open(location)) { return readBounded(in); }
+            var asset=resources.getResource(location);
+            if(asset.isEmpty()) {
+                if(missingAllowed)return null;
+                throw new IOException("Asset not found: " + location);
+            }
+            try (var in = asset.get().open()) { return readBounded(in); }
         } catch (IOException e) {
             throw new IllegalArgumentException("Cannot read " + name + suffix + ": " + e.getMessage(), e);
         }

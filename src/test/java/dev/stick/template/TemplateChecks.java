@@ -22,6 +22,7 @@ public final class TemplateChecks {
         keyedLoops();
         withBlocks();
         scopedComposition();
+        optionalIncludes();
         optionalBindings();
         collectionTests();
         collectionFilters();
@@ -269,6 +270,33 @@ public final class TemplateChecks {
             <t>{% for row in rows %}{% set a = labels | join(separator) %}{% endfor %}</t>
             """).render("stick:quota", Map.of(
                 "rows", Collections.nCopies(32, 0), "labels", List.of("a", "b", "c"), "separator", "x".repeat(8192))));
+    }
+
+    private static void optionalIncludes() {
+        var assets = new HashMap<String, String>();
+        assets.put("stick:root", """
+            <panel>{% include 'stick:addon' ignore missing with model only %}<text>Base</text></panel>
+            """);
+        var engine = new TemplateEngine(assets::get);
+        engine.validate("stick:root");
+        equal(List.of("Base"), engine.render("stick:root", Map.of("model", false)).children().stream().map(Node::text).toList());
+        assets.put("stick:addon", "<text>{{ caption }} / {{ hidden is defined }}</text>");
+        engine.validate("stick:root");
+        equal(List.of("Extra / false", "Base"), engine.render("stick:root", Map.of(
+            "model", Map.of("caption", "Extra"), "hidden", true)).children().stream().map(Node::text).toList());
+        rejects("expects a map", () -> engine.render("stick:root", Map.of("model", false)));
+        assets.put("stick:addon", "<text>{% fake %}</text>");
+        rejects("Unknown template tag", () -> engine.validate("stick:root"));
+        rejects("Unknown template tag", () -> engine.render("stick:root", Map.of()));
+        assets.put("stick:addon", "<text>{% include 'stick:nested' %}</text>");
+        rejects("Missing STICK template stick:nested", () -> engine.validate("stick:root"));
+        rejects("Missing STICK template stick:nested", () -> engine.render("stick:root", Map.of("model", Map.of())));
+        assets.put("stick:addon", "{% extends 'stick:absent' %}");
+        rejects("Missing STICK template stick:absent", () -> engine.validate("stick:root"));
+        rejects("Missing STICK template stick:absent", () -> engine.render("stick:root", Map.of("model", Map.of())));
+        assets.put("stick:addon", "{% include 'stick:root' ignore missing %}");
+        rejects("Circular STICK template chain", () -> engine.validate("stick:root"));
+        rejects("Circular STICK template chain", () -> engine.render("stick:root", Map.of("model", Map.of())));
     }
 
     private static void scopedComposition() {

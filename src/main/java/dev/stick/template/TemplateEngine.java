@@ -48,7 +48,7 @@ public final class TemplateEngine {
     private static final List<String> RESERVED_BINDINGS = List.of("loop","true","false","null","none","and","or","not","is","defined");
     private static final Pattern RESOURCE_ARG = Pattern.compile("(['\"])([^'\"]+)\\1(?:\\s+with\\s+(.+))?", Pattern.DOTALL);
 
-    private static final Pattern INCLUDE_ARG = Pattern.compile("(['\"])([^'\"]+)\\1(?:\\s+with\\s+(.+?))?(?:\\s+(only))?", Pattern.DOTALL);
+    private static final Pattern INCLUDE_ARG = Pattern.compile("(['\"])([^'\"]+)\\1(?:\\s+(ignore\\s+missing))?(?:\\s+with\\s+(.+?))?(?:\\s+(only))?", Pattern.DOTALL);
     private static final Pattern WITH = Pattern.compile("(.+?)(?:\\s+(only))?", Pattern.DOTALL);
     private static final Pattern PARENT_CALL = Pattern.compile("parent\\s*\\(\\s*\\)");
     private static final Pattern SET = Pattern.compile("([A-Za-z_][A-Za-z0-9_]{0,63})\\s*=\\s*(.+)", Pattern.DOTALL);
@@ -76,7 +76,7 @@ public final class TemplateEngine {
         @SuppressWarnings("unchecked")
         Map<String, Object> model = (Map<String, Object>) copy(Objects.requireNonNull(values), 0, new int[] {0, 0});
         var ctx = new RenderContext();
-        renderDocument(id, new Scope(model, null, ctx), ctx);
+        renderDocument(id, null, new Scope(model, null, ctx), ctx);
         return readXml(id, ctx);
     }
 
@@ -85,10 +85,10 @@ public final class TemplateEngine {
      * Even dependencies in unexecuted branches are checked. XML and value contracts still need render tests.
      */
     public void validate(String id) {
-        validateChain(requireId(id), new ArrayDeque<>(), new HashMap<>(), null);
+        validateChain(requireId(id), new ArrayDeque<>(), new HashMap<>(), null, false);
     }
 
-    private int validateChain(String id, ArrayDeque<String> stack, Map<String,Integer> validated, Location caller) {
+    private int validateChain(String id, ArrayDeque<String> stack, Map<String,Integer> validated, Location caller, boolean optional) {
         if (stack.contains(id)) {
             String message="Circular STICK template chain: " + stack + " -> " + id;
             throw caller==null?new TemplateException(message):caller.fail(message);
@@ -100,16 +100,15 @@ public final class TemplateEngine {
         }
         if (known!=0) return known;
         if (validated.size()>=256) throw new TemplateException("STICK validation graph exceeds 256 templates");
-        Document doc;
-        try {doc=document(id);}
-        catch(TemplateException e) {
-            if(caller!=null && e.getMessage().startsWith("Missing STICK template"))throw caller.fail(e.getMessage());
-            throw e;
+        Document doc=documentOrNull(id);
+        if(doc==null) {
+            if(optional)return 0;
+            throw caller==null?new TemplateException("Missing STICK template " + id):caller.fail("Missing STICK template " + id);
         }
         stack.addLast(id);
         try {
             int depth=0;
-            if(doc.parent!=null) depth=validateChain(doc.parent,stack,validated,new Location(doc.id,1,1));
+            if(doc.parent!=null) depth=validateChain(doc.parent,stack,validated,new Location(doc.id,1,1),false);
             depth=Math.max(depth, validateIncludes(doc.body,stack,validated));
             int result=depth+1;
             validated.put(id,result);
@@ -121,7 +120,7 @@ public final class TemplateEngine {
         int depth=0;
         for(var chunk:chunks) {
             int next=switch(chunk) {
-                case Include include -> validateChain(include.id,stack,validated,include.loc);
+                case Include include -> validateChain(include.id,stack,validated,include.loc,include.optional);
                 case Block block -> validateIncludes(block.body,stack,validated);
                 case WithScope with -> validateIncludes(with.body,stack,validated);
                 case Loop loop -> Math.max(validateIncludes(loop.body,stack,validated),validateIncludes(loop.empty,stack,validated));
@@ -152,7 +151,7 @@ public final class TemplateEngine {
     private record Value(Location loc, Expression expression) implements Chunk {}
     private record If(Location loc, Expression guard, List<Chunk> yes, List<Chunk> no) implements Chunk {}
     private record Loop(Location loc, String key, String name, Expression items, List<Chunk> body, List<Chunk> empty) implements Chunk {}
-    private record Include(Location loc, String id, Expression with, boolean only) implements Chunk {}
+    private record Include(Location loc, String id, Expression with, boolean only, boolean optional) implements Chunk {}
     private record WithScope(Location loc, Expression values, boolean only, List<Chunk> body) implements Chunk {}
     private record SetValue(Location loc, String name, Expression value) implements Chunk {}
     private record Block(Location loc, String name, List<Chunk> body) implements Chunk {}
@@ -242,9 +241,9 @@ public final class TemplateEngine {
         return id;
     }
 
-    private Document document(String id) {
+    private Document documentOrNull(String id) {
         String source = loader.apply(id);
-        if (source == null) throw new TemplateException("Missing STICK template " + id);
+        if (source == null) return null;
         if (source.length() > MAX_SOURCE) throw new TemplateException("STICK template is too large: " + id);
         if (source.indexOf(MARK) >= 0 || source.indexOf(END) >= 0)
             throw new TemplateException("Reserved interpolation marker in STICK template " + id);
@@ -328,13 +327,15 @@ public final class TemplateEngine {
         }
     }
 
-    private void renderDocument(String id, Scope scope, RenderContext ctx) {
+    private void renderDocument(String id, Document known, Scope scope, RenderContext ctx) {
         Map<String, List<Block>> overrides = new HashMap<>();
         int originalDepth = ctx.active.size();
         try {
             for (String current = id; ; ) {
                 ctx.enter(current);
-                Document doc = document(current);
+                Document doc = known == null ? documentOrNull(current) : known;
+                known = null;
+                if (doc == null) throw new TemplateException("Missing STICK template " + current);
                 if (doc.parent == null) {
                     renderChunks(doc.body, scope, ctx, overrides, null);
                     return;
@@ -420,8 +421,12 @@ public final class TemplateEngine {
                             }
                         }
                     }
-                    case Include include -> renderDocument(include.id,
-                        scoped(scope, include.with, include.only, loc, "Include 'with'"), ctx);
+                    case Include include -> {
+                        Document target=documentOrNull(include.id);
+                        if(target!=null) renderDocument(include.id, target,
+                            scoped(scope, include.with, include.only, loc, "Include 'with'"), ctx);
+                        else if(!include.optional) throw loc.fail("Missing STICK template " + include.id);
+                    }
                     case WithScope with -> renderChunks(with.body,
                         scoped(scope, with.values, with.only, loc, "'with'"), ctx, overrides, cursor);
                     case Block block -> {
@@ -654,10 +659,10 @@ public final class TemplateEngine {
                             }
                             case "include" -> {
                                 Matcher m = INCLUDE_ARG.matcher(args);
-                                if (!m.matches()) throw t.loc.fail("Expected: include \"namespace:path\" [with expression] [only]");
+                                if (!m.matches()) throw t.loc.fail("Expected: include \"namespace:path\" [ignore missing] [with expression] [only]");
                                 String path = resource(m.group(2), t.loc);
-                                var with = m.group(3) == null ? null : expression(m.group(3), t.loc);
-                                body.add(new Include(t.loc, path, with, m.group(4) != null));
+                                var with = m.group(4) == null ? null : expression(m.group(4), t.loc);
+                                body.add(new Include(t.loc, path, with, m.group(5) != null, m.group(3) != null));
                             }
                             case "with" -> {
                                 Expression values = null;

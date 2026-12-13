@@ -11,4 +11,5 @@
               label="{{ loop.index }} of {{ loop.length }}">{{ labels[itemId] }}</button>
     {% endfor %}
   {% endif %}
+  {% include "stick:optional/absent" ignore missing only %}
 </panel>

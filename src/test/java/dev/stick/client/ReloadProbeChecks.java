@@ -28,11 +28,18 @@ public final class ReloadProbeChecks {
         if(without.get(absent).readable())throw new AssertionError("Missing state must retain the failure tag");
         assets.put(absent,"<text>Now exists</text>");
         ne(without,ReloadProbe.capture(keys,assets::get),"creating only the dependency changes revision");
+        var optional = new HashMap<>(assets);
+        optional.put(absent,null);
+        var absentRevision=ReloadProbe.loaded(optional);
+        eq(absentRevision,ReloadProbe.capture(keys,optional::get),"Optional absence matches the accepted baseline without repeated reloads");
+        ne(absentRevision,ReloadProbe.capture(keys,assets::get),"Creating only an optional fragment changes revision once");
+        optional.put(absent,"");
+        ne(absentRevision,ReloadProbe.loaded(optional),"An empty existing fragment is distinct from an absent fragment");
         probe.accepted();
         eq(Set.of(root,theme),probe.keys(List.of(root,theme)),"old failed dependencies do not accumulate");
         probe.failed(java.util.stream.IntStream.range(0,200).mapToObj(i->"demo:d"+i+".stick").toList());
         if(probe.keys(List.of()).size()>ReloadProbe.CAP)throw new AssertionError("Unbounded dependency subscription");
-        System.out.println("STICK reload probe checks passed (8 assertions)");
+        System.out.println("STICK reload probe checks passed (11 assertions)");
     }
     private static void eq(Object a,Object b,String message){if(!a.equals(b))throw new AssertionError(message);}
     private static void ne(Object a,Object b,String message){if(a.equals(b))throw new AssertionError(message);}

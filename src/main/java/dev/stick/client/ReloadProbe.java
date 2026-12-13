@@ -43,16 +43,17 @@ final class ReloadProbe {
     static Map<String,Digest> capture(Set<String> keys, Function<String,String> load) {
         var snapshot = new LinkedHashMap<String,Digest>();
         for (var key: keys) {
-            try { snapshot.put(key, digest(true, load.apply(key))); }
+            try {
+                String content=load.apply(key);
+                snapshot.put(key, content==null?digest(false,""):digest(true, content));
+            }
             catch (RuntimeException e) { snapshot.put(key, digest(false, String.valueOf(e.getMessage()))); }
         }
         return Map.copyOf(snapshot);
     }
 
     static Map<String,Digest> loaded(Map<String,String> sources) {
-        var snapshot = new LinkedHashMap<String,Digest>();
-        sources.forEach((key, content) -> snapshot.put(key, digest(true, content)));
-        return Map.copyOf(snapshot);
+        return capture(sources.keySet(), sources::get);
     }
 
     private static Digest digest(boolean readable, String text) {
