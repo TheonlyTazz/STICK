@@ -284,6 +284,7 @@ public final class TemplateEngine {
         private int valueChars;
         private int collectionEntries;
         private int derivedChars;
+        private int replacementWork;
         private int chunkDepth;
 
         void step(Location location) {
@@ -294,6 +295,12 @@ public final class TemplateEngine {
                 throw loc.fail("Template render exceeds its derived collection limit");
             collectionEntries += size;
         }
+        void scanReplacements(int work, Location loc) {
+            if (work > 1_048_576 - replacementWork)
+                throw loc.fail("Template render exceeds its replacement work limit");
+            replacementWork += work;
+        }
+
         void deriveText(int size, Location loc) {
             if (size > MAX_OUTPUT - derivedChars)
                 throw loc.fail("Template render exceeds its derived text limit");
@@ -1002,6 +1009,11 @@ public final class TemplateEngine {
                     Expression right = coalesce();
                     need(")");
                     e = s -> mergeCollections(base.evaluate(s), right.evaluate(s), s.context, loc);
+                } else if (name.text.equals("replace")) {
+                    need("(");
+                    Expression replacements = coalesce();
+                    need(")");
+                    e = scope -> replace(base.evaluate(scope), replacements.evaluate(scope), scope.context, loc);
                 } else if (name.text.equals("join")) {
                     Expression separator = null, last = null;
                     if (accept("(") && !accept(")")) {
@@ -1284,6 +1296,54 @@ public final class TemplateEngine {
             // Fractions and values outside the supported index range are not positions.
         }
         throw loc.fail("'cycle' position must be a nonnegative whole number");
+    }
+
+    private record Replacement(String from, String to) {}
+
+    private static String replace(Object input, Object mapping, RenderContext ctx, Location loc) {
+        if (!(input instanceof String source)) throw loc.fail("'replace' expects text");
+        if (!(mapping instanceof Map<?, ?> map)) throw loc.fail("'replace' expects a map of placeholders");
+        if (source.length() > 4096) throw loc.fail("'replace' input exceeds 4096 characters");
+        if (map.size() > 32) throw loc.fail("'replace' supports at most 32 placeholders");
+        if (map.isEmpty()) return source;
+        var entries = new ArrayList<Replacement>(map.size());
+        for (var entry : map.entrySet()) {
+            if (!(entry.getKey() instanceof String from) || from.isEmpty() || from.length() > 64)
+                throw loc.fail("'replace' placeholders must be 1–64 characters");
+            Object to = entry.getValue();
+            if (!(nil(to) || to instanceof String || to instanceof Boolean || to instanceof BigDecimal))
+                throw loc.fail("'replace' values must be scalar");
+            entries.add(new Replacement(from, string(to, loc)));
+        }
+        // Literal, single pass. Try longer overlapping needles first; never scan emitted text.
+        entries.sort((a, b) -> Integer.compare(b.from.length(), a.from.length()));
+        var rules = entries.toArray(Replacement[]::new);
+        StringBuilder out = null;
+        int unchanged = 0;
+        for (int i = 0; i < source.length();) {
+            Replacement match = null;
+            for (Replacement rule : rules) {
+                ctx.scanReplacements(1, loc);
+                if (rule.from.charAt(0) != source.charAt(i)) continue;
+                ctx.scanReplacements(rule.from.length(), loc);
+                if (source.startsWith(rule.from, i)) {
+                    match = rule;
+                    break;
+                }
+            }
+            if (match == null) {
+                i++;
+                continue;
+            }
+            ctx.deriveText(i - unchanged + match.to.length(), loc);
+            if (out == null) out = new StringBuilder(source.length());
+            out.append(source, unchanged, i).append(match.to);
+            i += match.from.length();
+            unchanged = i;
+        }
+        if (out == null) return source;
+        ctx.deriveText(source.length() - unchanged, loc);
+        return out.append(source, unchanged, source.length()).toString();
     }
 
     private static String joinSeparator(Object value, Location loc) {

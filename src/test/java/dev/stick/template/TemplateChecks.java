@@ -31,6 +31,7 @@ public final class TemplateChecks {
         collectionFilters();
         endpointFilters();
         joinedText();
+        replaceText();
         whitespaceControl();
         interpolationIsData();
         resourceValidation();
@@ -256,6 +257,31 @@ public final class TemplateChecks {
         equal("fallback", expressionText("empty | last ?? 'fallback'", model));
         rejects("'first' expects text", () -> expressionText("true | first", model));
         rejects("'last' expects text", () -> expressionText("22 | last", model));
+    }
+
+    private static void replaceText() {
+        var ctx = Map.<String, Object>of("label", "{item}: {count}", "item", "<Oak & Ash>", "count", 2);
+        equal("<Oak & Ash>: 2", expressionText("label | replace({'{item}': item, '{count}': count})", ctx));
+        equal("Y/X", expressionText("'ab/a' | replace({a:'X', ab:'Y'})", ctx));
+        equal("Y/X", expressionText("'ab/a' | replace({ab:'Y', a:'X'})", ctx));
+        equal("bc", expressionText("'ab' | replace({a:'b', b:'c'})", ctx));
+        equal("ab", expressionText("'a.b' | replace({'.':''})", ctx));
+        equal("a", expressionText("'a' | replace({})", ctx));
+        equal("", expressionText("'' | replace({x:'y'})", ctx));
+        equal("no match", expressionText("'no match' | replace({X:'y'})", ctx));
+        equal("a👋", expressionText("'a✨' | replace({'✨':'👋'})", ctx));
+        rejects("expects text", () -> expressionText("2 | replace({a:'x'})", ctx));
+        rejects("map of placeholders", () -> expressionText("label | replace([])", ctx));
+        rejects("1–64", () -> expressionText("label | replace({'':'x'})", ctx));
+        rejects("1–64", () -> expressionText("label | replace(replacements)",
+                Map.of("label", "x", "replacements", Map.of("x".repeat(65), "y"))));
+        var many = new LinkedHashMap<String, String>();
+        for (int i = 0; i < 33; i++) many.put("key" + i, "value");
+        rejects("at most 32", () -> expressionText("label | replace(replacements)",
+                Map.of("label", "x", "replacements", many)));
+        rejects("scalar", () -> expressionText("label | replace({a:['x']})", ctx));
+        var output = Map.of("source", "a".repeat(512), "expanded", "b".repeat(1024));
+        rejects("derived text limit", () -> expressionText("source | replace({a:expanded})", output));
     }
 
     private static void joinedText() {
