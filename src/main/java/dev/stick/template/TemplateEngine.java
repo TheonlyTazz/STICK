@@ -149,10 +149,14 @@ public final class TemplateEngine {
     private int validateInclude(Include include, ArrayDeque<String> stack, Map<String,Integer> validated) {
         int depth=0;
         for(String id:include.ids) {
-            if (include.with == null) {
+            if (include.with == null || include.with instanceof MapLiteral) {
                 var candidate = documentOrNull(id);
-                if (candidate != null && candidate.inputs != null && candidate.inputs.requiresMap)
-                    throw include.loc.fail("Input-bound fragment " + id + " requires an explicit 'with' map");
+                if (candidate != null && candidate.inputs != null) {
+                    if (include.with instanceof MapLiteral literal)
+                        checkInputKeys(candidate,literal.fields.keySet(),include.loc);
+                    else if (candidate.inputs.requiresMap)
+                        throw include.loc.fail("Input-bound fragment " + id + " requires an explicit 'with' map");
+                }
             }
             depth=Math.max(depth,validateChain(id,stack,validated,include.loc,true));
         }
@@ -229,6 +233,18 @@ public final class TemplateEngine {
     }
     @FunctionalInterface
     private interface Expression { Object evaluate(Scope scope); }
+    private record MapLiteral(SequencedMap<String,Expression> fields, Location loc) implements Expression {
+        @Override public Object evaluate(Scope scope) {
+            if (fields.isEmpty()) return Map.of();
+            scope.context.deriveCollection(fields.size(),loc);
+            var out = new LinkedHashMap<String,Object>();
+            fields.forEach((name,value) -> {
+                Object evaluated=value.evaluate(scope);
+                out.put(name,evaluated == Missing.VALUE ? null : evaluated);
+            });
+            return Collections.unmodifiableSequencedMap(out);
+        }
+    }
 
     private static Object copy(Object value, int depth, int[] count) {
         if (depth > MAX_DEPTH || ++count[0] > MAX_DATA)
@@ -454,27 +470,27 @@ public final class TemplateEngine {
         return new Scope(bindings, only ? null : caller, caller.context);
     }
 
+    private static void checkInputKeys(Document fragment, Set<?> keys, Location call) {
+        for (Input parameter : fragment.inputs.parameters)
+            if (parameter.fallback == Missing.VALUE && !keys.contains(parameter.name))
+                throw call.fail("Fragment " + fragment.id + " is missing input '" + parameter.name + "'");
+        // No more than 16 declared keys can be visited before finding a mismatch.
+        for (Object key : keys)
+            if (!fragment.inputs.allowed.contains(key))
+                throw call.fail("Fragment " + fragment.id + " has undeclared input '" + key + "'");
+    }
+
     private static Scope inputScope(Document fragment, Object data, RenderContext ctx, Location call) {
         if (!(data instanceof Map<?, ?> map))
             throw call.fail("Input-bound fragment " + fragment.id + " expects an explicit 'with' map");
-        Map<String,Object> defaults = null;
-        for (Input parameter : fragment.inputs.parameters) {
-            if (map.containsKey(parameter.name)) continue;
-            if (parameter.fallback == Missing.VALUE)
-                throw call.fail("Fragment " + fragment.id + " is missing input '" + parameter.name + "'");
-            if (defaults == null) defaults = new LinkedHashMap<>();
-            defaults.put(parameter.name, parameter.fallback);
-        }
-        // If every declared key was provided there cannot be extras with the same map size.
-        if (map.size() != fragment.inputs.parameters.size() || defaults != null)
-            for (Object key : map.keySet())
-                if (!fragment.inputs.allowed.contains(key))
-                    throw call.fail("Fragment " + fragment.id + " has undeclared input '" + key + "'");
+        checkInputKeys(fragment,map.keySet(),call);
         @SuppressWarnings("unchecked")
         Map<String,Object> bindings = (Map<String,Object>) map;
-        if (defaults == null) return new Scope(bindings, null, ctx);
-        defaults.putAll(bindings);
-        return new Scope(defaults, null, ctx);
+        if (map.size() == fragment.inputs.parameters.size()) return new Scope(bindings,null,ctx);
+        var withDefaults = new LinkedHashMap<String,Object>(bindings);
+        for (Input parameter : fragment.inputs.parameters)
+            if (!map.containsKey(parameter.name)) withDefaults.put(parameter.name,parameter.fallback);
+        return new Scope(withDefaults,null,ctx);
     }
 
     private void renderChunks(List<Chunk> chunks, Scope inherited, RenderContext ctx, Map<String, List<Block>> overrides, BlockCursor cursor) {
@@ -1270,14 +1286,7 @@ public final class TemplateEngine {
                     if (accept("}")) break;
                 }
             }
-            return scope -> {
-                var out = new LinkedHashMap<String,Object>();
-                fields.forEach((name, value) -> {
-                    Object evaluated=value.evaluate(scope);
-                    out.put(name, evaluated == Missing.VALUE ? null : evaluated);
-                });
-                return Collections.unmodifiableSequencedMap(out);
-            };
+            return new MapLiteral(Collections.unmodifiableSequencedMap(fields),loc);
         }
 
         private TemplateException error(int offset, String reason) {

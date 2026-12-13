@@ -26,6 +26,7 @@ public final class TemplateChecks {
         scopedComposition();
         declaredFragmentInputs();
         declaredFragmentDefaults();
+        lintFragmentInputKeys();
         optionalIncludes();
         includeFallbacks();
         optionalBindings();
@@ -405,6 +406,26 @@ public final class TemplateChecks {
         rejects("nonnegative whole number",()->expressionText("cycle(['a'],1.5)",ctx));
         rejects("nonnegative whole number",()->expressionText("cycle(['a'],'1')",ctx));
         rejects("at most 64",()->expressionText("["+String.join(",",java.util.Collections.nCopies(65,"0"))+"] | length",ctx));
+    }
+
+    private static void lintFragmentInputKeys() {
+        var templates = Map.of(
+            "stick:chip","{% inputs label, selected = false %}<button>{{ label }}</button>",
+            "stick:good","<panel>{% include 'stick:chip' with {label: row.name} %}</panel>",
+            "stick:typo","<panel>\n{% if false %}{% include 'stick:chip' with {label: 'x', seleced: true} %}{% endif %}</panel>",
+            "stick:missing","<panel>{% include 'stick:chip' with {} %}</panel>",
+            "stick:dynamic","<panel>{% include 'stick:chip' with row %}</panel>",
+            "stick:alternate","{% inputs label, icon %}<button>{{ label }}</button>",
+            "stick:fallback","<panel>{% include ['stick:chip','stick:alternate'] with {label: 'x'} %}</panel>");
+        var engine=new TemplateEngine(templates::get);
+        engine.validate("stick:good");
+        engine.validate("stick:dynamic");
+        rejects("stick:typo:2:15:",()->engine.validate("stick:typo"),"undeclared input 'seleced'");
+        rejects("missing input 'label'",()->engine.validate("stick:missing"));
+        rejects("missing input 'icon'",()->engine.validate("stick:fallback"));
+        equal("x",engine.render("stick:fallback",Map.of()).children().getFirst().text());
+        rejects("missing input 'label'",()->engine.render("stick:dynamic",Map.of("row",Map.of())));
+        equal("From model",engine.render("stick:dynamic",Map.of("row",Map.of("label","From model"))).children().getFirst().text());
     }
 
     private static void declaredFragmentDefaults() {
