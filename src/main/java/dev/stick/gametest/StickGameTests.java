@@ -116,6 +116,10 @@ public final class StickGameTests {
                 List.of("stripe-a", "stripe-b"), "Alternating row styles follow the observed iteration order");
         test.assertValueEqual(rows.getLast().attrs().get("arg"), "minecraft:amethyst_block",
                 "The stable registry key also becomes the action argument");
+        var page = child(engine.render("stick:keyed", Map.of("choices", choices, "pageStart", 1, "pageLength", 1)), "button");
+        test.assertValueEqual(page.attrs().get("key"), "minecraft:amethyst_block",
+                "Paging keeps the original registry key for the visible row");
+        test.assertValueEqual(page.attrs().get("label"), "1 of 1", "Loop counters describe the visible page");
         var overrides = Map.of("minecraft:amethyst_block", "Selected shelf", "minecraft:diamond", "Not in world");
         var relabeled = engine.render("stick:keyed", Map.of("choices", choices, "overrides", overrides)).children()
                 .stream().filter(n -> n.tag().equals("button")).toList();

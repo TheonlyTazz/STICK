@@ -35,6 +35,7 @@ public final class TemplateChecks {
         containmentExpressions();
         collectionFilters();
         endpointFilters();
+        slicedCollections();
         joinedText();
         replaceText();
         whitespaceControl();
@@ -267,6 +268,30 @@ public final class TemplateChecks {
         rejects("derived collection limit", () -> new TemplateEngine(id -> """
             <t>{% for row in rows %}{% set a = slots | merge(slots) %}{% endfor %}</t>
             """).render("stick:quota", Map.of("rows", Collections.nCopies(20, 0), "slots", Collections.nCopies(1000, 0))));
+    }
+
+    private static void slicedCollections() {
+        var labels = new LinkedHashMap<String,Object>();
+        labels.put("oak","Oak");
+        labels.put("birch",null);
+        labels.put("spruce","Spruce");
+        var ctx = Map.<String,Object>of("labels",labels,"rows",List.of("A","B","C","D"));
+        equal("B,C",expressionText("rows | slice(1,2) | join(',')",ctx));
+        equal("C,D",expressionText("rows | slice(-2) | join(',')",ctx));
+        equal("B,C",expressionText("rows | slice(1,-1) | join(',')",ctx));
+        equal("A,B,C,D",expressionText("rows | slice(-2147483648,2147483647) | join(',')",ctx));
+        equal("0/0/0",expressionText("rows | slice(9) | length }}/{{ rows | slice(2,0) | length }}/{{ rows | slice(3,-9) | length",ctx));
+        equal("🚀B",expressionText("'A🚀B🎮' | slice(1,2)",ctx));
+        equal("🚀B",expressionText("'A🚀B🎮' | slice(-3,-1)",ctx));
+        equal("birch,spruce",expressionText("labels | slice(1) | keys | join(',')",ctx));
+        equal("true",expressionText("(labels | slice(1,1)).birch is defined",ctx));
+        equal("0",expressionText("missing | slice(0) | length",ctx));
+        equal("C,D",expressionText("rows | slice(2,null) | join(',')",ctx));
+        rejects("slice' start",()->expressionText("rows | slice('1')",ctx));
+        rejects("slice' length",()->expressionText("rows | slice(1,1.2)",ctx));
+        rejects("slice' length",()->expressionText("rows | slice(1,2147483648)",ctx));
+        rejects("slice' expects text",()->expressionText("true | slice(0)",ctx));
+        equal("4",expressionText("rows | length",ctx));
     }
 
     private static void endpointFilters() {

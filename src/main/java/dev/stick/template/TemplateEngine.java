@@ -1167,6 +1167,13 @@ public final class TemplateEngine {
                     Expression replacements = conditional();
                     need(")");
                     e = scope -> replace(base.evaluate(scope), replacements.evaluate(scope), scope.context, loc);
+                } else if (name.text.equals("slice")) {
+                    need("(");
+                    Expression start = conditional();
+                    Expression length = accept(",") ? conditional() : null;
+                    need(")");
+                    e = scope -> slice(base.evaluate(scope), start.evaluate(scope),
+                            length == null ? null : length.evaluate(scope), scope.context, loc);
                 } else if (name.text.equals("join")) {
                     Expression separator = null, last = null;
                     if (accept("(") && !accept(")")) {
@@ -1552,6 +1559,51 @@ public final class TemplateEngine {
             }
         }
         return out.toString();
+    }
+
+    private static Object slice(Object input, Object startValue, Object lengthValue, RenderContext ctx, Location loc) {
+        int start = sliceIndex(startValue,"start",loc);
+        Integer length = lengthValue == null ? null : sliceIndex(lengthValue,"length",loc);
+        if (nil(input)) return List.of();
+        int size = switch (input) {
+            case List<?> list -> list.size();
+            case Map<?,?> map -> map.size();
+            case String text -> {
+                ctx.deriveText(text.length(),loc);
+                yield text.codePointCount(0,text.length());
+            }
+            default -> throw loc.fail("'slice' expects text, a list, or a map");
+        };
+        int from = start < 0 ? Math.max(0,size+start) : Math.min(size,start);
+        int to = length == null ? size : length < 0 ? Math.max(from,size+length)
+                : from+(int)Math.min((long)size-from,(long)length);
+        if (input instanceof String text) {
+            int begin = text.offsetByCodePoints(0,from);
+            return text.substring(begin,text.offsetByCodePoints(begin,to-from));
+        }
+        ctx.deriveCollection(to-from,loc);
+        if (input instanceof List<?> list) {
+            if (from==to) return List.of();
+            return Collections.unmodifiableList(new ArrayList<>(list.subList(from,to)));
+        }
+        if (from==to) return Map.of();
+        var result = new LinkedHashMap<>();
+        int at = 0;
+        var entries = ((Map<?,?>)input).entrySet().iterator();
+        while (at < to && entries.hasNext()) {
+            ctx.step(loc);
+            var entry = entries.next();
+            if (at++>=from) result.put(entry.getKey(),entry.getValue());
+        }
+        return Collections.unmodifiableSequencedMap(result);
+    }
+
+    private static int sliceIndex(Object value, String argument, Location loc) {
+        if (value instanceof BigDecimal number) {
+            try { return number.intValueExact(); }
+            catch (ArithmeticException ignored) { /* issue a source-located validation error below */ }
+        }
+        throw loc.fail("'slice' "+argument+" must be a 32-bit whole number");
     }
 
     private static Object endpoint(String name, Object data, RenderContext ctx, Location loc) {
