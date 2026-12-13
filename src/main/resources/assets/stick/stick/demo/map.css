@@ -1,0 +1,64 @@
+.workbench {
+  background-color: #17241f;
+  border: 1px solid #3a5146;
+  padding: 12px;
+  width: 400px;
+  gap: 7px;
+  color: #eef4ed;
+}
+
+.header, .body, .details, .footer {
+  gap: 6px;
+}
+
+.eyebrow, .title {
+  color: #ffd78f;
+}
+
+.muted {
+  color: #adbeb1;
+}
+
+.map {
+  background-color: #14211c;
+  border: 1px solid #3a5146;
+  padding: 0px;
+  width: 56%;
+  height: 110px;
+}
+
+.details {
+  background-color: #22342b;
+  border: 1px solid #3a5146;
+  padding: 6px;
+}
+
+.good {
+  color: #97dfb6;
+}
+
+.warn {
+  color: #ffba7b;
+}
+
+.choices {
+  height: 42px;
+  gap: 2px;
+}
+
+.choice, .primary {
+  background-color: #22342b;
+  border: 1px solid #3a5146;
+  padding: 2px;
+  height: 18px;
+}
+
+.choice:selected {
+  border-color: #ffd78f;
+}
+
+.primary {
+  background-color: #ffd78f;
+  border-color: #ffd78f;
+  color: #33291e;
+}

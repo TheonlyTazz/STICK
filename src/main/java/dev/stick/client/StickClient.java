@@ -19,16 +19,20 @@ import java.util.*;
 public final class StickClient {
     private static final StickUi.Definition DEMO=new StickUi.Definition(Component.literal("STICK | Add an alias"),
             "stick:demo/alias","stick:demo/alias");
-    private static boolean openQueued;
+    private static int openQueued;
     private StickClient() {}
 
     @SubscribeEvent public static void register(RegisterClientCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("stick").executes(c->{openQueued=true;return 1;})
-                .then(Commands.literal("demo").executes(c->{openQueued=true;return 1;})));
+        event.getDispatcher().register(Commands.literal("stick").executes(c->{openQueued=1;return 1;})
+                .then(Commands.literal("demo").executes(c->{openQueued=1;return 1;}))
+                .then(Commands.literal("map").executes(c->{openQueued=2;return 1;})));
     }
 
     @SubscribeEvent public static void onTick(ClientTickEvent.Post event) {
-        if (openQueued) { openQueued=false; open(); }
+        int request=openQueued;
+        openQueued=0;
+        if(request==1)open();
+        if(request==2)ShelfMapDemo.open();
     }
 
     /** Opens the sample from integrations and client tests. */

@@ -1,0 +1,12 @@
+<column class="details">
+  <text class="muted">SELECTED SHELF</text>
+  <text class="title">{{ shelf.label ?? 'No shelf' }}</text>
+  {% if shelf.blocked %}
+    <text class="warn">BLOCKED</text>
+    <text>Amethyst Block</text>
+    <text class="muted">822, 172, 1321</text>
+  {% else %}
+    <text class="good">ACTIVE</text>
+    <text>Counts toward enchanting.</text>
+  {% endif %}
+</column>

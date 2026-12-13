@@ -1,0 +1,23 @@
+<panel class="workbench">
+  <column class="header">
+    <text class="eyebrow">STICK / CUSTOM WIDGET DEMO</text>
+    <text class="title">Shelf inspector</text>
+    <text class="muted">Sample data. Click a shelf on the map or choose one below.</text>
+  </column>
+  <row class="body">
+    <widget type="stick:shelf-map" action="selectShelf" label="Shelf map" class="map"
+            key="map" arg="{{ selected.id }}" selected="{{ selected.id }}" />
+    {% include "stick:demo/map-detail" with {shelf: selected} only %}
+  </row>
+  <scroll-list class="choices" key="shelves">
+    {% for shelf in shelves %}
+      <button class="choice" key="{{ shelf.id }}" selected="{{ shelf.id == selected.id }}"
+              action="selectShelf" arg="{{ shelf.id }}">{{ shelf.label }}</button>
+    {% endfor %}
+  </scroll-list>
+  <row class="footer">
+    <text class="good">{{ activeCount }} active</text>
+    <text class="warn">{{ blockedCount }} blocked</text>
+    <button class="primary" key="reset" action="reset">Reset</button>
+  </row>
+</panel>

@@ -1,0 +1,38 @@
+@use "../theme";
+
+$board:#17241f;
+$edge:#3a5146;
+$mint:#97dfb6;
+$gold:#ffd78f;
+$warn:#ffba7b;
+
+.workbench {
+    @include theme.surface($board,12px,$edge);
+    width: 400px;
+    gap: 7px;
+    color: #eef4ed;
+}
+.header, .body, .details, .footer { gap: 6px; }
+.eyebrow, .title { color: $gold; }
+.muted { color: #adbeb1; }
+.map {
+    @include theme.surface(#14211c,0px,$edge);
+    width: 56%;
+    height: 110px;
+}
+.details {
+    @include theme.surface(#22342b,6px,$edge);
+}
+.good { color: $mint; }
+.warn { color: $warn; }
+.choices { height: 42px; gap: 2px; }
+.choice, .primary {
+    @include theme.surface(#22342b,2px,$edge);
+    height: 18px;
+}
+.choice:selected { border-color: $gold; }
+.primary {
+    background-color: $gold;
+    border-color: $gold;
+    color: #33291e;
+}

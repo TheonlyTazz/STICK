@@ -9,6 +9,7 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import org.lwjgl.glfw.GLFW;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -212,7 +213,10 @@ final class StickScreen extends Screen {
             var cs=style.resolve(path(path,element(c,Set.of())));
             int natural=switch(c.tag()) {
                 case "item-icon" -> 16;
-                case "text" -> font.width(c.text());
+                case "text" -> {
+                    var padding=insets(cs);
+                    yield font.width(c.text())+padding[1]+padding[3]+2;
+                }
                 default -> -1;
             };
             var requested=cs.get("width");
@@ -332,6 +336,19 @@ final class StickScreen extends Screen {
             button.setRectangle(r.w,r.h,r.x,r.y);
             button.setMessage(Component.literal(a.getOrDefault("label",caption(box.node))));
             button.callback=()->run(controller.actions(),a.get("action"),a.getOrDefault("arg",""));
+            button.pointer=null;
+            if(box.node.tag().equals("widget") && controller.customWidgets().get(a.get("type")) instanceof StickUi.InteractiveWidget widget) {
+                button.pointer=event->{
+                    if(!r.contains(event.x(),event.y()))return;
+                    try {
+                        String arg=widget.hit((int)Math.floor(event.x()-r.x),(int)Math.floor(event.y()-r.y),r.w,r.h,a);
+                        if(arg!=null) {
+                            if(arg.length()>160)throw new IllegalArgumentException("Custom widget hit argument is too long");
+                            run(controller.actions(),a.get("action"),arg);
+                        }
+                    } catch(RuntimeException e) {error=compact(e);}
+                };
+            }
             button.active=!disabled;button.visible=visible;
             widgets.put(box.key,addWidget(button));
         }
@@ -430,8 +447,10 @@ final class StickScreen extends Screen {
                 if(hover && flag(b.node,"tooltip")) g.setTooltipForNextFrame(font,stack,mx,my);
             }
         } else if(tag.equals("widget")) {
+            g.enableScissor(r.x,r.y,r.x+r.w,r.y+r.h);
             try {controller.customWidgets().get(a.get("type")).draw(g,r.x,r.y,r.w,r.h,a);}
             catch(RuntimeException e) {error=compact(e);}
+            finally {g.disableScissor();}
         }
         if(controls instanceof EditBox) controls.extractRenderState(g,mx,my,dt);
         if(tag.equals("scroll-list")) g.enableScissor(r.x,r.y,r.x+r.w,r.y+r.h);
@@ -536,7 +555,11 @@ final class StickScreen extends Screen {
     @Override public void onClose() { Minecraft.getInstance().setScreen(parent); }
     private static final class ActionButton extends Button {
         Runnable callback=()->{};
+        Consumer<MouseButtonEvent> pointer;
         ActionButton(){super(0,0,1,1,Component.empty(),b->((ActionButton)b).callback.run(),DEFAULT_NARRATION);}
+        @Override public void onClick(MouseButtonEvent event,boolean doubleClick) {
+            if(pointer==null)super.onClick(event,doubleClick); else pointer.accept(event);
+        }
         @Override protected void extractContents(GuiGraphicsExtractor g,int mx,int my,float dt) {}
     }
 }

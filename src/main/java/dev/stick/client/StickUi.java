@@ -43,6 +43,16 @@ public final class StickUi {
                   Map<String, String> attributes);
     }
 
+    /**
+     * Optional pointer hit-testing for a registered widget with a named action.
+     * Coordinates are logical pixels relative to the widget, constrained to its bounds.
+     * Return a data argument for the registered action, or null for a non-interactive region.
+     * Keyboard activation keeps using the template's default arg.
+     */
+    public interface InteractiveWidget extends CustomWidget {
+        String hit(int x, int y, int width, int height, Map<String, String> attributes);
+    }
+
     public static Screen screen(Definition definition, Controller controller, Screen parent) {
         return new StickScreen(definition, controller, parent);
     }
