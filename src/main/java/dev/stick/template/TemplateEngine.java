@@ -19,6 +19,7 @@ import javax.xml.XMLConstants;
 import javax.xml.parsers.SAXParserFactory;
 import org.xml.sax.Attributes;
 import org.xml.sax.InputSource;
+import org.xml.sax.Locator;
 import org.xml.sax.SAXException;
 import org.xml.sax.SAXParseException;
 import org.xml.sax.helpers.DefaultHandler;
@@ -97,12 +98,20 @@ public final class TemplateEngine {
     private record SetValue(Location loc, String name, Expression value) implements Chunk {}
     private record Block(Location loc, String name, List<Chunk> body) implements Chunk {}
 
+    private enum Missing { VALUE }
+
+    private static boolean nil(Object value) { return value == null || value == Missing.VALUE; }
+
+    private static Object binding(Map<?, ?> map, Object key) {
+        return map.containsKey(key) ? map.get(key) : Missing.VALUE;
+    }
+
     private record Scope(Map<String, Object> bindings, Scope parent) {
         Object get(String key) {
             for (Scope cursor = this; cursor != null; cursor = cursor.parent) {
                 if (cursor.bindings.containsKey(key)) return cursor.bindings.get(key);
             }
-            return null;
+            return Missing.VALUE;
         }
     }
     @FunctionalInterface
@@ -184,8 +193,11 @@ public final class TemplateEngine {
         return parsed;
     }
 
+    private record SourceSpan(int start, Location origin, boolean raw) {}
+
     private static final class RenderContext {
         private final StringBuilder output = new StringBuilder();
+        private final List<SourceSpan> spans = new ArrayList<>();
         private final List<String> values = new ArrayList<>();
         private final ArrayDeque<String> active = new ArrayDeque<>();
         private int steps;
@@ -195,13 +207,44 @@ public final class TemplateEngine {
         void step(Location location) {
             if (++steps > MAX_STEPS) throw location.fail("Template render exceeds its evaluation limit");
         }
-        void append(String text, Location location) {
+        void append(String text, Location location, boolean raw) {
             if (output.length() + text.length() > MAX_OUTPUT) throw location.fail("Rendered template exceeds its size limit");
+            if (text.isEmpty()) return;
+            spans.add(new SourceSpan(output.length(), location, raw));
             output.append(text);
+        }
+        Location sourceAt(int line, int column) {
+            if (spans.isEmpty() || line < 1 || column < 1) return null;
+            int offset = 0;
+            for (int l = 1; l < line && offset < output.length();) {
+                char c = output.charAt(offset++);
+                if (c == '\n' || c == '\r') {
+                    if (c == '\r' && offset < output.length() && output.charAt(offset) == '\n') offset++;
+                    l++;
+                }
+            }
+            offset = Math.min(output.length() - 1, offset + column - 1);
+            int lo = 0, hi = spans.size();
+            while (lo + 1 < hi) {
+                int mid = (lo + hi) / 2;
+                if (spans.get(mid).start <= offset) lo = mid; else hi = mid;
+            }
+            SourceSpan span = spans.get(lo);
+            if (!span.raw) return span.origin;
+            int originLine = span.origin.line, originColumn = span.origin.column;
+            for (int j = span.start; j < offset; j++) {
+                char c = output.charAt(j);
+                if (c == '\r' || c == '\n') {
+                    if (c == '\r' && j + 1 < offset && output.charAt(j + 1) == '\n') j++;
+                    originLine++;
+                    originColumn = 1;
+                } else originColumn++;
+            }
+            return new Location(span.origin.id, originLine, originColumn);
         }
         void interpolate(String text, Location location) {
             if ((valueChars += text.length()) > MAX_OUTPUT) throw location.fail("Rendered interpolation values exceed their size limit");
-            append(String.valueOf(MARK) + values.size() + END, location);
+            append(String.valueOf(MARK) + values.size() + END, location, false);
             values.add(text);
         }
         void enter(String id) {
@@ -241,19 +284,20 @@ public final class TemplateEngine {
                 Location loc = chunk.loc();
                 ctx.step(loc);
                 switch (chunk) {
-                    case Raw raw -> ctx.append(raw.value, loc);
+                    case Raw raw -> ctx.append(raw.value, loc, true);
                     case SetValue assignment -> {
                         if (locals == null) {
                             locals = new LinkedHashMap<>();
                             scope = new Scope(locals, inherited);
                         }
-                        locals.put(assignment.name, assignment.value.evaluate(scope));
+                        Object assigned=assignment.value.evaluate(scope);
+                        locals.put(assignment.name, assigned == Missing.VALUE ? null : assigned);
                     }
                     case Value value -> ctx.interpolate(string(value.expression.evaluate(scope), loc), loc);
                     case If branch -> renderChunks(truth(branch.guard.evaluate(scope)) ? branch.yes : branch.no, scope, ctx, overrides);
                     case Loop loop -> {
                         Object items = loop.items.evaluate(scope);
-                        if (items == null) {
+                        if (nil(items)) {
                             renderChunks(loop.empty, scope, ctx, overrides);
                             break;
                         }
@@ -305,6 +349,7 @@ public final class TemplateEngine {
     }
 
     private static String string(Object value, Location loc) {
+        if (value == Missing.VALUE) return "";
         return switch (value) {
             case null -> "";
             case String s -> s;
@@ -315,6 +360,7 @@ public final class TemplateEngine {
     }
 
     private static Node readXml(String id, RenderContext ctx) {
+        var handler = new TreeHandler(ctx.values);
         try {
             var factory = SAXParserFactory.newInstance();
             factory.setNamespaceAware(false);
@@ -327,17 +373,27 @@ public final class TemplateEngine {
             var parser = factory.newSAXParser();
             parser.setProperty(XMLConstants.ACCESS_EXTERNAL_DTD, "");
             parser.setProperty(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
-            var handler = new TreeHandler(ctx.values);
             parser.parse(new InputSource(new StringReader(ctx.output.toString())), handler);
             if (handler.root == null) throw new TemplateException("Template " + id + " must produce one root widget");
             return handler.root;
         } catch (SAXParseException e) {
-            throw new TemplateException(id + " (rendered markup " + e.getLineNumber() + ":" + e.getColumnNumber() + "): " + e.getMessage(), e);
+            throw markupException(id, ctx, e.getLineNumber(), e.getColumnNumber(), e);
+        } catch (SAXException e) {
+            int line = handler.locator == null ? -1 : handler.locator.getLineNumber();
+            int col = handler.locator == null ? -1 : handler.locator.getColumnNumber();
+            throw markupException(id, ctx, line, col, e);
         } catch (TemplateException e) {
             throw e;
         } catch (Exception e) {
             throw new TemplateException(id + ": cannot read the rendered widget markup: " + e.getMessage(), e);
         }
+    }
+
+    private static TemplateException markupException(String entry, RenderContext ctx, int line, int col, SAXException e) {
+        Location source = ctx.sourceAt(line, col);
+        String where = source == null ? entry : source.id + ":" + source.line + ":" + source.column;
+        String rendered = line < 1 ? "rendered markup" : "rendered markup " + line + ":" + col;
+        return new TemplateException(where + " (" + rendered + "): " + e.getMessage(), e);
     }
 
     private static final class TreeHandler extends DefaultHandler {
@@ -346,8 +402,10 @@ public final class TemplateEngine {
         private Node root;
         private int nodes;
         private int decodedChars;
+        private Locator locator;
         TreeHandler(List<String> values) { this.values = values; }
 
+        @Override public void setDocumentLocator(Locator locator) { this.locator = locator; }
         @Override public InputSource resolveEntity(String publicId, String systemId) throws SAXException { throw new SAXException("External entities are forbidden"); }
         @Override public void error(SAXParseException e) throws SAXException { throw e; }
         @Override public void fatalError(SAXParseException e) throws SAXException { throw e; }
@@ -572,8 +630,11 @@ public final class TemplateEngine {
                     location, source.substring(start + 2, close).strip()));
             }
             for (int n = start; n < i; n++) {
-                if (source.charAt(n) == '\n') { line++; column = 1; }
-                else column++;
+                char c = source.charAt(n);
+                if (c == '\r' || c == '\n') {
+                    if (c != '\n' || n == 0 || source.charAt(n - 1) != '\r') line++;
+                    column = 1;
+                } else column++;
             }
             if (tokens.size() > 8192) throw location.fail("Template exceeds its token limit");
         }
@@ -606,9 +667,20 @@ public final class TemplateEngine {
         }
 
         Expression parse() {
-            Expression expr = or();
+            Expression expr = coalesce();
             if (head().kind != ExprKind.END) throw loc.fail("Unexpected expression token '" + head().text + "'");
             return expr;
+        }
+
+        // Follows the documented lower (Twig 4-style) precedence; binds after boolean OR.
+        private Expression coalesce() {
+            Expression left = or();
+            if (!accept("??")) return left;
+            Expression right = coalesce();
+            return s -> {
+                Object value = left.evaluate(s);
+                return nil(value) ? right.evaluate(s) : value;
+            };
         }
 
         private Expression or() {
@@ -640,7 +712,7 @@ public final class TemplateEngine {
             if (accept("is")) {
                 boolean invert = accept("not");
                 need("defined");
-                return s -> (left.evaluate(s) != null) != invert;
+                return s -> (left.evaluate(s) != Missing.VALUE) != invert;
             }
             String operator = head().text;
             if (head().kind != ExprKind.SYMBOL
@@ -659,11 +731,11 @@ public final class TemplateEngine {
                 Expression base = e;
                 if (name.text.equals("default")) {
                     need("(");
-                    Expression fallback = or();
+                    Expression fallback = coalesce();
                     need(")");
                     e = s -> {
                         Object value = base.evaluate(s);
-                        return value == null ? fallback.evaluate(s) : value;
+                        return nil(value) ? fallback.evaluate(s) : value;
                     };
                 } else {
                     if (!List.of("upper", "lower", "trim", "length").contains(name.text))
@@ -686,21 +758,21 @@ public final class TemplateEngine {
                     index++;
                     e = s -> {
                         Object obj = base.evaluate(s);
-                        return obj instanceof Map<?, ?> map ? map.get(field.text) : null;
+                        return obj instanceof Map<?, ?> map ? binding(map, field.text) : Missing.VALUE;
                     };
                 } else if (accept("[")) {
-                    Expression selector = or();
+                    Expression selector = coalesce();
                     need("]");
                     e = s -> {
                         Object obj = base.evaluate(s), key = selector.evaluate(s);
-                        if (obj instanceof Map<?, ?> map && key instanceof String str) return map.get(str);
+                        if (obj instanceof Map<?, ?> map && key instanceof String str) return binding(map, str);
                         if (obj instanceof List<?> list && key instanceof BigDecimal n) {
                             try {
                                 int i = n.intValueExact();
-                                return i >= 0 && i < list.size() ? list.get(i) : null;
-                            } catch (ArithmeticException ignored) { return null; }
+                                return i >= 0 && i < list.size() ? list.get(i) : Missing.VALUE;
+                            } catch (ArithmeticException ignored) { return Missing.VALUE; }
                         }
-                        return null;
+                        return Missing.VALUE;
                     };
                 } else break;
             }
@@ -710,7 +782,7 @@ public final class TemplateEngine {
         private Expression primary() {
             if (accept("{")) return mapLiteral();
             if (accept("(")) {
-                Expression inner = or();
+                Expression inner = coalesce();
                 need(")");
                 return inner;
             }
@@ -741,7 +813,7 @@ public final class TemplateEngine {
                     String name = key.kind == ExprKind.TEXT ? (String) key.value : key.text;
                     if (name.length() > 256) throw loc.fail("Map key is too long");
                     need(":");
-                    if (fields.putIfAbsent(name, or()) != null) throw loc.fail("Duplicate map key '" + name + "'");
+                    if (fields.putIfAbsent(name, coalesce()) != null) throw loc.fail("Duplicate map key '" + name + "'");
                     if (accept("}")) break;
                     need(",");
                     if (accept("}")) break;
@@ -749,7 +821,10 @@ public final class TemplateEngine {
             }
             return scope -> {
                 var out = new LinkedHashMap<String,Object>();
-                fields.forEach((name, value) -> out.put(name, value.evaluate(scope)));
+                fields.forEach((name, value) -> {
+                    Object evaluated=value.evaluate(scope);
+                    out.put(name, evaluated == Missing.VALUE ? null : evaluated);
+                });
                 return Collections.unmodifiableMap(out);
             };
         }
@@ -812,6 +887,9 @@ public final class TemplateEngine {
                     String name = text.substring(start, i);
                     if (name.length() > 64) throw loc.fail("Expression name is too long");
                     out.add(new ExprToken(ExprKind.WORD, name, null));
+                } else if (ch == '?' && i < text.length() && text.charAt(i) == '?') {
+                    i++;
+                    out.add(new ExprToken(ExprKind.SYMBOL, "??", null));
                 } else if ("()[]{}:,.!=<>|".indexOf(ch) >= 0) {
                     if ("!=<>".indexOf(ch) >= 0 && i < text.length() && text.charAt(i) == '=') i++;
                     out.add(new ExprToken(ExprKind.SYMBOL, text.substring(start, i), null));
@@ -826,6 +904,8 @@ public final class TemplateEngine {
     }
 
     private static boolean compare(Object a, Object b, String op, Location loc) {
+        if (a == Missing.VALUE) a = null;
+        if (b == Missing.VALUE) b = null;
         if (op.equals("==") || op.equals("!=")) {
             boolean equal;
             if (a instanceof BigDecimal an && b instanceof BigDecimal bn) equal = an.compareTo(bn) == 0;
@@ -849,6 +929,7 @@ public final class TemplateEngine {
     }
 
     private static Object unaryFilter(String name, Object data, Location loc) {
+        if (data == Missing.VALUE) data = null;
         if (name.equals("length")) {
             int size = switch (data) {
                 case null -> 0;

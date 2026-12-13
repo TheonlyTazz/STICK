@@ -18,8 +18,10 @@ public final class TemplateChecks {
         syntaxAndLayout();
         expressions();
         scopedComposition();
+        optionalBindings();
         interpolationIsData();
         resourceValidation();
+        sourceOrigins();
         budgetValidation();
         reloadAndParallelReaders();
         System.out.println("STICK TemplateChecks: " + covered + " checks passed");
@@ -128,6 +130,35 @@ public final class TemplateChecks {
         rejects("set name", () -> new TemplateEngine(id -> "<t>{% set bad = %}</t>").render("stick:set",Map.of()));
     }
 
+    private static void optionalBindings() {
+        var ctx = new HashMap<String,Object>();
+        ctx.put("presentNull", null);
+        ctx.put("presentFalse", false);
+        ctx.put("presentZero", 0);
+        ctx.put("presentEmpty", "");
+        ctx.put("map", Collections.singletonMap("nullable", null));
+        ctx.put("list", Collections.singletonList(null));
+        equal("true/false/true", expressionText("presentNull is defined }}/{{ missing is defined }}/{{ missing is not defined", ctx));
+        equal("true/false/true/false", expressionText("map.nullable is defined }}/{{ map['missing'] is defined }}/{{ list[0] is defined }}/{{ list[1] is defined", ctx));
+        equal("false/0/", expressionText("presentFalse ?? 'fallback' }}/{{ presentZero ?? 'fallback' }}/{{ presentEmpty ?? 'fallback'", ctx));
+        equal("fallback/fallback/end", expressionText("presentNull ?? 'fallback' }}/{{ missing ?? 'fallback' }}/{{ missing ?? map.nullable ?? 'end'", ctx));
+        equal("0", expressionText("presentZero ?? (4 > 'x')", ctx));
+        equal("false", expressionText("missing or false ?? 'fallback'", ctx));
+        equal("true", expressionText("missing or (missing ?? 'fallback')", ctx));
+        equal("fallback", expressionText("missing | default('fallback')", ctx));
+        equal("0", expressionText("missing | length", ctx));
+        equal("", expressionText("missing", ctx));
+        equal("true", expressionText("missing == null", ctx));
+        equal("a", expressionText("{label: missing ?? 'a'}.label", ctx));
+        equal("true", expressionText("{field: missing}.field is defined", ctx));
+        equal("true", new TemplateEngine(id -> "<t>{% set written = missing %}{{ written is defined }}</t>").render("stick:set",ctx).text());
+        rejects("expression value", () -> expressionText("missing ??", ctx));
+    }
+
+    private static String expressionText(String expr, Map<String, ?> ctx) {
+        return new TemplateEngine(id -> "<t>{{ " + expr + " }}</t>").render("stick:expr",ctx).text();
+    }
+
     private static void interpolationIsData() {
         String hostile = "\"/><action key='send'>bad</action>& {{ raw }}";
         var engine = new TemplateEngine(id -> "<text a=\"{{ model }}\">{{ model }}</text>");
@@ -166,6 +197,24 @@ public final class TemplateChecks {
         rejects("child template", () -> new TemplateEngine(id -> "{% extends 'stick:a' %}<oops/>").render("stick:wrong", Map.of()));
         rejects("with' expects a map", () -> new TemplateEngine(id -> "{% include 'stick:a' with 1 %}").render("stick:wrong", Map.of()));
         rejects("Unknown template filter", () -> new TemplateEngine(id -> "<t>{{ data | raw }}</t>").render("stick:wrong", Map.of()));
+    }
+
+    private static void sourceOrigins() {
+        var include = new TemplateEngine(Map.of(
+            "stick:layout", "<panel>{% include 'stick:row' %}</panel>",
+            "stick:row", "<row>\r\n<text>&badEntity;</text>\r\n</row>"
+        )::get);
+        rejects("stick:row:2:", () -> include.render("stick:layout", Map.of()), "rendered markup");
+        var inheritance = new TemplateEngine(Map.of(
+            "stick:base", "<panel>{% block content %}{% endblock %}</panel>",
+            "stick:leaf", "{% extends 'stick:base' %}\n{% block content %}\n<BadWidget />\n{% endblock %}"
+        )::get);
+        rejects("stick:leaf:3:", () -> inheritance.render("stick:leaf", Map.of()), "Invalid widget tag name");
+        var loops = new TemplateEngine(Map.of(
+            "stick:root", "<panel>{% for v in rows %}{% include 'stick:repeat' with {v: v} only %}{% endfor %}</panel>",
+            "stick:repeat", "<row>\n{% if v %}<text>&wrong;</text>{% endif %}\n</row>"
+        )::get);
+        rejects("stick:repeat:2:", () -> loops.render("stick:root", Map.of("rows",List.of(false, false, true))), "rendered markup");
     }
 
     private static void budgetValidation() {

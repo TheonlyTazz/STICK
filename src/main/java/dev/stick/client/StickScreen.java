@@ -358,9 +358,21 @@ final class StickScreen extends Screen {
             paint(graphics,root,mouseX,mouseY,partial);
             graphics.disableScissor();
         }
-        if(!error.isBlank()) {
-            graphics.fill(4,height-15,width-4,height-3,0xfe421b2a);
-            graphics.text(font,font.plainSubstrByWidth("STICK: "+error,Math.max(1,width-16)),8,height-13,0xffffccd5,true);
+        if(!error.isBlank()) paintDiagnostic(graphics);
+    }
+
+    private void paintDiagnostic(GuiGraphicsExtractor graphics) {
+        int pad=8, boxWidth=Math.min(440,Math.max(1,width-2*pad)), x=(width-boxWidth)/2;
+        String title=root==null?"STICK · Screen could not load":"STICK · Showing the last valid screen";
+        var body=font.split(Component.literal(error),Math.max(1,boxWidth-18));
+        int lines=Math.min(body.size(),4);
+        int h=22+lines*(font.lineHeight+2);
+        int y=Math.max(2,height-h-5);
+        graphics.fill(x,y,x+boxWidth,y+h,0xf2291826);
+        graphics.fill(x,y,x+3,y+h,0xffff927f);
+        graphics.text(font,font.plainSubstrByWidth(title,Math.max(1,boxWidth-18)),x+9,y+6,0xffffb29d,false);
+        for(int i=0;i<lines;i++) {
+            graphics.text(font,body.get(i),x+9,y+19+i*(font.lineHeight+2),0xfffce9f0,false);
         }
     }
 
