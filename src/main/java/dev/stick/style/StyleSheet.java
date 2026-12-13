@@ -17,7 +17,7 @@ public final class StyleSheet {
     private static final int MAX_SELECTOR_PARTS = 16;
     private static final int MAX_PATH = 128;
     private static final int MAX_DECLARATIONS = 64;
-    private static final Set<String> STATES = Set.of("hover", "focus", "selected", "disabled", "checked");
+    private static final Set<String> STATES = Set.of("hover", "focus", "focus-within", "selected", "disabled", "checked");
     private static final Set<String> SIZE = Set.of("width", "height", "min-width", "min-height", "max-width", "max-height");
     private static final Set<String> ALIGN = Set.of("start", "end", "center", "stretch", "flex-start", "flex-end", "space-between", "space-around", "space-evenly");
     private static final Pattern LENGTH = Pattern.compile("([0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(px|%)?");
@@ -40,7 +40,30 @@ public final class StyleSheet {
     // A stylesheet is one revision: replacing it discards all outcomes from the prior theme.
     private final LinkedHashMap<List<Element>, Map<String,String>> cache = new LinkedHashMap<>(32,.75f,true);
 
-    private StyleSheet(List<Rule> rules) { this.rules = List.copyOf(rules); }
+    /** Which native input states can change this stylesheet's paint results. */
+    public record InputSelectors(boolean hover, boolean focus, boolean focusWithin, boolean ancestorDependent) {}
+    private final InputSelectors inputSelectors;
+
+    private StyleSheet(List<Rule> rules) {
+        this.rules = List.copyOf(rules);
+        boolean hover = false, focus = false, focusWithin = false, ancestor = false;
+        for (Rule rule : rules) {
+            var parts = rule.selector.parts;
+            for (int i = 0; i < parts.size(); i++) {
+                var states = parts.get(i).states;
+                boolean h = states.contains("hover");
+                boolean f = states.contains("focus");
+                boolean w = states.contains("focus-within");
+                hover |= h;
+                focus |= f;
+                focusWithin |= w;
+                ancestor |= i + 1 < parts.size() && (h || f || w);
+            }
+        }
+        inputSelectors = new InputSelectors(hover, focus, focusWithin, ancestor);
+    }
+
+    public InputSelectors inputSelectors() { return inputSelectors; }
 
     /**
      * A native widget's selector metadata. The tag and states are lowercase; class and ID

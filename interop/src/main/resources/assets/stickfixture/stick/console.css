@@ -7,3 +7,6 @@
 .status { background-color: #20394c; padding: 6px; }
 .secondary { background-color: #29475f; border: 1px solid #4d718c; height: 20px; }
 .primary { background-color: #91c6ee; color: #152431; height: 22px; }
+/* Focus highlight follows keyboard movement; hovering a row changes its child buttons. */
+.controls:focus-within .secondary { border-color: #a4d5f8; }
+.controls:hover .secondary { background-color: #335570; }

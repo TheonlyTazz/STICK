@@ -18,12 +18,35 @@ public final class StyleChecks {
         defaultsAndState();
         specificityAndOrder();
         pathCombinators();
+        ancestorInteraction();
         declarationValidation();
         colors();
         immutability();
         bounds();
         styleCache();
         System.out.println("STICK style checks passed (" + cases + " assertions)");
+    }
+
+    private static void ancestorInteraction() {
+        var sheet=StyleSheet.parse("""
+            .group > button { color: white; }
+            .group:hover > button { color: gold; }
+            .group:focus-within button { border-color: green; }
+            button:focus { background-color: blue; }
+            """);
+        var group=el("panel",null,Set.of("group"),"hover","focus-within");
+        var button=el("button",null,Set.of());
+        eq(sheet.inputSelectors(),new StyleSheet.InputSelectors(true,true,true,true),"full selector plan");
+        eq(sheet.resolve(List.of(group,button)),Map.of("border-color","green","color","gold"),"propagate ancestor input states");
+        eq(sheet.resolve(List.of(group,el("button",null,Set.of(),"focus"))),
+            Map.of("border-color","green","color","gold","background-color","blue"),"combine ancestor and direct focus");
+        eq(sheet.resolve(List.of(el("panel",null,Set.of("group")),button)),Map.of("color","white"),"static state continues to match");
+        eq(StyleSheet.parse(".group:hover button { color: white; }").inputSelectors(),
+            new StyleSheet.InputSelectors(true,false,false,true),"ancestor hover needs lineage");
+        eq(StyleSheet.parse(".group button:focus { color: white; }").inputSelectors(),
+            new StyleSheet.InputSelectors(false,true,false,false),"leaf focus does not need live ancestor flags");
+        eq(StyleSheet.parse(".group button:selected { color: white; }").inputSelectors(),
+            new StyleSheet.InputSelectors(false,false,false,false),"selected is static model state");
     }
 
     private static Element el(String tag, String id, Set<String> classes, String... states) {

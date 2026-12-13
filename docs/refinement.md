@@ -51,9 +51,15 @@ Alpha.11 adds [local `with` scopes](https://twig.symfony.com/doc/3.x/tags/with.h
 
 Alpha.12 adds explicit [empty](https://twig.symfony.com/doc/3.x/tests/empty.html) and [iterable](https://twig.symfony.com/doc/3.x/tests/iterable.html) tests for the bounded STICK data types, with `is not` support. A model can render different messages for “loaded with no results” and “not available.” The runtime recognizes lists and maps only; it does not call arbitrary Java objects to test them. Numeric zero is not empty.
 
+## Derived collections and native interaction
+
+- Alpha.13 adds bounded `keys` and `merge` filters, with ordered keys, immutable results, and one shared collection budget across the whole screen. Labels can override presentation without changing the order or identity of world choices.
+- Alpha.14 separates author-supplied widget keys from generated tree paths. The interop fixture deliberately uses the same text as two different identities to verify that the grid and Reset keep separate click and focus behavior.
+- Alpha.15 tracks native input styles through ancestor paths. The cascade supports `:focus-within` and respects ancestor hover. Static stylesheets do not build a live selector path. Focus-to-box lookup uses existing installed controls rather than rescanning the view each frame.
+
 ## Next candidates
 
 1. **Small windows and scaling:** expand in-game regression coverage across GUI scales, including long labels and dropdown-style controls.
 2. **Template diagnostics:** move from best-effort SAX token mapping to structured diagnostics accessible to developer tooling.
-3. **Template list ergonomics:** compare Twig’s collection filters while retaining STICK’s missing/null distinctions.
+3. **Template list ergonomics:** compare Twig’s endpoint filters and fallbacks while retaining STICK’s missing/null distinctions.
 4. **Library adoption:** integrate the measured API with an external mod such as BEER, preserving the mod’s own authority and runtime data.

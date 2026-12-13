@@ -28,6 +28,7 @@ final class StickScreen extends Screen {
     private final StickUi.Controller controller;
     private final Screen parent;
     private final Map<WidgetKey, AbstractWidget> widgets = new LinkedHashMap<>();
+    private final Map<AbstractWidget, Box> widgetBoxes = new IdentityHashMap<>();
     private final Map<WidgetKey,Integer> scroll = new HashMap<>();
     private Map<WidgetKey,ScrollViewport> scrollWindows=Map.of();
     private WidgetKey pendingFocus;
@@ -43,7 +44,10 @@ final class StickScreen extends Screen {
         boolean contains(double a,double b) {return a>=x && b>=y && a<x+w && b<y+h;}
         boolean encloses(Rect r) {return r.x>=x && r.y>=y && r.x+r.w<=x+w && r.y+r.h<=y+h;}
     }
-    private record Box(Node node, WidgetKey key, Rect bounds, Map<String,String> css, Box parent, List<Box> children) {}
+    private record Box(Node node, WidgetKey key, Rect bounds, StyleSheet.Element selectors,
+                       Map<String,String> css, Box parent, List<Box> children) {}
+    private record PaintState(StyleSheet style, StyleSheet.InputSelectors input,
+                              Set<WidgetKey> focusWithin, List<StyleSheet.Element> path) {}
 
     StickScreen(StickUi.Definition definition, StickUi.Controller controller, Screen parent) {
         super(definition.title());
@@ -163,6 +167,7 @@ final class StickScreen extends Screen {
         var prev = new LinkedHashMap<>(widgets);
         clearWidgets();
         widgets.clear();
+        widgetBoxes.clear();
         root=layout;
         installWidgets(layout,style,prev,new Rect(0,0,width,height));
         var requested = pendingFocus == null ? null : widgets.get(pendingFocus);
@@ -268,10 +273,11 @@ final class StickScreen extends Screen {
     }
     private Box place(Node n,StyleSheet style,List<StyleSheet.Element> prefix,Box parent,String key,
                       int x,int y,int w,int h,int depth,Map<WidgetKey,ScrollViewport> windows) {
-        var ps=path(prefix,element(n,Set.of()));
+        var selectors=element(n,Set.of());
+        var ps=path(prefix,selectors);
         var css=style.resolve(ps);
         var children=new ArrayList<Box>();
-        var box=new Box(n,WidgetKey.of(n.attrs().get("key"),key),new Rect(x,y,w,h),css,parent,children);
+        var box=new Box(n,WidgetKey.of(n.attrs().get("key"),key),new Rect(x,y,w,h),selectors,css,parent,children);
         int[] p=insets(css);
         int gx=x+p[3], gy=y+p[0], inner=Math.max(1,w-p[1]-p[3]);
         int gap=px(css.get("gap"),0,2);
@@ -340,6 +346,7 @@ final class StickScreen extends Screen {
             if(!f.getValue().equals(value)) f.setValue(value);
             f.setResponder(text -> run(controller.inputs(),a.get("model"),text));
             widgets.put(box.key,addWidget(f));
+            widgetBoxes.put(f,box);
         } else if(box.node.tag().equals("button") || box.node.tag().equals("widget") && a.containsKey("action")) {
             var old=previous.get(box.key);
             var button=old instanceof ActionButton b?b:new ActionButton();
@@ -361,6 +368,7 @@ final class StickScreen extends Screen {
             }
             button.active=!disabled;button.visible=visible;
             widgets.put(box.key,addWidget(button));
+            widgetBoxes.put(button,box);
         }
         for(Box child:box.children) installWidgets(child,style,previous,clip);
     }
@@ -393,7 +401,21 @@ final class StickScreen extends Screen {
         graphics.fill(0,0,width,height,0x990c0912);
         if(root!=null) {
             graphics.enableScissor(0,0,width,height);
-            paint(graphics,root,mouseX,mouseY,partial);
+            var style=bundle==null?null:bundle.style();
+            PaintState state=null;
+            if(style!=null) {
+                var input=style.inputSelectors();
+                Set<WidgetKey> within=Set.of();
+                if(input.focusWithin() && getFocused() instanceof AbstractWidget button) {
+                    var current=widgetBoxes.get(button);
+                    if(current!=null && button.active && button.visible) {
+                        within=new HashSet<>();
+                        for(Box at=current;at!=null;at=at.parent)within.add(at.key);
+                    }
+                }
+                state=new PaintState(style,input,within,input.ancestorDependent()?new ArrayList<>():null);
+            }
+            paint(graphics,root,mouseX,mouseY,partial,state,false);
             graphics.disableScissor();
         }
         if(!error.isBlank()) paintDiagnostic(graphics);
@@ -415,19 +437,37 @@ final class StickScreen extends Screen {
     }
 
     @Override public void extractBackground(GuiGraphicsExtractor g,int mx,int my,float dt) { }
-    private void paint(GuiGraphicsExtractor g,Box b,int mx,int my,float dt) {
+    private void paint(GuiGraphicsExtractor g,Box b,int mx,int my,float dt,PaintState state,boolean activeAncestor) {
         Rect r=b.bounds;
         if(r.y>=height||r.y+r.h<=0||r.x>=width||r.x+r.w<=0) return;
         var controls=widgets.get(b.key);
         boolean hover = r.contains(mx,my) && g.containsPointInScissor(mx,my);
         boolean focus = controls!=null && controls.isFocused();
-        var flags=new HashSet<String>();
-        if(hover)flags.add("hover"); if(focus)flags.add("focus");
         var css=b.css;
-        if(!flags.isEmpty() && bundle!=null) {
-            var lineage=new ArrayList<StyleSheet.Element>();
-            for(Box at=b;at!=null;at=at.parent) lineage.add(element(at.node,at==b?flags:Set.of()));
-            Collections.reverse(lineage);css=bundle.style().resolve(lineage);
+        boolean activeHere=false;
+        if(state!=null) {
+            boolean styleHover=hover && state.input.hover();
+            boolean styleFocus=focus && state.input.focus();
+            boolean styleWithin=state.focusWithin.contains(b.key);
+            activeHere=styleHover||styleFocus||styleWithin;
+            var selected=b.selectors;
+            if(activeHere) {
+                var flags=new HashSet<>(selected.states());
+                if(styleHover)flags.add("hover");
+                if(styleFocus)flags.add("focus");
+                if(styleWithin)flags.add("focus-within");
+                selected=new StyleSheet.Element(selected.tag(),selected.id(),selected.classes(),flags);
+            }
+            if(state.path!=null) {
+                state.path.add(selected);
+                if(activeHere||activeAncestor)css=state.style.resolve(state.path);
+            } else if(activeHere) {
+                var path=new ArrayList<StyleSheet.Element>();
+                path.add(selected);
+                for(Box at=b.parent;at!=null;at=at.parent)path.add(at.selectors);
+                Collections.reverse(path);
+                css=state.style.resolve(path);
+            }
         }
         var a=b.node.attrs();
         var tag=b.node.tag();
@@ -464,8 +504,9 @@ final class StickScreen extends Screen {
         }
         if(controls instanceof EditBox) controls.extractRenderState(g,mx,my,dt);
         if(tag.equals("scroll-list")) g.enableScissor(r.x,r.y,r.x+r.w,r.y+r.h);
-        for(var child:b.children) paint(g,child,mx,my,dt);
+        for(var child:b.children) paint(g,child,mx,my,dt,state,activeAncestor||activeHere);
         if(tag.equals("scroll-list")) g.disableScissor();
+        if(state!=null && state.path!=null)state.path.removeLast();
     }
     private static ItemStack makeStack(String item) {
         var id=Identifier.tryParse(item);
@@ -515,7 +556,7 @@ final class StickScreen extends Screen {
     }
 
     private boolean moveInsideList(ActionButton current,int key) {
-        var active=boxFor(root,current);
+        var active=widgetBoxes.get(current);
         if(active==null)return false;
         Box list=active.parent;
         while(list!=null&&!list.node.tag().equals("scroll-list"))list=list.parent;
@@ -544,15 +585,6 @@ final class StickScreen extends Screen {
         pendingFocus=next.key;
         invalidateView();
         return true;
-    }
-
-    private Box boxFor(Box at,AbstractWidget target) {
-        if(widgets.get(at.key)==target)return at;
-        for(Box child:at.children) {
-            var found=boxFor(child,target);
-            if(found!=null)return found;
-        }
-        return null;
     }
 
     private void collectActions(Box at,Box list,List<Box> out) {
