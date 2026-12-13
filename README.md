@@ -4,7 +4,7 @@
 
 ## Try the packaged mod
 
-Put `stick-0.1.0-alpha.9.jar` in the matching NeoForge instance's `mods` folder. Load a world and run **`/stick demo`**. The client command does not need server permissions. Select a registry item, type `@gap`, then choose **Save alias**. In the results, use up/down or Home/End to move focus and scroll, and Enter to choose the focused item. The preview uses a native Minecraft item stack. The demo writes a local `config/stick/demo-aliases.txt` file; it does not install ICON, intercept chat, or affect server state.
+Put `stick-<version>.jar` in the matching NeoForge instance's `mods` folder. Load a world and run **`/stick demo`**. The client command does not need server permissions. Select a registry item, type `@gap`, then choose **Save alias**. In the results, use up/down or Home/End to move focus and scroll, and Enter to choose the focused item. The preview uses a native Minecraft item stack. The demo writes a local `config/stick/demo-aliases.txt` file; it does not install ICON, intercept chat, or affect server state.
 
 ## Write a screen
 
@@ -38,6 +38,10 @@ A fragment can use `{% set picked = item.id == selectedId %}` to name a derived 
 An overriding block may use [`{{ parent() }}`](https://twig.symfony.com/doc/3.x/functions/parent.html) as a standalone insertion to preserve its inherited contents and add to them. It follows the nearest block in the inheritance chain, not necessarily the root layout. Normal model data still renders as text or typed attributes, never as new markup. The shelf map uses this to add its instructions without duplicating the base workbench heading.
 
 For inline labels you can trim adjacent **literal** whitespace with Twig-style delimiters: `{{- value -}}` trims spaces and line breaks; `{{~ value ~}}` trims only spaces and tabs. Both modifiers also work on statement and comment delimiters. They never trim whitespace inside a value supplied by the view model.
+
+### Local variable blocks
+
+Use a [Twig-style `with` block](https://twig.symfony.com/doc/3.x/tags/with.html) to keep temporary bindings local without creating a separate file. `{% with %}` creates an inner scope. `{% with {label: row.name} only %}` evaluates the map in the caller, then exposes only those bindings to the body until `{% endwith %}`. Templates inside the block still go through dependency linting. All values remain escaped data.
 
 ### Keyed choice lists
 
@@ -83,7 +87,7 @@ GameTest writes `build/stick-gametest.xml`. The client smoke test is separate: o
 
 ## Test a separate consuming mod
 
-Run `./gradlew interopJar lintStickInterop`. Install the separate `stick-interop-fixture-0.1.0.jar` alongside STICK, then use **`/stickinterop`**. The fixture supplies its own stylesheet, template, controller and custom widget from an independent mod JAR. Its template extends STICK's workbench across namespaces. The standalone fixture is not bundled inside the STICK runtime.
+Run `./gradlew interopJar lintStickInterop`. Install the separate `stick-interop-fixture-0.1.1.jar` alongside STICK, then use **`/stickinterop`**. The fixture supplies its own stylesheet, template, controller and custom widget from an independent mod JAR. Its template extends STICK's workbench across namespaces. The standalone fixture is not bundled inside the STICK runtime.
 
 For other mods, pass dependency asset roots with `-PstickDependencyAssets=<paths>`, joined by your platform's path separator. The lint task resolves cross-namespace references from those roots and rejects duplicate resource IDs.
 

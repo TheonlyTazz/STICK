@@ -43,8 +43,15 @@ Template writers can trim adjacent literal whitespace with `-` and preserve line
 
 The `interop` fixture compiles against the packaged STICK JAR and ships as a separate optional mod. It exercises cross-namespace inheritance and an external registered Java controller and widget. Multi-root build lint can validate this graph before running the client and rejects ambiguous duplicate resources rather than depending on directory order.
 
+## Keyed loops and local scopes
+
+Alpha.10 adds [Twig-style keyed loops](https://twig.symfony.com/doc/3.x/tags/for.html) over STICK's bounded data maps and lists. A map key can become a widget ID and an action argument directly; the Java model no longer needs to duplicate it inside every record. NeoForge's keyed-world test removes an earlier registry item and checks that the remaining widget keeps its ID.
+
+Alpha.11 adds [local `with` scopes](https://twig.symfony.com/doc/3.x/tags/with.html), including `only` for explicitly passed bindings. The standalone signal-console fixture combines the two by generating its native buttons from its own map inside an isolated block. STICK remains a data-only UI DSL, not a way to run arbitrary Twig/PHP or Java methods.
+
 ## Next candidates
 
 1. **Small windows and scaling:** expand in-game regression coverage across GUI scales, including long labels and dropdown-style controls.
 2. **Template diagnostics:** move from best-effort SAX token mapping to structured diagnostics accessible to developer tooling.
-3. **Library adoption:** integrate the measured API with an external mod such as BEER, preserving the mod’s own authority and runtime data.
+3. **Template list ergonomics:** compare Twig’s explicit empty tests and collection filters, and retain STICK’s missing/null distinctions.
+4. **Library adoption:** integrate the measured API with an external mod such as BEER, preserving the mod’s own authority and runtime data.

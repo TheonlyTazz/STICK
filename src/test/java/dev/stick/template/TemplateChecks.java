@@ -20,6 +20,7 @@ public final class TemplateChecks {
         inheritedBlocks();
         expressions();
         keyedLoops();
+        withBlocks();
         scopedComposition();
         optionalBindings();
         whitespaceControl();
@@ -154,6 +155,39 @@ public final class TemplateChecks {
         rejects("distinct, non-reserved", () -> new TemplateEngine(id -> "<t>{% for v, v in rows %}{% endfor %}</t>").validate("stick:bad"));
         rejects("distinct, non-reserved", () -> new TemplateEngine(id -> "<t>{% for loop, v in rows %}{% endfor %}</t>").validate("stick:bad"));
         rejects("distinct, non-reserved", () -> new TemplateEngine(id -> "<t>{% for v, null in rows %}{% endfor %}</t>").validate("stick:bad"));
+    }
+
+    private static void withBlocks() {
+        var engine = new TemplateEngine(Map.of(
+            "stick:scope", """
+                <panel>
+                {% set heading = 'Outer' %}
+                {% with %}
+                  {% set heading = 'Local' %}<text>{{ heading }} / {{ hint }}</text>
+                {% endwith %}
+                {% with {heading: heading | upper, note: 'say only', unset: null, detail: detail} only %}
+                  <text>{{ heading }} / {{ hint is defined }} / {{ unset is defined }} / {{ note }}</text>
+                  {% with detail %}<text>{{ heading }} / {{ count }}</text>{% endwith %}
+                {% endwith %}
+                {% with only %}<text>{{ heading is defined }}</text>{% endwith %}
+                <text>{{ heading }} / {{ count is defined }}</text>
+                {% with {title: raw} %}{% include 'stick:scope_card' %}{% endwith %}
+                </panel>
+                """,
+            "stick:scope_card", "<text>{{ title }}</text>"
+        )::get);
+        var lines = engine.render("stick:scope", Map.of(
+            "hint", "visible", "detail", Map.of("count", 99), "raw", "<button/>")).children();
+        equal(List.of("Local / visible", "OUTER / false / true / say only", "OUTER / 99",
+            "false", "Outer / false", "<button/>"), lines.stream().map(Node::text).toList());
+        equal("2", new TemplateEngine(id -> "<t>{% with vars %}{{ n }}{% endwith %}</t>")
+            .render("stick:scope", Map.of("vars", Map.of("n", 2))).text());
+        rejects("'with' expects a map", () -> new TemplateEngine(id -> "<t>{% with flag %}{% endwith %}</t>")
+            .render("stick:bad", Map.of("flag", true)));
+        rejects("expected 'endwith'", () -> new TemplateEngine(id -> "<t>{% with %}").validate("stick:bad"));
+        rejects("Expected 'endwith'", () -> new TemplateEngine(id -> "<t>{% with %}{% endif %}</t>").validate("stick:bad"));
+        rejects("stick:absent", () -> new TemplateEngine(id -> "stick:bad".equals(id) ?
+            "<t>{% if false %}{% with only %}{% include 'stick:absent' %}{% endwith %}{% endif %}</t>" : null).validate("stick:bad"));
     }
 
     private static void scopedComposition() {

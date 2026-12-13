@@ -8,11 +8,14 @@
   <widget type="stickfixture:signal-grid" class="grid" key="grid"
           action="activate" arg="{{ selection }}" selected="{{ selection }}" label="Signal grid" />
   {% include "stickfixture:status" with {selection: selection, count: activations} only %}
-  <row class="controls">
-    <button class="secondary" action="activate" arg="WEST">West</button>
-    <button class="secondary" action="activate" arg="CENTER">Center</button>
-    <button class="secondary" action="activate" arg="EAST">East</button>
-  </row>
+  {% with {choices: signals, active: selection} only %}
+    <row class="controls">
+      {% for id, caption in choices %}
+        <button class="secondary" key="{{ id }}" action="activate" arg="{{ id }}"
+                selected="{{ id == active }}">{{ caption }}</button>
+      {% endfor %}
+    </row>
+  {% endwith %}
 {% endblock %}
 {% block footer %}
   <button class="primary" action="reset">Reset</button>

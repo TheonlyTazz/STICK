@@ -11,6 +11,8 @@ import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 import java.util.Map;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 
 /** An independent mod, not part of the STICK production JAR. */
 @Mod(FixtureMod.ID)
@@ -19,6 +21,14 @@ public final class FixtureMod {
     public static final String ID="stickfixture";
     private static boolean queued;
     private static final String[] KEYS={"WEST","CENTER","EAST"};
+    private static final Map<String,String> SIGNALS;
+    static {
+        var signals = new LinkedHashMap<String,String>();
+        signals.put("WEST", "West");
+        signals.put("CENTER", "Center");
+        signals.put("EAST", "East");
+        SIGNALS = Collections.unmodifiableMap(signals);
+    }
     private String selected="CENTER";
     private int activations;
 
@@ -32,7 +42,7 @@ public final class FixtureMod {
     private void open() {
         StickUi.open(new StickUi.Definition(Component.literal("STICK interoperability fixture"),
             "stickfixture:console","stickfixture:console"),
-            new StickUi.Controller(()->Map.of("selection",selected,"activations",activations),Map.of(),
+            new StickUi.Controller(()->Map.of("selection",selected,"activations",activations,"signals",SIGNALS),Map.of(),
                 Map.of("activate",this::activate,"reset",arg->{selected="CENTER";activations=0;}),
                 Map.of("stickfixture:signal-grid",new SignalGrid())));
     }

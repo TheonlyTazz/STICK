@@ -47,6 +47,7 @@ public final class TemplateEngine {
     private static final Pattern RESOURCE_ARG = Pattern.compile("(['\"])([^'\"]+)\\1(?:\\s+with\\s+(.+))?", Pattern.DOTALL);
 
     private static final Pattern INCLUDE_ARG = Pattern.compile("(['\"])([^'\"]+)\\1(?:\\s+with\\s+(.+?))?(?:\\s+(only))?", Pattern.DOTALL);
+    private static final Pattern WITH = Pattern.compile("(.+?)(?:\\s+(only))?", Pattern.DOTALL);
     private static final Pattern PARENT_CALL = Pattern.compile("parent\\s*\\(\\s*\\)");
     private static final Pattern SET = Pattern.compile("([A-Za-z_][A-Za-z0-9_]{0,63})\\s*=\\s*(.+)", Pattern.DOTALL);
 
@@ -120,6 +121,7 @@ public final class TemplateEngine {
             int next=switch(chunk) {
                 case Include include -> validateChain(include.id,stack,validated,include.loc);
                 case Block block -> validateIncludes(block.body,stack,validated);
+                case WithScope with -> validateIncludes(with.body,stack,validated);
                 case Loop loop -> Math.max(validateIncludes(loop.body,stack,validated),validateIncludes(loop.empty,stack,validated));
                 case If branch -> Math.max(validateIncludes(branch.yes,stack,validated),validateIncludes(branch.no,stack,validated));
                 default -> 0;
@@ -141,7 +143,7 @@ public final class TemplateEngine {
     private record Location(String id, int line, int column) {
         TemplateException fail(String reason) { return new TemplateException(id + ":" + line + ":" + column + ": " + reason); }
     }
-    private sealed interface Chunk permits Raw, Value, If, Loop, Include, Block, SetValue, ParentContent {
+    private sealed interface Chunk permits Raw, Value, If, Loop, Include, Block, SetValue, ParentContent, WithScope {
         Location loc();
     }
     private record Raw(Location loc, String value) implements Chunk {}
@@ -149,6 +151,7 @@ public final class TemplateEngine {
     private record If(Location loc, Expression guard, List<Chunk> yes, List<Chunk> no) implements Chunk {}
     private record Loop(Location loc, String key, String name, Expression items, List<Chunk> body, List<Chunk> empty) implements Chunk {}
     private record Include(Location loc, String id, Expression with, boolean only) implements Chunk {}
+    private record WithScope(Location loc, Expression values, boolean only, List<Chunk> body) implements Chunk {}
     private record SetValue(Location loc, String name, Expression value) implements Chunk {}
     private record Block(Location loc, String name, List<Chunk> body) implements Chunk {}
     private record ParentContent(Location loc) implements Chunk {}
@@ -348,6 +351,15 @@ public final class TemplateEngine {
         renderChunks(loop.body, new Scope(bindings, scope), ctx, overrides, cursor);
     }
 
+    private static Scope scoped(Scope caller, Expression values, boolean only, Location loc, String operation) {
+        if (values == null) return only ? new Scope(Map.of(), null) : caller;
+        Object data = values.evaluate(caller);
+        if (!(data instanceof Map<?, ?>)) throw loc.fail(operation + " expects a map");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> bindings = (Map<String, Object>) data;
+        return new Scope(bindings, only ? null : caller);
+    }
+
     private void renderChunks(List<Chunk> chunks, Scope inherited, RenderContext ctx, Map<String, List<Block>> overrides, BlockCursor cursor) {
         // Most fragments have no assignments. Create a lexical frame only on the first write.
         Map<String,Object> locals = null;
@@ -394,17 +406,10 @@ public final class TemplateEngine {
                             }
                         }
                     }
-                    case Include include -> {
-                        Scope included = include.only ? new Scope(Map.of(), null) : scope;
-                        if (include.with != null) {
-                            Object value = include.with.evaluate(scope);
-                            if (!(value instanceof Map<?, ?>)) throw loc.fail("Include 'with' expects a map");
-                            @SuppressWarnings("unchecked")
-                            Map<String, Object> bindings = (Map<String, Object>) value;
-                            included = new Scope(bindings, include.only ? null : scope);
-                        }
-                        renderDocument(include.id, included, ctx);
-                    }
+                    case Include include -> renderDocument(include.id,
+                        scoped(scope, include.with, include.only, loc, "Include 'with'"), ctx);
+                    case WithScope with -> renderChunks(with.body,
+                        scoped(scope, with.values, with.only, loc, "'with'"), ctx, overrides, cursor);
                     case Block block -> {
                         List<Block> inheritedBlocks=overrides.get(block.name);
                         List<Block> chain;
@@ -628,6 +633,19 @@ public final class TemplateEngine {
                                 var with = m.group(3) == null ? null : expression(m.group(3), t.loc);
                                 body.add(new Include(t.loc, path, with, m.group(4) != null));
                             }
+                            case "with" -> {
+                                Expression values = null;
+                                boolean only = args.equals("only");
+                                if (!args.isEmpty() && !only) {
+                                    Matcher m = WITH.matcher(args);
+                                    if (!m.matches()) throw t.loc.fail("Expected: with [map expression] [only]");
+                                    values = expression(m.group(1), t.loc);
+                                    only = m.group(2) != null;
+                                }
+                                List<Chunk> inner = sequence(depth + 1);
+                                closer("endwith", t.loc);
+                                body.add(new WithScope(t.loc, values, only, inner));
+                            }
                             case "set" -> {
                                 Matcher m = SET.matcher(args);
                                 if (!m.matches() || RESERVED_BINDINGS.contains(m.group(1)))
@@ -652,7 +670,7 @@ public final class TemplateEngine {
                                 if (blocks.putIfAbsent(args, block) != null) throw t.loc.fail("Duplicate block '" + args + "'");
                                 body.add(block);
                             }
-                            case "else", "elseif", "endif", "endfor", "endblock" -> {
+                            case "else", "elseif", "endif", "endfor", "endblock", "endwith" -> {
                                 index--;
                                 return List.copyOf(body);
                             }
