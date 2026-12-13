@@ -1,0 +1,33 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.149'
+}
+group = 'dev.stick'
+version = mod_version
+base { archivesName = 'stick' }
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+
+neoForge {
+    version = neo_version
+    runs {
+        client { client() }
+        gameTestServer {
+            type = 'gameTestServer'
+            systemProperty 'neoforge.enabledGameTestNamespaces', 'stick'
+        }
+    }
+    mods { stick { sourceSet(sourceSets.main) } }
+}
+
+def metadata = tasks.register('generateModMetadata', ProcessResources) {
+    def props = [minecraft_version: minecraft_version, minecraft_version_range: minecraft_version_range,
+                 neo_version: neo_version, mod_id: mod_id, mod_name: mod_name,
+                 mod_license: mod_license, mod_version: mod_version]
+    inputs.properties(props)
+    expand(props)
+    from('src/main/templates')
+    into(layout.buildDirectory.dir('generated/stickMetadata'))
+}
+sourceSets.main.resources.srcDir(metadata)
+neoForge.ideSyncTask(metadata)
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
