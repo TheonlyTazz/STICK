@@ -75,6 +75,58 @@ public final class TemplateEngine {
         return readXml(id, ctx);
     }
 
+    /**
+     * Validate the grammar and static include/extends graph without rendering or exposing a model.
+     * Even dependencies in unexecuted branches are checked. XML and value contracts still need render tests.
+     */
+    public void validate(String id) {
+        validateChain(requireId(id), new ArrayDeque<>(), new HashMap<>(), null);
+    }
+
+    private int validateChain(String id, ArrayDeque<String> stack, Map<String,Integer> validated, Location caller) {
+        if (stack.contains(id)) {
+            String message="Circular STICK template chain: " + stack + " -> " + id;
+            throw caller==null?new TemplateException(message):caller.fail(message);
+        }
+        int known=validated.getOrDefault(id,0);
+        if (stack.size() + Math.max(1,known) > MAX_CHAIN) {
+            String message="STICK template chain is too deep: " + id;
+            throw caller==null?new TemplateException(message):caller.fail(message);
+        }
+        if (known!=0) return known;
+        if (validated.size()>=256) throw new TemplateException("STICK validation graph exceeds 256 templates");
+        Document doc;
+        try {doc=document(id);}
+        catch(TemplateException e) {
+            if(caller!=null && e.getMessage().startsWith("Missing STICK template"))throw caller.fail(e.getMessage());
+            throw e;
+        }
+        stack.addLast(id);
+        try {
+            int depth=0;
+            if(doc.parent!=null) depth=validateChain(doc.parent,stack,validated,new Location(doc.id,1,1));
+            depth=Math.max(depth, validateIncludes(doc.body,stack,validated));
+            int result=depth+1;
+            validated.put(id,result);
+            return result;
+        } finally {stack.removeLast();}
+    }
+
+    private int validateIncludes(List<Chunk> chunks,ArrayDeque<String> stack,Map<String,Integer> validated) {
+        int depth=0;
+        for(var chunk:chunks) {
+            int next=switch(chunk) {
+                case Include include -> validateChain(include.id,stack,validated,include.loc);
+                case Block block -> validateIncludes(block.body,stack,validated);
+                case Loop loop -> Math.max(validateIncludes(loop.body,stack,validated),validateIncludes(loop.empty,stack,validated));
+                case If branch -> Math.max(validateIncludes(branch.yes,stack,validated),validateIncludes(branch.no,stack,validated));
+                default -> 0;
+            };
+            depth=Math.max(depth,next);
+        }
+        return depth;
+    }
+
     public void clearCache() { cache.clear(); }
 
     public static final class TemplateException extends IllegalArgumentException {

@@ -19,8 +19,16 @@ A stylesheet now reuses immutable cascade results for repeated native widget pat
 
 The result list supports Up/Down and Home/End from a focused row, including rows off screen. Focus follows the destination, scrolls it into view, and skips disabled controls. Wheel scrolling falls through to the outer screen at either edge of a nested list. Navigation does not intercept editing keys while a text field is focused. Explicit visible focus rings distinguish keyboard focus from selection.
 
+## Interactive mod-owned widgets
+
+The new client contract lets a registered renderer provide hit testing in widget-local coordinates and return one bounded argument to a named Java action. STICK clips the paint pass; unregistered actions remain invalid. The shelf-map sample demonstrates a graphical surface and equivalent keyboard-reachable native controls, using simulated shelf data rather than altering the current world.
+
+## Offline UI lint
+
+Gradle `lintStickUi` checks source template syntax and static include/extends graphs, plus generated CSS. Dependencies in inactive branches are visited and cycles fail the check. The linter needs only the asset directory and no Minecraft instance, and does not replace render-time data/markup validation or in-game behavior tests.
+
 ## Next candidates
 
 1. **Small windows and scaling:** expand in-game regression coverage across GUI scales, including long labels and dropdown-style controls.
 2. **Template diagnostics:** move from best-effort SAX token mapping to structured diagnostics accessible to developer tooling.
-3. **UI composition example:** use the stable custom-widget adapter for a native map/workbench sample when focus/tooltip and selector contracts settle.
+3. **Library adoption:** integrate the measured API with an external mod such as BEER, preserving the mod’s own authority and runtime data.

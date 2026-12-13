@@ -4,7 +4,7 @@
 
 ## Try the packaged mod
 
-Put `stick-0.1.0-alpha.4.jar` in the matching NeoForge instance's `mods` folder. Load a world and run **`/stick demo`**. The client command does not need server permissions. Select a registry item, type `@gap`, then choose **Save alias**. In the results, use up/down or Home/End to move focus and scroll, and Enter to choose the focused item. The preview uses a native Minecraft item stack. The demo writes a local `config/stick/demo-aliases.txt` file; it does not install ICON, intercept chat, or affect server state.
+Put `stick-0.1.0-alpha.5.jar` in the matching NeoForge instance's `mods` folder. Load a world and run **`/stick demo`**. The client command does not need server permissions. Select a registry item, type `@gap`, then choose **Save alias**. In the results, use up/down or Home/End to move focus and scroll, and Enter to choose the focused item. The preview uses a native Minecraft item stack. The demo writes a local `config/stick/demo-aliases.txt` file; it does not install ICON, intercept chat, or affect server state.
 
 ## Write a screen
 
@@ -45,6 +45,12 @@ Malformed widget markup in an included fragment reports the originating template
 - Built-in widgets: screen/panel, row/column, text, text field, button, item icon, scroll list and spacer. `widget` embeds a registered Java renderer and can expose a named activation action. Buttons and text fields use Minecraft focus, editing and narration.
 - The CSS parser supports tag, class and ID selectors, descendant/child selectors, and basic states, with specificity and source order. The native adapter uses colors, borders, padding, gaps, logical dimensions, row alignment and clipping. It is not a browser CSS engine, and stylesheet parsing or Sass compilation never runs per frame.
 
+## Interactive custom widgets
+
+The optional `StickUi.InteractiveWidget` interface lets a registered Java renderer translate a bounded, local pointer position into one data argument for the screen's named action. Return null for clicks that have no target. Keyboard activation retains the template's default argument, and authors can provide accessible equivalent controls alongside the custom widget.
+
+Run **`/stick map`** for the shelf-map demo. You can click any shelf or select it through native keyboard controls in the accompanying list. This demo uses sample data. It showcases the STICK API and does not read or modify BEER or world state.
+
 ## Build and test
 
 ```sh
@@ -52,6 +58,8 @@ Malformed widget markup in an included fragment reports the originating template
 ./gradlew runGameTestServer   # run the three native STICK world tests
 ./gradlew runClient           # Minecraft development client
 ```
+
+Run `./gradlew lintStickUi` to validate all STICK templates and generated styles, including missing or circular includes inside inactive branches. It runs automatically with `check`. To lint another assets directory, pass `-PstickAssets=<directory>`. Like [Symfony’s Twig linter](https://symfony.com/doc/current/templates.html#linting-twig-templates), this is a preflight: model values, rendered XML and widget behavior still need render tests.
 
 GameTest writes `build/stick-gametest.xml`. The client smoke test is separate: open the demo, type an alias, change the filter, select a real item, save, and reopen to check the persisted count.
 

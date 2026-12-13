@@ -42,7 +42,9 @@ tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
  'StyleChecks':'dev.stick.style.StyleChecks',
  'AliasChecks':'dev.stick.demo.AliasChecks',
  'DemoResourceChecks':'dev.stick.demo.DemoResourceChecks',
- 'ScrollChecks':'dev.stick.client.ScrollChecks'].each { taskId, entry ->
+ 'ScrollChecks':'dev.stick.client.ScrollChecks',
+ 'MapWidgetChecks':'dev.stick.client.MapWidgetChecks',
+ 'LintChecks':'dev.stick.tool.LintChecks'].each { taskId, entry ->
     def job = tasks.register("run${taskId}", JavaExec) {
         dependsOn(tasks.testClasses)
         classpath = sourceSets.test.runtimeClasspath
@@ -54,5 +56,16 @@ tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
 // These are dependency-free executable checks, not JUnit classes.
 tasks.test {
     failOnNoDiscoveredTests = false
-    dependsOn('runTemplateChecks', 'runStyleChecks', 'runAliasChecks', 'runDemoResourceChecks', 'runScrollChecks')
+    dependsOn('runTemplateChecks', 'runStyleChecks', 'runAliasChecks', 'runDemoResourceChecks', 'runScrollChecks', 'runMapWidgetChecks', 'runLintChecks')
 }
+
+
+def lintStickUi = tasks.register('lintStickUi', JavaExec) {
+    group = 'verification'
+    description = 'Validate STICK template syntax, static dependency graphs, and compiled CSS.'
+    dependsOn(tasks.classes)
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'dev.stick.tool.UiLint'
+    args(project.file(providers.gradleProperty('stickAssets').getOrElse('src/main/resources/assets')).absolutePath)
+}
+tasks.check.configure { dependsOn(lintStickUi) }
