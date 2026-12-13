@@ -73,7 +73,7 @@ An optional model binding can use `{{ caption ?? 'Untitled' }}`. This replaces m
 
 For one inline label or attribute, use a [conditional expression](https://twig.symfony.com/doc/3.x/templates.html#other-operators): `selected ? 'active' : 'muted'`. STICK requires both branches, only evaluates the chosen one, and binds it below `??`. Parenthesize nested conditionals for clarity. Use an `if` block when the structure, not just a value, should change.
 
-Malformed widget markup in an included fragment reports the originating template, line and column when it can be mapped to the reported token. A failed development reload keeps the last good UI and shows the diagnostic in-game.
+Expression errors point to the offending token, including multiline expressions and directives in included files. Malformed widget markup in an included fragment reports the originating template, line and column when it can be mapped to the reported token. A failed development reload keeps the last good UI and shows the diagnostic in-game.
 
 ### Template and style contracts
 

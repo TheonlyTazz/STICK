@@ -639,13 +639,20 @@ public final class TemplateEngine {
     private record TreeFrame(String tag, Map<String, String> attrs, List<Node> children, StringBuilder text) {}
 
     private enum TokenType { RAW, VALUE, TAG }
-    private record Token(TokenType type, Location loc, String value) {
+    private record Token(TokenType type, Location loc, String value, Location valueLoc) {
+        Token(TokenType type, Location loc, String value) { this(type, loc, value, loc); }
         String command() {
             int i = 0;
             while (i < value.length() && !Character.isWhitespace(value.charAt(i))) i++;
             return value.substring(0, i);
         }
-        String arguments() { return value.substring(command().length()).strip(); }
+        private int argumentStart() {
+            int offset = command().length();
+            while (offset < value.length() && Character.isWhitespace(value.charAt(offset))) offset++;
+            return offset;
+        }
+        String arguments() { return value.substring(argumentStart()); }
+        Location argumentLoc(int offset) { return advanceSource(valueLoc, value, 0, argumentStart() + offset); }
     }
 
     private static final class TemplateParser {
@@ -688,7 +695,7 @@ public final class TemplateEngine {
                             if(parent==null || blockLevel==0)
                                 throw t.loc.fail("parent() is allowed only inside an overriding block");
                             body.add(new ParentContent(t.loc));
-                        } else body.add(new Value(t.loc, expression(t.value, t.loc)));
+                        } else body.add(new Value(t.loc, expression(t.value, t.valueLoc)));
                     }
                     case TAG -> {
                         String args = t.arguments();
@@ -701,7 +708,7 @@ public final class TemplateEngine {
                                 String name = m.group(2) == null ? m.group(1) : m.group(2);
                                 if (RESERVED_BINDINGS.contains(name) || key != null && (key.equals(name) || RESERVED_BINDINGS.contains(key)))
                                     throw t.loc.fail("Loop bindings must be distinct, non-reserved names");
-                                Expression items = expression(m.group(3), t.loc);
+                                Expression items = expression(m.group(3), t.argumentLoc(m.start(3)));
                                 List<Chunk> inner = sequence(depth + 1);
                                 List<Chunk> empty = closeOrElse("endfor", depth + 1, t.loc);
                                 body.add(new Loop(t.loc, key, name, items, inner, empty));
@@ -710,7 +717,7 @@ public final class TemplateEngine {
                                 Matcher m = INCLUDE_ARG.matcher(args);
                                 if (!m.matches()) throw t.loc.fail("Expected: include resource or literal list [ignore missing] [with expression] [only]");
                                 List<String> paths = includeIds(m.group(1), t.loc);
-                                var with = m.group(3) == null ? null : expression(m.group(3), t.loc);
+                                var with = m.group(3) == null ? null : expression(m.group(3), t.argumentLoc(m.start(3)));
                                 body.add(new Include(t.loc, paths, with, m.group(4) != null, m.group(2) != null));
                             }
                             case "with" -> {
@@ -719,7 +726,7 @@ public final class TemplateEngine {
                                 if (!args.isEmpty() && !only) {
                                     Matcher m = WITH.matcher(args);
                                     if (!m.matches()) throw t.loc.fail("Expected: with [map expression] [only]");
-                                    values = expression(m.group(1), t.loc);
+                                    values = expression(m.group(1), t.argumentLoc(m.start(1)));
                                     only = m.group(2) != null;
                                 }
                                 List<Chunk> inner = sequence(depth + 1);
@@ -730,7 +737,7 @@ public final class TemplateEngine {
                                 Matcher m = SET.matcher(args);
                                 if (!m.matches() || RESERVED_BINDINGS.contains(m.group(1)))
                                     throw t.loc.fail("Expected: set name = expression");
-                                body.add(new SetValue(t.loc, m.group(1), expression(m.group(2), t.loc)));
+                                body.add(new SetValue(t.loc, m.group(1), expression(m.group(2), t.argumentLoc(m.start(2)))));
                             }
                             case "extends" -> {
                                 Matcher m = RESOURCE_ARG.matcher(args);
@@ -764,7 +771,7 @@ public final class TemplateEngine {
 
         private If branch(Token t, int depth) {
             if (depth > MAX_DEPTH) throw t.loc.fail("Too many nested conditional branches");
-            Expression guard = expression(t.arguments(), t.loc);
+            Expression guard = expression(t.arguments(), t.argumentLoc(0));
             List<Chunk> yes = sequence(depth);
             if (index < tokens.size() && token().command().equals("elseif")) {
                 Token elseIf = tokens.get(index++);
@@ -859,8 +866,11 @@ public final class TemplateEngine {
                 }
                 if (close == -1) throw location.fail("Unclosed template directive");
                 if(close>body && trimMarker(source.charAt(close-1))) trimRight=source.charAt(--close);
-                if (sigil != '#') tokens.add(new Token(sigil == '{' ? TokenType.VALUE : TokenType.TAG,
-                    location, source.substring(body, close).strip()));
+                if (sigil != '#') {
+                    while (body < close && Character.isWhitespace(source.charAt(body))) body++;
+                    tokens.add(new Token(sigil == '{' ? TokenType.VALUE : TokenType.TAG,
+                        location, source.substring(body, close).stripTrailing(), advanceSource(location, source, start, body)));
+                }
             }
             Location after=advanceSource(location,source,start,i);
             line=after.line;
@@ -905,7 +915,7 @@ public final class TemplateEngine {
     }
 
     private enum ExprKind { WORD, TEXT, NUMBER, SYMBOL, END }
-    private record ExprToken(ExprKind kind, String text, Object value) {}
+    private record ExprToken(ExprKind kind, String text, Object value, int offset) {}
 
     private static Expression expression(String input, Location loc) {
         if (input.isBlank()) throw loc.fail("Expected an expression");
@@ -915,17 +925,19 @@ public final class TemplateEngine {
     private static final class ExpressionParser {
         private final Location loc;
         private final List<ExprToken> tokens;
+        private final String input;
         private int index;
 
         ExpressionParser(String input, Location loc) {
             this.loc = loc;
+            this.input = input;
             if (input.length() > 4096) throw loc.fail("Expression is too long");
             this.tokens = lex(input);
         }
 
         Expression parse() {
             Expression expr = conditional();
-            if (head().kind != ExprKind.END) throw loc.fail("Unexpected expression token '" + head().text + "'");
+            if (head().kind != ExprKind.END) throw error(head().offset, "Unexpected expression token '" + head().text + "'");
             return expr;
         }
 
@@ -982,7 +994,7 @@ public final class TemplateEngine {
             if (accept("is")) {
                 boolean invert = accept("not");
                 ExprToken test = head();
-                if (test.kind != ExprKind.WORD) throw loc.fail("Expected a template test after 'is'");
+                if (test.kind != ExprKind.WORD) throw error(test.offset, "Expected a template test after 'is'");
                 index++;
                 return switch (test.text) {
                     case "defined" -> s -> (left.evaluate(s) != Missing.VALUE) != invert;
@@ -991,7 +1003,7 @@ public final class TemplateEngine {
                         Object value = left.evaluate(s);
                         return (value instanceof List<?> || value instanceof Map<?, ?>) != invert;
                     };
-                    default -> throw loc.fail("Unknown template test '" + test.text + "'");
+                    default -> throw error(test.offset, "Unknown template test '" + test.text + "'");
                 };
             }
             String operator = head().text;
@@ -1006,7 +1018,7 @@ public final class TemplateEngine {
             Expression e = postfix();
             while (accept("|")) {
                 ExprToken name = head();
-                if (name.kind != ExprKind.WORD) throw loc.fail("Expected filter name");
+                if (name.kind != ExprKind.WORD) throw error(name.offset, "Expected filter name");
                 index++;
                 Expression base = e;
                 if (name.text.equals("default")) {
@@ -1043,7 +1055,7 @@ public final class TemplateEngine {
                     };
                 } else {
                     if (!List.of("upper", "lower", "trim", "length", "keys", "first", "last").contains(name.text))
-                        throw loc.fail("Unknown template filter '" + name.text + "'");
+                        throw error(name.offset, "Unknown template filter '" + name.text + "'");
                     // Optional empty parentheses are accepted for non-argument filters.
                     if (accept("(")) need(")");
                     e = s -> unaryFilter(name.text, base.evaluate(s), s.context, loc);
@@ -1058,7 +1070,7 @@ public final class TemplateEngine {
                 Expression base = e;
                 if (accept(".")) {
                     ExprToken field = head();
-                    if (field.kind != ExprKind.WORD) throw loc.fail("Expected a field name after '.'");
+                    if (field.kind != ExprKind.WORD) throw error(field.offset, "Expected a field name after '.'");
                     index++;
                     e = s -> {
                         Object obj = base.evaluate(s);
@@ -1092,7 +1104,7 @@ public final class TemplateEngine {
                 return inner;
             }
             ExprToken t = head();
-            if (t.kind == ExprKind.END) throw loc.fail("Expected an expression value");
+            if (t.kind == ExprKind.END) throw error(t.offset, "Expected an expression value");
             index++;
             return switch (t.kind) {
                 case NUMBER, TEXT -> ignored -> t.value;
@@ -1108,10 +1120,10 @@ public final class TemplateEngine {
                         need(")");
                         yield scope -> cycle(values.evaluate(scope), position.evaluate(scope), loc);
                     }
-                    case "not", "and", "or", "is", "defined" -> throw loc.fail("Expected an expression value, not '" + t.text + "'");
+                    case "not", "and", "or", "is", "defined" -> throw error(t.offset, "Expected an expression value, not '" + t.text + "'");
                     default -> s -> s.get(t.text);
                 };
-                default -> throw loc.fail("Expected an expression value, not '" + t.text + "'");
+                default -> throw error(t.offset, "Expected an expression value, not '" + t.text + "'");
             };
         }
 
@@ -1119,7 +1131,7 @@ public final class TemplateEngine {
             var entries = new ArrayList<Expression>();
             if (!accept("]")) {
                 while (true) {
-                    if (entries.size()==64) throw loc.fail("List literal supports at most 64 items");
+                    if (entries.size()==64) throw error(head().offset, "List literal supports at most 64 items");
                     entries.add(conditional());
                     if (accept("]")) break;
                     need(",");
@@ -1144,12 +1156,12 @@ public final class TemplateEngine {
                 while (true) {
                     var key = head();
                     if (key.kind != ExprKind.WORD && key.kind != ExprKind.TEXT)
-                        throw loc.fail("Expected a text key in map literal");
+                        throw error(key.offset, "Expected a text key in map literal");
                     index++;
                     String name = key.kind == ExprKind.TEXT ? (String) key.value : key.text;
-                    if (name.length() > 256) throw loc.fail("Map key is too long");
+                    if (name.length() > 256) throw error(key.offset, "Map key is too long");
                     need(":");
-                    if (fields.putIfAbsent(name, conditional()) != null) throw loc.fail("Duplicate map key '" + name + "'");
+                    if (fields.putIfAbsent(name, conditional()) != null) throw error(key.offset, "Duplicate map key '" + name + "'");
                     if (accept("}")) break;
                     need(",");
                     if (accept("}")) break;
@@ -1165,8 +1177,12 @@ public final class TemplateEngine {
             };
         }
 
+        private TemplateException error(int offset, String reason) {
+            return advanceSource(loc, input, 0, offset).fail(reason);
+        }
+
         private ExprToken head() { return tokens.get(index); }
-        private void need(String value) { if (!accept(value)) throw loc.fail("Expected '" + value + "' in expression"); }
+        private void need(String value) { if (!accept(value)) throw error(head().offset, "Expected '" + value + "' in expression"); }
         private boolean accept(String value) {
             ExprToken t = head();
             if ((t.kind == ExprKind.WORD || t.kind == ExprKind.SYMBOL) && t.text.equals(value)) {
@@ -1189,7 +1205,7 @@ public final class TemplateEngine {
                         char c = text.charAt(i++);
                         if (c == ch) { closed = true; break; }
                         if (c == '\\') {
-                            if (i == text.length()) throw loc.fail("Unclosed string escape");
+                            if (i == text.length()) throw error(i - 1, "Unclosed string escape");
                             c = switch (text.charAt(i++)) {
                                 case 'n' -> '\n';
                                 case 'r' -> '\r';
@@ -1197,14 +1213,15 @@ public final class TemplateEngine {
                                 case '\\' -> '\\';
                                 case '\'' -> '\'';
                                 case '"' -> '"';
-                                default -> throw loc.fail("Unsupported string escape");
+                                default -> throw error(i - 1, "Unsupported string escape");
                             };
                         }
                         value.append(c);
                     }
-                    if (!closed) throw loc.fail("Unclosed expression string");
-                    checkText(value.toString());
-                    out.add(new ExprToken(ExprKind.TEXT, "(string)", value.toString()));
+                    if (!closed) throw error(start, "Unclosed expression string");
+                    try { checkText(value.toString()); }
+                    catch (TemplateException ex) { throw error(start, ex.getMessage()); }
+                    out.add(new ExprToken(ExprKind.TEXT, "(string)", value.toString(), start));
                 } else if (digit(ch) || ch == '-' && i < text.length() && digit(text.charAt(i))) {
                     while (i < text.length() && digit(text.charAt(i))) i++;
                     if (i + 1 < text.length() && text.charAt(i) == '.' && digit(text.charAt(i + 1))) {
@@ -1212,8 +1229,8 @@ public final class TemplateEngine {
                         while (i < text.length() && digit(text.charAt(i))) i++;
                     }
                     String raw = text.substring(start, i);
-                    if (raw.length() > 65) throw loc.fail("Number literal is too long");
-                    out.add(new ExprToken(ExprKind.NUMBER, raw, new BigDecimal(raw)));
+                    if (raw.length() > 65) throw error(start, "Number literal is too long");
+                    out.add(new ExprToken(ExprKind.NUMBER, raw, new BigDecimal(raw), start));
                 } else if (ch == '_' || ch >= 'A' && ch <= 'Z' || ch >= 'a' && ch <= 'z') {
                     while (i < text.length()) {
                         char c = text.charAt(i);
@@ -1221,18 +1238,18 @@ public final class TemplateEngine {
                         i++;
                     }
                     String name = text.substring(start, i);
-                    if (name.length() > 64) throw loc.fail("Expression name is too long");
-                    out.add(new ExprToken(ExprKind.WORD, name, null));
+                    if (name.length() > 64) throw error(start, "Expression name is too long");
+                    out.add(new ExprToken(ExprKind.WORD, name, null, start));
                 } else if (ch == '?' && i < text.length() && text.charAt(i) == '?') {
                     i++;
-                    out.add(new ExprToken(ExprKind.SYMBOL, "??", null));
+                    out.add(new ExprToken(ExprKind.SYMBOL, "??", null, start));
                 } else if ("()[]{}:,.!=<>|?".indexOf(ch) >= 0) {
                     if ("!=<>".indexOf(ch) >= 0 && i < text.length() && text.charAt(i) == '=') i++;
-                    out.add(new ExprToken(ExprKind.SYMBOL, text.substring(start, i), null));
-                } else throw loc.fail("Unsupported character in expression: '" + ch + "'");
-                if (out.size() > 192) throw loc.fail("Expression exceeds its token limit");
+                    out.add(new ExprToken(ExprKind.SYMBOL, text.substring(start, i), null, start));
+                } else throw error(start, "Unsupported character in expression: '" + ch + "'");
+                if (out.size() > 192) throw error(start, "Expression exceeds its token limit");
             }
-            out.add(new ExprToken(ExprKind.END, "(end)", null));
+            out.add(new ExprToken(ExprKind.END, "(end)", null, text.length()));
             return List.copyOf(out);
         }
 

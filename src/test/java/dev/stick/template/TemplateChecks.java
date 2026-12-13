@@ -37,6 +37,7 @@ public final class TemplateChecks {
         interpolationIsData();
         resourceValidation();
         sourceOrigins();
+        expressionOrigins();
         budgetValidation();
         reloadAndParallelReaders();
         System.out.println("STICK TemplateChecks: " + covered + " checks passed");
@@ -451,7 +452,7 @@ public final class TemplateChecks {
         equal("no", expressionText("false ?? true ? 'yes' : 'no'", ctx));
         equal("inner", expressionText("true ? false ? 'unselected' : 'inner' : 'outer'", ctx));
         equal("inner", expressionText("false ? 'outer' : (true ? 'inner' : 'unselected')", ctx));
-        equal("tail", expressionText("false ? true : false ? 'head' : 'tail'", ctx));
+        equal("tail", expressionText("true ? false : true ? 'head' : 'tail'", ctx));
         equal("A < B", expressionText("{label: ready ? caption : 'empty'}.label", ctx));
         equal("one", expressionText("cycle(ready ? ['one'] : [], 0)", ctx));
         equal("a", expressionText("'A' | replace(ready ? {A:'a'} : {})", ctx));
@@ -558,6 +559,27 @@ public final class TemplateChecks {
             "stick:repeat", "<row>\n{% if v %}<text>&wrong;</text>{% endif %}\n</row>"
         )::get);
         rejects("stick:repeat:2:", () -> loops.render("stick:root", Map.of("rows",List.of(false, false, true))), "rendered markup");
+    }
+
+    private static void expressionOrigins() {
+        var templates = Map.of(
+            "stick:origin", "<text>{{-   name | typo }}</text>",
+            "stick:multiline", "<text>{{~\r\n  name |\r\n  typo ~}}</text>",
+            "stick:branch", "<text>\n  {% if name.12 %}<text/>{% endif %}</text>",
+            "stick:variable", "<text>{% set name = title | typo %}</text>",
+            "stick:loop", "<text>\n{% for x in list | typo %}<text/>{% endfor %}</text>",
+            "stick:include", "<text>{% include 'stick:origin' with x @ %}</text>",
+            "stick:with", "<text>{% with    row | typo only %}<text/>{% endwith %}</text>");
+        var engine = new TemplateEngine(templates::get);
+        rejects("stick:origin:1:20: Unknown template filter 'typo'", () -> engine.validate("stick:origin"));
+        rejects("stick:multiline:3:3: Unknown template filter 'typo'", () -> engine.validate("stick:multiline"));
+        rejects("stick:branch:2:14: Expected a field name", () -> engine.validate("stick:branch"));
+        rejects("stick:variable:1:29: Unknown template filter 'typo'", () -> engine.validate("stick:variable"));
+        rejects("stick:loop:2:20: Unknown template filter 'typo'", () -> engine.validate("stick:loop"));
+        rejects("stick:include:1:40: Unsupported character", () -> engine.validate("stick:include"));
+        rejects("stick:with:1:24: Unknown template filter 'typo'", () -> engine.validate("stick:with"));
+        var included = new TemplateEngine(id -> id.equals("stick:root") ? "<panel>{% include 'stick:origin' %}</panel>" : templates.get(id));
+        rejects("stick:origin:1:20:", () -> included.render("stick:root", Map.of()));
     }
 
     private static void budgetValidation() {
