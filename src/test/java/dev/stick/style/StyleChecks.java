@@ -19,12 +19,31 @@ public final class StyleChecks {
         specificityAndOrder();
         pathCombinators();
         ancestorInteraction();
+        matchScratch();
         declarationValidation();
         colors();
         immutability();
         bounds();
         styleCache();
         System.out.println("STICK style checks passed (" + cases + " assertions)");
+    }
+
+    private static void matchScratch() {
+        var red = ".hit > .wrap .target { color: red; }";
+        var miss = ".miss > .wrap .target { color: green; }";
+        var blue = ".hit .target { width: 90%; }";
+        var hit = el("panel", null, Set.of("hit"));
+        var wrap = el("row", null, Set.of("wrap"));
+        var breakLink = el("panel", null, Set.of());
+        var target = el("text", null, Set.of("target"));
+        for (String css : List.of(red + miss + blue, miss + red + blue, blue + miss + red)) {
+            var sheet = StyleSheet.parse(css);
+            eq(sheet.cascade(List.of(hit,wrap,target)), Map.of("color","red","width","90%"),
+                "Alternating passes and early misses must not leave stale rows");
+            eq(sheet.cascade(List.of(hit,breakLink,wrap,target)), Map.of("width","90%"),
+                "An early missing child cannot become a descendant match");
+            eq(sheet.resolve(List.of(wrap,target)), Map.of(), "Reuse remains local to each path");
+        }
     }
 
     private static void ancestorInteraction() {

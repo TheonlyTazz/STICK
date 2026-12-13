@@ -57,6 +57,12 @@ Alpha.12 adds explicit [empty](https://twig.symfony.com/doc/3.x/tests/empty.html
 - Alpha.14 separates author-supplied widget keys from generated tree paths. The interop fixture deliberately uses the same text as two different identities to verify that the grid and Reset keep separate click and focus behavior.
 - Alpha.15 tracks native input styles through ancestor paths. The cascade supports `:focus-within` and respects ancestor hover. Static stylesheets do not build a live selector path. Focus-to-box lookup uses existing installed controls rather than rescanning the view each frame.
 
+## More data filters and faster cold cascades
+
+Alpha.16 adds `first` and `last` without copying ordered maps. Alpha.17 adds a bounded `join` filter for readable screen labels, including an alternate final separator. Both preserve the data-only template model.
+
+Alpha.18 reuses two lazy selector-work rows per uncached cascade, skips impossible selector prefixes, and avoids matching-token iterator allocations. The synthetic `dev.stick.style.StyleAllocation` fixture uses 180 nested rules and a 14-element path. On the same Java 25 runtime the median allocation per uncached resolve went from 105,576 to 768 bytes, and the 8,000-resolve batch from roughly 499 to 210 ms. Both runs produced the same styles; these are fixture results, not in-game FPS.
+
 ## Next candidates
 
 1. **Small windows and scaling:** expand in-game regression coverage across GUI scales, including long labels and dropdown-style controls.

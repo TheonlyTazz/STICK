@@ -144,8 +144,9 @@ public final class StyleSheet {
 
     Map<String, String> cascade(List<Element> path) {
         Map<String, Winner> winners = new LinkedHashMap<>();
+        var work = new MatchWork();
         for (Rule rule : rules) {
-            if (!rule.selector.matches(path)) continue;
+            if (!rule.selector.matches(path, work)) continue;
             for (Declaration d : rule.declarations) {
                 Winner prior = winners.get(d.key);
                 if (prior == null || rule.selector.specificity >= prior.specificity) {
@@ -255,33 +256,58 @@ public final class StyleSheet {
 
     private record Compound(String tag, List<String> ids, List<String> classes, List<String> states) {
         boolean matches(Element element) {
-            return (tag == null || tag.equals(element.tag)) && (ids.isEmpty() || ids.stream().allMatch(id -> id.equals(element.id)))
-                && element.classes.containsAll(classes) && element.states.containsAll(states);
+            if (tag != null && !tag.equals(element.tag)) return false;
+            for (int i = 0; i < ids.size(); i++) if (!ids.get(i).equals(element.id)) return false;
+            for (int i = 0; i < classes.size(); i++) if (!element.classes.contains(classes.get(i))) return false;
+            for (int i = 0; i < states.size(); i++) if (!element.states.contains(states.get(i))) return false;
+            return true;
         }
         int specificity() { return ids.size() * 65_536 + (classes.size() + states.size()) * 256 + (tag == null ? 0 : 1); }
     }
 
+    /** Lazy, per-cascade rows; never shared between paths or reader threads. */
+    private static final class MatchWork {
+        private boolean[] first, second;
+        void prepare(int size) {
+            if (first != null) return;
+            first = new boolean[size];
+            second = new boolean[size];
+        }
+    }
+
     private record Selector(List<Compound> parts, List<Join> joins, int specificity) {
-        boolean matches(List<Element> path) {
-            if (!parts.getLast().matches(path.getLast())) return false;
+        boolean matches(List<Element> path, MatchWork work) {
+            int size = path.size();
+            if (parts.size() > size || !parts.getLast().matches(path.getLast())) return false;
             if (parts.size() == 1) return true;
             // Each row is a selector prefix; each column is a matching path position.
-            // A prefix scan handles descendant nesting without exponential backtracking.
-            boolean[] previous = new boolean[path.size()];
-            boolean[] current = new boolean[path.size()];
-            for (int position = 0; position < path.size(); position++) previous[position] = parts.getFirst().matches(path.get(position));
+            // Every used entry is overwritten before being read, even after an early miss.
+            work.prepare(size);
+            boolean[] previous = work.first, current = work.second;
+            boolean found = false;
+            Compound head = parts.getFirst();
+            for (int position = 0; position < size; position++) {
+                previous[position] = head.matches(path.get(position));
+                found |= previous[position];
+            }
+            if (!found) return false;
             for (int p = 1; p < parts.size(); p++) {
                 boolean anyPrevious = false;
-                for (int position = 0; position < path.size(); position++) {
+                found = false;
+                boolean child = joins.get(p - 1) == Join.CHILD;
+                Compound part = parts.get(p);
+                for (int position = 0; position < size; position++) {
                     if (position > 0) anyPrevious |= previous[position - 1];
-                    boolean parentMatches = joins.get(p - 1) == Join.CHILD ? position > 0 && previous[position - 1] : anyPrevious;
-                    current[position] = parentMatches && parts.get(p).matches(path.get(position));
+                    boolean parentMatches = child ? position > 0 && previous[position - 1] : anyPrevious;
+                    current[position] = parentMatches && part.matches(path.get(position));
+                    found |= current[position];
                 }
+                if (!found) return false;
                 boolean[] swap = previous;
                 previous = current;
                 current = swap;
             }
-            return previous[path.size() - 1];
+            return previous[size - 1];
         }
     }
 
