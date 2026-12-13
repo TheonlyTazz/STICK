@@ -8,6 +8,8 @@ import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
+import org.lwjgl.glfw.GLFW;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -26,6 +28,8 @@ final class StickScreen extends Screen {
     private final Screen parent;
     private final Map<String, AbstractWidget> widgets = new LinkedHashMap<>();
     private final Map<String,Integer> scroll = new HashMap<>();
+    private Map<String,ScrollViewport> scrollWindows=Map.of();
+    private String pendingFocus;
     private final Map<String, ItemStack> icons = new HashMap<>();
     private Assets.Bundle bundle;
     private Box root;
@@ -140,14 +144,20 @@ final class StickScreen extends Screen {
         int w=Math.min(avail,Math.max(1,size(css,"width",avail,Math.min(352,avail))));
         int h=measure(node, style, List.of(), w, height, 0);
         int x=(width-w)/2, y=Math.max(8,(height-h)/2);
-        var layout=place(node,style,List.of(),null,"root",x,y,w,h,0);
+        var windows = new HashMap<String,ScrollViewport>();
+        var layout=place(node,style,List.of(),null,"root",x,y,w,h,0,windows);
+        scrollWindows=Map.copyOf(windows);
+        scroll.keySet().retainAll(windows.keySet());
         var focus=getFocused();
         var prev = new LinkedHashMap<>(widgets);
         clearWidgets();
         widgets.clear();
         root=layout;
         installWidgets(layout,style,prev,new Rect(0,0,width,height));
-        if (focus instanceof AbstractWidget aw && aw.visible && widgets.containsValue(aw)) setFocused(aw);
+        var requested = pendingFocus == null ? null : widgets.get(pendingFocus);
+        pendingFocus = null;
+        if (requested != null && requested.visible && requested.active) setFocused(requested);
+        else if (focus instanceof AbstractWidget aw && aw.visible && aw.active && widgets.containsValue(aw)) setFocused(aw);
         else clearFocus();
         if (icons.size()>256) icons.clear();
     }
@@ -243,7 +253,7 @@ final class StickScreen extends Screen {
         return Math.max(1,size(css,"height",available,base+p[0]+p[2]));
     }
     private Box place(Node n,StyleSheet style,List<StyleSheet.Element> prefix,Box parent,String key,
-                      int x,int y,int w,int h,int depth) {
+                      int x,int y,int w,int h,int depth,Map<String,ScrollViewport> windows) {
         var ps=path(prefix,element(n,Set.of()));
         var css=style.resolve(ps);
         var children=new ArrayList<Box>();
@@ -265,7 +275,7 @@ final class StickScreen extends Screen {
                 int free=Math.max(0,h-p[0]-p[2]-ch);
                 String align=css.getOrDefault("align-items",n.tag().equals("button")?"center":"start");
                 int cy=gy+(align.equals("center")?free/2:align.equals("end")||align.equals("flex-end")?free:0);
-                if(cw>0 && gx<x+w) children.add(place(ns.get(i),style,ps,box,key+"/"+i,gx,cy,cw,ch,depth+1));
+                if(cw>0 && gx<x+w) children.add(place(ns.get(i),style,ps,box,key+"/"+i,gx,cy,cw,ch,depth+1,windows));
                 gx+=ws[i]+gap;
             }
         } else {
@@ -276,16 +286,17 @@ final class StickScreen extends Screen {
             if(n.tag().equals("scroll-list") || parent==null && h>height-16) {
                 int viewH=n.tag().equals("scroll-list")?h:height-16;
                 int max=Math.max(0,total-viewH+p[0]+p[2]);
-                int current=Math.min(max,scroll.getOrDefault(box.key,0));
-                if(current==0) scroll.remove(box.key); else scroll.put(box.key,current);
-                gy-=current;
+                var window = new ScrollViewport(y, viewH, scroll.getOrDefault(box.key,0), max);
+                windows.put(box.key,window);
+                if(window.offset()==0) scroll.remove(box.key); else scroll.put(box.key,window.offset());
+                gy-=window.offset();
             }
             for(int i=0;i<ns.size();i++) {
                 Node child=ns.get(i);
                 int ch=heights.get(i);
                 var cs=style.resolve(path(ps,element(child,Set.of())));
                 int cw=Math.max(1,Math.min(inner,size(cs,"width",inner,inner)));
-                children.add(place(child,style,ps,box,key+"/"+i,gx,gy,cw,ch,depth+1));
+                children.add(place(child,style,ps,box,key+"/"+i,gx,gy,cw,ch,depth+1,windows));
                 gy+=ch+gap;
             }
         }
@@ -399,12 +410,10 @@ final class StickScreen extends Screen {
         int border=px(css.get("border-width"),0,activator||tag.equals("text-field")?1:0);
         if(focus && border==0 && controls!=null)border=1;
         if(bg!=0)g.fill(r.x,r.y,r.x+r.w,r.y+r.h,bg);
-        if(border>0) {
-            int t=Math.min(border,Math.min(r.w,r.h));
-            g.fill(r.x,r.y,r.x+r.w,r.y+t,outline);
-            g.fill(r.x,r.y+r.h-t,r.x+r.w,r.y+r.h,outline);
-            g.fill(r.x,r.y,r.x+t,r.y+r.h,outline);
-            g.fill(r.x+r.w-t,r.y,r.x+r.w,r.y+r.h,outline);
+        if(border>0) drawOutline(g,r,Math.min(border,Math.min(r.w,r.h)),outline);
+        if(focus && controls!=null && r.w>4 && r.h>4) {
+            int ring=brightness(bg)>=135?0xff312639:FOCUS;
+            drawOutline(g,new Rect(r.x+1,r.y+1,r.w-2,r.h-2),1,ring);
         }
         int c=color(css,"color",PAPER);
         if(tag.equals("text") || tag.equals("button") && b.children.isEmpty()) {
@@ -412,7 +421,7 @@ final class StickScreen extends Screen {
             int max=Math.max(1,r.w-in[1]-in[3]-2);
             String content=font.plainSubstrByWidth(b.node.text(),max);
             int sy=r.y+(r.h-font.lineHeight)/2;
-            if(tag.equals("button")) g.centeredText(font,content,r.x+r.w/2,sy,c);
+            if(tag.equals("button")) g.text(font,content,r.x+(r.w-font.width(content))/2,sy,c,brightness(c)>100);
             else g.text(font,content,r.x+in[3],sy,c,true);
         } else if(tag.equals("item-icon")) {
             var stack=icons.computeIfAbsent(a.getOrDefault("item",""),StickScreen::makeStack);
@@ -434,24 +443,93 @@ final class StickScreen extends Screen {
         return id==null?ItemStack.EMPTY:BuiltInRegistries.ITEM.get(id).map(h->new ItemStack(h.value())).orElse(ItemStack.EMPTY);
     }
 
+    private static void drawOutline(GuiGraphicsExtractor g,Rect r,int t,int color) {
+        g.fill(r.x,r.y,r.x+r.w,r.y+t,color);
+        g.fill(r.x,r.y+r.h-t,r.x+r.w,r.y+r.h,color);
+        g.fill(r.x,r.y,r.x+t,r.y+r.h,color);
+        g.fill(r.x+r.w-t,r.y,r.x+r.w,r.y+r.h,color);
+    }
+
+    private static int brightness(int argb) {
+        return ((argb>>16&255)*299+(argb>>8&255)*587+(argb&255)*114)/1000;
+    }
+
     @Override public boolean mouseScrolled(double x,double y,double horizontal,double vertical) {
-        Box list=root==null?null:findScroll(root,x,y);
-        if(list!=null) {
-            int before=scroll.getOrDefault(list.key,0);
-            scroll.put(list.key,Math.max(0,before-(int)Math.signum(vertical)*25));
+        if (root == null || vertical == 0 || !Double.isFinite(vertical)) return super.mouseScrolled(x,y,horizontal,vertical);
+        Box deepest = atPoint(root,x,y);
+        for(Box at=deepest;at!=null;at=at.parent) {
+            var window=scrollWindows.get(at.key);
+            if(window==null) continue;
+            int next=window.step(-(int)Math.signum(vertical)*25);
+            if(next==window.offset()) continue; // Let a parent scroll if the inner list has reached an edge.
+            scroll.put(at.key,next);
             invalidateView();
             return true;
         }
-        if(root!=null && root.bounds.h>height-16) {
-            scroll.put(root.key,Math.max(0,scroll.getOrDefault(root.key,0)-(int)Math.signum(vertical)*25));
-            invalidateView(); return true;
-        }
         return super.mouseScrolled(x,y,horizontal,vertical);
     }
-    private static Box findScroll(Box b,double x,double y) {
+
+    private static Box atPoint(Box b,double x,double y) {
         if(!b.bounds.contains(x,y))return null;
-        for(Box child:b.children){Box found=findScroll(child,x,y);if(found!=null)return found;}
-        return b.node.tag().equals("scroll-list")?b:null;
+        for(int i=b.children.size()-1;i>=0;i--){
+            Box child=atPoint(b.children.get(i),x,y);
+            if(child!=null)return child;
+        }
+        return b;
+    }
+
+    @Override public boolean keyPressed(KeyEvent event) {
+        int key=event.key();
+        boolean navigation=key==GLFW.GLFW_KEY_UP||key==GLFW.GLFW_KEY_DOWN||key==GLFW.GLFW_KEY_HOME||key==GLFW.GLFW_KEY_END;
+        if(navigation && getFocused() instanceof ActionButton action && root!=null && moveInsideList(action,key)) return true;
+        return super.keyPressed(event);
+    }
+
+    private boolean moveInsideList(ActionButton current,int key) {
+        var active=boxFor(root,current);
+        if(active==null)return false;
+        Box list=active.parent;
+        while(list!=null&&!list.node.tag().equals("scroll-list"))list=list.parent;
+        if(list==null)return false;
+        var choices=new ArrayList<Box>();
+        collectActions(list,list,choices);
+        int start=choices.indexOf(active);
+        if(start<0)return false;
+        int idx=switch(key){
+            case GLFW.GLFW_KEY_HOME -> 0;
+            case GLFW.GLFW_KEY_END -> choices.size()-1;
+            case GLFW.GLFW_KEY_UP -> Math.max(0,start-1);
+            default -> Math.min(choices.size()-1,start+1);
+        };
+        if(idx==start)return true;
+        var next=choices.get(idx);
+        int afterY=next.bounds.y;
+        for(Box at=next.parent;at!=null;at=at.parent) {
+            var window=scrollWindows.get(at.key);
+            if(window==null)continue;
+            int target=window.reveal(afterY,next.bounds.h);
+            if(target==window.offset())continue;
+            scroll.put(at.key,target);
+            afterY -= target-window.offset();
+        }
+        pendingFocus=next.key;
+        invalidateView();
+        return true;
+    }
+
+    private Box boxFor(Box at,AbstractWidget target) {
+        if(widgets.get(at.key)==target)return at;
+        for(Box child:at.children) {
+            var found=boxFor(child,target);
+            if(found!=null)return found;
+        }
+        return null;
+    }
+
+    private void collectActions(Box at,Box list,List<Box> out) {
+        if(at!=list && at.node.tag().equals("scroll-list")) return;
+        if(widgets.get(at.key) instanceof ActionButton action && action.active) out.add(at);
+        for(Box child:at.children) collectActions(child,list,out);
     }
 
     @Override public boolean isPauseScreen() {return false;}

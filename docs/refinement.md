@@ -15,8 +15,12 @@ STICK's first refinement adopts the useful part of [Twig's include-only contract
 
 A stylesheet now reuses immutable cascade results for repeated native widget paths, including selector-relevant state. The cache is revision-local, synchronized, capped at 512, and skips oversized paths. A local repeat-lookup fixture (102 rules, 48 repeating paths) produced identical values with and without caching. Run `dev.stick.style.StyleTiming` for an optional comparison; it is not an in-game FPS result.
 
+## Native list navigation
+
+The result list supports Up/Down and Home/End from a focused row, including rows off screen. Focus follows the destination, scrolls it into view, and skips disabled controls. Wheel scrolling falls through to the outer screen at either edge of a nested list. Navigation does not intercept editing keys while a text field is focused. Explicit visible focus rings distinguish keyboard focus from selection.
+
 ## Next candidates
 
-1. **Runtime focus and layout:** reproduce keyboard focus loss and clipping at small GUI sizes before changing shipped behavior; test tab/enter, visible rows, and retained selection across reload.
-2. **Work avoided:** instrument template parse/build and style resolution on repeat updates. Verify bounded caches and count what is actually avoided before reporting performance improvements.
+1. **Small windows and scaling:** expand in-game regression coverage across GUI scales, including long labels and dropdown-style controls.
+2. **Template diagnostics:** move from best-effort SAX token mapping to structured diagnostics accessible to developer tooling.
 3. **UI composition example:** use the stable custom-widget adapter for a native map/workbench sample when focus/tooltip and selector contracts settle.

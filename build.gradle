@@ -41,7 +41,8 @@ tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
 ['TemplateChecks':'dev.stick.template.TemplateChecks',
  'StyleChecks':'dev.stick.style.StyleChecks',
  'AliasChecks':'dev.stick.demo.AliasChecks',
- 'DemoResourceChecks':'dev.stick.demo.DemoResourceChecks'].each { taskId, entry ->
+ 'DemoResourceChecks':'dev.stick.demo.DemoResourceChecks',
+ 'ScrollChecks':'dev.stick.client.ScrollChecks'].each { taskId, entry ->
     def job = tasks.register("run${taskId}", JavaExec) {
         dependsOn(tasks.testClasses)
         classpath = sourceSets.test.runtimeClasspath
@@ -53,5 +54,5 @@ tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
 // These are dependency-free executable checks, not JUnit classes.
 tasks.test {
     failOnNoDiscoveredTests = false
-    dependsOn('runTemplateChecks', 'runStyleChecks', 'runAliasChecks', 'runDemoResourceChecks')
+    dependsOn('runTemplateChecks', 'runStyleChecks', 'runAliasChecks', 'runDemoResourceChecks', 'runScrollChecks')
 }
