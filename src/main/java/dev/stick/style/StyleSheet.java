@@ -33,7 +33,12 @@ public final class StyleSheet {
         Map.entry("fuchsia", 0xffff00ff), Map.entry("teal", 0xff008080), Map.entry("aqua", 0xff00ffff),
         Map.entry("orange", 0xffffa500), Map.entry("gold", 0xffffd700)
     );
+    static final int CACHED_PATHS = 512;
+    private static final int MAX_CACHED_PATH_DEPTH = 24;
+    private static final int MAX_CACHED_KEY_TEXT = 1024;
     private final List<Rule> rules;
+    // A stylesheet is one revision: replacing it discards all outcomes from the prior theme.
+    private final LinkedHashMap<List<Element>, Map<String,String>> cache = new LinkedHashMap<>(32,.75f,true);
 
     private StyleSheet(List<Rule> rules) { this.rules = List.copyOf(rules); }
 
@@ -79,6 +84,42 @@ public final class StyleSheet {
         if (path.isEmpty()) return Map.of();
         if (path.size() > MAX_PATH) throw new IllegalArgumentException("Style path exceeds " + MAX_PATH + " widgets");
         path = List.copyOf(path);
+        if (!cacheable(path)) return cascade(path);
+        synchronized (cache) {
+            var hit = cache.get(path);
+            if (hit != null) return hit;
+        }
+        var fresh = cascade(path);
+        synchronized (cache) {
+            var previous = cache.get(path);
+            if (previous != null) return previous;
+            cache.put(path, fresh);
+            if (cache.size() > CACHED_PATHS) cache.pollFirstEntry();
+        }
+        return fresh;
+    }
+
+    private static boolean cacheable(List<Element> path) {
+        if (path.size() > MAX_CACHED_PATH_DEPTH) return false;
+        int budget = MAX_CACHED_KEY_TEXT;
+        for (Element el : path) {
+            budget -= 1 + el.tag.length() + (el.id == null ? 0 : el.id.length());
+            for (String token : el.classes) {
+                budget -= 1 + token.length();
+                if (budget < 0) return false;
+            }
+            for (String state : el.states) {
+                budget -= 1 + state.length();
+                if (budget < 0) return false;
+            }
+            if (budget < 0) return false;
+        }
+        return true;
+    }
+
+    int cachedPathCount() { synchronized (cache) { return cache.size(); } }
+
+    Map<String, String> cascade(List<Element> path) {
         Map<String, Winner> winners = new LinkedHashMap<>();
         for (Rule rule : rules) {
             if (!rule.selector.matches(path)) continue;

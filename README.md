@@ -4,7 +4,7 @@
 
 ## Try the packaged mod
 
-Put `stick-0.1.0-alpha.2.jar` in the matching NeoForge instance's `mods` folder. Load a world and run **`/stick demo`**. The client command does not need server permissions. Select a registry item, type `@gap`, then click **Save alias**. The preview uses a native Minecraft item stack. The demo writes a local `config/stick/demo-aliases.txt` file; it does not install ICON, intercept chat, or affect server state.
+Put `stick-0.1.0-alpha.3.jar` in the matching NeoForge instance's `mods` folder. Load a world and run **`/stick demo`**. The client command does not need server permissions. Select a registry item, type `@gap`, then click **Save alias**. The preview uses a native Minecraft item stack. The demo writes a local `config/stick/demo-aliases.txt` file; it does not install ICON, intercept chat, or affect server state.
 
 ## Write a screen
 
@@ -34,6 +34,10 @@ Pass named data into a reusable widget fragment with `include … with … only`
 ```
 
 A fragment can use `{% set picked = item.id == selectedId %}` to name a derived value. Simple assignments are local to the current STICK render sequence, so loop iterations, branches, includes, and block bodies cannot write back into the caller. Map literals can use named or quoted keys. All values remain escaped or bound as data.
+
+An optional model binding can use `{{ caption ?? 'Untitled' }}`. This replaces missing or null values without replacing `false`, zero, or empty text. `is defined` tests whether a binding exists, even when its value is null. Use parentheses around fallbacks mixed with boolean expressions if you share templates with older Twig versions; STICK follows the [lower precedence documented for Twig 4](https://twig.symfony.com/doc/3.x/operators_precedence.html).
+
+Malformed widget markup in an included fragment reports the originating template, line and column when it can be mapped to the reported token. A failed development reload keeps the last good UI and shows the diagnostic in-game.
 
 ### Template and style contracts
 

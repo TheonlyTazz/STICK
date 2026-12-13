@@ -22,11 +22,32 @@ public final class StyleChecks {
         colors();
         immutability();
         bounds();
+        styleCache();
         System.out.println("STICK style checks passed (" + cases + " assertions)");
     }
 
     private static Element el(String tag, String id, Set<String> classes, String... states) {
         return new Element(tag, id, classes, Set.of(states));
+    }
+
+    private static void styleCache() {
+        var sheet=StyleSheet.parse("panel .row {color:red} .row:hover {color:gold} #specific {height:28px}");
+        var panel=el("panel","root",Set.of());
+        var first=el("button","specific",Set.of("row"));
+        var mutable=new ArrayList<>(List.of(panel,first));
+        var cold=sheet.resolve(mutable);
+        if (cold != sheet.resolve(List.of(panel,first))) throw new AssertionError("Cache must reuse immutable output"); cases++;
+        mutable.set(1,el("button","specific",Set.of("row"),"hover"));
+        eq(sheet.resolve(mutable),Map.of("color","gold","height","28px"),"pseudo-state separates cache keys");
+        eq(sheet.resolve(List.of(panel,first)),Map.of("color","red","height","28px"),"caller path can change without corrupting cached keys");
+        eq(sheet.resolve(List.of(first)),Map.of("height","28px"),"different ancestors resolve separately");
+        for (int i=0;i<StyleSheet.CACHED_PATHS+72;i++) sheet.resolve(List.of(panel,el("button","row-"+i,Set.of("row"))));
+        eq(sheet.cachedPathCount(),StyleSheet.CACHED_PATHS,"cache eviction respects hard cap");
+        int before=sheet.cachedPathCount();
+        eq(sheet.resolve(List.of(panel,el("button","very-long-id".repeat(200),Set.of("row")))).get("color"),"red","oversized path is still resolved");
+        eq(sheet.cachedPathCount(),before,"oversized path does not displace normal entries");
+        eq(sheet.resolve(List.of(panel,first)),cold,"evicted declarations resolve identically");
+        eq(StyleSheet.parse("panel .row {color:blue}").resolve(List.of(panel,first)).get("color"),"blue","replacement theme has independent cache");
     }
 
     private static void defaultsAndState() {
