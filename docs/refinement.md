@@ -27,6 +27,10 @@ The new client contract lets a registered renderer provide hit testing in widget
 
 Gradle `lintStickUi` checks source template syntax and static include/extends graphs, plus generated CSS. Dependencies in inactive branches are visited and cycles fail the check. The linter needs only the asset directory and no Minecraft instance, and does not replace render-time data/markup validation or in-game behavior tests.
 
+## Extending existing blocks
+
+An overriding block can insert its immediate inherited version with `{{ parent() }}`. Multi-level and nested block compositions retain the normal expansion limits and escaped data bindings. The shelf map extends a reusable workbench layout and appends its usage line without replacing the base header.
+
 ## Next candidates
 
 1. **Small windows and scaling:** expand in-game regression coverage across GUI scales, including long labels and dropdown-style controls.

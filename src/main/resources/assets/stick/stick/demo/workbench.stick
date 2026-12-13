@@ -1,0 +1,10 @@
+<panel class="workbench">
+  <column class="header">
+    {% block heading %}
+      <text class="eyebrow">STICK / CUSTOM WIDGET DEMO</text>
+      <text class="title">Shelf inspector</text>
+    {% endblock %}
+  </column>
+  {% block contents %}{% endblock %}
+  {% block footer %}{% endblock %}
+</panel>

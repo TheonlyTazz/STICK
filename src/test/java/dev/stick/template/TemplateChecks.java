@@ -16,6 +16,7 @@ public final class TemplateChecks {
 
     public static void main(String[] args) throws Exception {
         syntaxAndLayout();
+        inheritedBlocks();
         expressions();
         scopedComposition();
         optionalBindings();
@@ -65,6 +66,33 @@ public final class TemplateChecks {
         equal("fallback", engine.render("stick:layout", data).children().get(1).tag());
         failImmutable(() -> panel.attrs().put("k", "v"));
         failImmutable(() -> panel.children().clear());
+    }
+
+    private static void inheritedBlocks() {
+        var engine=new TemplateEngine(Map.of(
+            "stick:layout","<panel>{% block header %}<text>Base</text>{% endblock %}{% block footer %}<text>Footer</text>{% endblock %}</panel>",
+            "stick:middle","{% extends 'stick:layout' %}{% block header %}<text>Middle</text>{{ parent() }}{% endblock %}",
+            "stick:gap","{% extends 'stick:middle' %}{% block footer %}{{ parent() }}<text>Extra</text>{% endblock %}",
+            "stick:leaf","{% extends 'stick:gap' %}{% block header %}<text>{{ value }}</text>{% if show %}{{ parent () }}{% endif %}{% endblock %}"
+        )::get);
+        var base=engine.render("stick:layout",Map.of());
+        equal(List.of("Base","Footer"),base.children().stream().map(Node::text).toList());
+        equal(List.of("Leaf","Middle","Base","Footer","Extra"),
+            engine.render("stick:leaf",Map.of("show",true,"value","Leaf")).children().stream().map(Node::text).toList());
+        equal(List.of("Leaf","Footer","Extra"),
+            engine.render("stick:leaf",Map.of("show",false,"value","Leaf")).children().stream().map(Node::text).toList());
+        var injected=engine.render("stick:leaf",Map.of("show",true,"value","<button />"));
+        equal("<button />",injected.children().getFirst().text());
+        equal("text",injected.children().getFirst().tag());
+        rejects("overriding block",()->new TemplateEngine(id->"<panel>{{ parent() }}</panel>").validate("stick:invalid"));
+        rejects("overriding block",()->new TemplateEngine(id->id.endsWith("leaf")?
+            "{% extends 'stick:base' %}{{ parent() }}":"<panel/>").validate("stick:leaf"));
+        var nested=new TemplateEngine(Map.of(
+            "stick:base","<panel>{% block outer %}<row>{% block inner %}<text>Inner base</text>{% endblock %}</row>{% endblock %}</panel>",
+            "stick:leaf","{% extends 'stick:base' %}{% block outer %}{{ parent() }}{% endblock %}{% block inner %}<text>Inner leaf</text>{{ parent() }}{% endblock %}"
+        )::get);
+        equal(List.of("Inner leaf","Inner base"),
+            nested.render("stick:leaf",Map.of()).children().getFirst().children().stream().map(Node::text).toList());
     }
 
     private static void expressions() {

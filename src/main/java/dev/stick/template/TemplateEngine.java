@@ -46,6 +46,7 @@ public final class TemplateEngine {
     private static final Pattern RESOURCE_ARG = Pattern.compile("(['\"])([^'\"]+)\\1(?:\\s+with\\s+(.+))?", Pattern.DOTALL);
 
     private static final Pattern INCLUDE_ARG = Pattern.compile("(['\"])([^'\"]+)\\1(?:\\s+with\\s+(.+?))?(?:\\s+(only))?", Pattern.DOTALL);
+    private static final Pattern PARENT_CALL = Pattern.compile("parent\\s*\\(\\s*\\)");
     private static final Pattern SET = Pattern.compile("([A-Za-z_][A-Za-z0-9_]{0,63})\\s*=\\s*(.+)", Pattern.DOTALL);
 
     private final Function<String, String> loader;
@@ -139,7 +140,7 @@ public final class TemplateEngine {
     private record Location(String id, int line, int column) {
         TemplateException fail(String reason) { return new TemplateException(id + ":" + line + ":" + column + ": " + reason); }
     }
-    private sealed interface Chunk permits Raw, Value, If, Loop, Include, Block, SetValue {
+    private sealed interface Chunk permits Raw, Value, If, Loop, Include, Block, SetValue, ParentContent {
         Location loc();
     }
     private record Raw(Location loc, String value) implements Chunk {}
@@ -149,6 +150,9 @@ public final class TemplateEngine {
     private record Include(Location loc, String id, Expression with, boolean only) implements Chunk {}
     private record SetValue(Location loc, String name, Expression value) implements Chunk {}
     private record Block(Location loc, String name, List<Chunk> body) implements Chunk {}
+    private record ParentContent(Location loc) implements Chunk {}
+    private record BlockCursor(List<Block> chain, int index) {}
+
 
     private enum Missing { VALUE }
 
@@ -307,17 +311,17 @@ public final class TemplateEngine {
     }
 
     private void renderDocument(String id, Scope scope, RenderContext ctx) {
-        Map<String, Block> overrides = new HashMap<>();
+        Map<String, List<Block>> overrides = new HashMap<>();
         int originalDepth = ctx.active.size();
         try {
             for (String current = id; ; ) {
                 ctx.enter(current);
                 Document doc = document(current);
                 if (doc.parent == null) {
-                    renderChunks(doc.body, scope, ctx, overrides);
+                    renderChunks(doc.body, scope, ctx, overrides, null);
                     return;
                 }
-                doc.blocks.forEach(overrides::putIfAbsent);
+                doc.blocks.forEach((name,block)->overrides.computeIfAbsent(name,ignored->new ArrayList<>()).add(block));
                 current = doc.parent;
             }
         } finally {
@@ -325,7 +329,7 @@ public final class TemplateEngine {
         }
     }
 
-    private void renderChunks(List<Chunk> chunks, Scope inherited, RenderContext ctx, Map<String, Block> overrides) {
+    private void renderChunks(List<Chunk> chunks, Scope inherited, RenderContext ctx, Map<String, List<Block>> overrides, BlockCursor cursor) {
         // Most fragments have no assignments. Create a lexical frame only on the first write.
         Map<String,Object> locals = null;
         Scope scope = inherited;
@@ -346,15 +350,15 @@ public final class TemplateEngine {
                         locals.put(assignment.name, assigned == Missing.VALUE ? null : assigned);
                     }
                     case Value value -> ctx.interpolate(string(value.expression.evaluate(scope), loc), loc);
-                    case If branch -> renderChunks(truth(branch.guard.evaluate(scope)) ? branch.yes : branch.no, scope, ctx, overrides);
+                    case If branch -> renderChunks(truth(branch.guard.evaluate(scope)) ? branch.yes : branch.no, scope, ctx, overrides, cursor);
                     case Loop loop -> {
                         Object items = loop.items.evaluate(scope);
                         if (nil(items)) {
-                            renderChunks(loop.empty, scope, ctx, overrides);
+                            renderChunks(loop.empty, scope, ctx, overrides, cursor);
                             break;
                         }
                         if (!(items instanceof List<?> list)) throw loc.fail("'for' expects a list");
-                        if (list.isEmpty()) renderChunks(loop.empty, scope, ctx, overrides);
+                        if (list.isEmpty()) renderChunks(loop.empty, scope, ctx, overrides, cursor);
                         for (int i = 0; i < list.size(); i++) {
                             ctx.step(loc);
                             Map<String, Object> bindings = new HashMap<>();
@@ -366,7 +370,7 @@ public final class TemplateEngine {
                                 "first", i == 0,
                                 "last", i + 1 == list.size()
                             ));
-                            renderChunks(loop.body, new Scope(bindings, scope), ctx, overrides);
+                            renderChunks(loop.body, new Scope(bindings, scope), ctx, overrides, cursor);
                         }
                     }
                     case Include include -> {
@@ -380,7 +384,23 @@ public final class TemplateEngine {
                         }
                         renderDocument(include.id, included, ctx);
                     }
-                    case Block block -> renderChunks(overrides.getOrDefault(block.name, block).body, scope, ctx, overrides);
+                    case Block block -> {
+                        List<Block> inheritedBlocks=overrides.get(block.name);
+                        List<Block> chain;
+                        if(inheritedBlocks==null) chain=List.of(block);
+                        else if(inheritedBlocks.stream().anyMatch(known->known==block)) chain=inheritedBlocks;
+                        else {
+                            chain=new ArrayList<>(inheritedBlocks);
+                            chain.add(block);
+                        }
+                        renderChunks(chain.getFirst().body,scope,ctx,overrides,new BlockCursor(chain,0));
+                    }
+                    case ParentContent inheritedBlock -> {
+                        if(cursor==null||cursor.index+1>=cursor.chain.size())
+                            throw loc.fail("No parent block exists for parent()");
+                        int next=cursor.index+1;
+                        renderChunks(cursor.chain.get(next).body,scope,ctx,overrides,new BlockCursor(cursor.chain,next));
+                    }
                 }
             }
         } finally {
@@ -527,6 +547,7 @@ public final class TemplateEngine {
         private final List<Token> tokens;
         private final Map<String, Block> blocks = new LinkedHashMap<>();
         private int index;
+        private int blockLevel;
         private String parent;
 
         TemplateParser(String id, String source) {
@@ -556,7 +577,13 @@ public final class TemplateEngine {
                 Token t = tokens.get(index++);
                 switch (t.type) {
                     case RAW -> body.add(new Raw(t.loc, t.value));
-                    case VALUE -> body.add(new Value(t.loc, expression(t.value, t.loc)));
+                    case VALUE -> {
+                        if(PARENT_CALL.matcher(t.value).matches()) {
+                            if(parent==null || blockLevel==0)
+                                throw t.loc.fail("parent() is allowed only inside an overriding block");
+                            body.add(new ParentContent(t.loc));
+                        } else body.add(new Value(t.loc, expression(t.value, t.loc)));
+                    }
                     case TAG -> {
                         String args = t.arguments();
                         switch (t.command()) {
@@ -591,7 +618,10 @@ public final class TemplateEngine {
                             }
                             case "block" -> {
                                 if (!NAME.matcher(args).matches()) throw t.loc.fail("Expected: block name");
-                                List<Chunk> inner = sequence(depth + 1);
+                                List<Chunk> inner;
+                                blockLevel++;
+                                try { inner = sequence(depth + 1); }
+                                finally { blockLevel--; }
                                 closer("endblock", t.loc);
                                 var block = new Block(t.loc, args, inner);
                                 if (blocks.putIfAbsent(args, block) != null) throw t.loc.fail("Duplicate block '" + args + "'");

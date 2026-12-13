@@ -1,9 +1,9 @@
-<panel class="workbench">
-  <column class="header">
-    <text class="eyebrow">STICK / CUSTOM WIDGET DEMO</text>
-    <text class="title">Shelf inspector</text>
-    <text class="muted">Sample data. Click a shelf on the map or choose one below.</text>
-  </column>
+{% extends "stick:demo/workbench" %}
+{% block heading %}
+  {{ parent() }}
+  <text class="muted">Sample data. Click a shelf on the map or choose one below.</text>
+{% endblock %}
+{% block contents %}
   <row class="body">
     <widget type="stick:shelf-map" action="selectShelf" label="Shelf map" class="map"
             key="map" arg="{{ selected.id }}" selected="{{ selected.id }}" />
@@ -15,9 +15,11 @@
               action="selectShelf" arg="{{ shelf.id }}">{{ shelf.label }}</button>
     {% endfor %}
   </scroll-list>
+{% endblock %}
+{% block footer %}
   <row class="footer">
     <text class="good">{{ activeCount }} active</text>
     <text class="warn">{{ blockedCount }} blocked</text>
     <button class="primary" key="reset" action="reset">Reset</button>
   </row>
-</panel>
+{% endblock %}
