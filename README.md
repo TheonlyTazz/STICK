@@ -73,6 +73,10 @@ The alias demo pages the full registry search instead of truncating it. It repor
 
 For explicit null checks use [`is same as`](https://twig.symfony.com/doc/3.x/tests/sameas.html) (or `===`): `selection is same as(null)` is true for a supplied null, not an absent binding. Use `is not same as` or `!==` for the inverse. STICK keeps the existing `==`/ `!=` behavior, where missing and null match. Strict comparisons do not coerce strings, booleans or numbers. Numbers share one decimal type and compare by value; collections match only when they are the same value instance within a render.
 
+### Keyboard form submission
+
+Opt a text field into Enter by adding `submit="save"`, where `save` is the explicit key of a native button on the same screen. Plain Enter and keypad Enter activate that button only while both controls are visible and enabled. A missing, hidden or disabled target does nothing. Repeats while Enter is held do not resubmit. The latest view is evaluated first, and Java still owns validation and the registered action. The alias demo wires Enter from the alias field to Save; the item search field does not submit.
+
 ### Containment tests
 
 Use [`in` and `not in`](https://twig.symfony.com/doc/3.x/templates.html#containment-operators) for checks such as `itemId in allowedItems`. This checks list elements, map values, or a case-sensitive text substring. For map keys, use `itemId in (items | keys)`. STICK doesn't use PHP coercion: text, booleans and numbers don't match each other, and text containment requires a text needle. Numeric decimals of the same value compare equal. Missing collections have no members. The tests inform UI state, not server permissions.

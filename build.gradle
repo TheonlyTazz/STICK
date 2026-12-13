@@ -44,6 +44,7 @@ tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
  'CatalogPagerChecks':'dev.stick.demo.CatalogPagerChecks',
  'DemoResourceChecks':'dev.stick.demo.DemoResourceChecks',
  'ScrollChecks':'dev.stick.client.ScrollChecks',
+ 'SubmitChecks':'dev.stick.client.SubmitChecks',
  'MapWidgetChecks':'dev.stick.client.MapWidgetChecks',
  'LintChecks':'dev.stick.tool.LintChecks',
  'ReloadProbeChecks':'dev.stick.client.ReloadProbeChecks'].each { taskId, entry ->
@@ -58,7 +59,7 @@ tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
 // These are dependency-free executable checks, not JUnit classes.
 tasks.test {
     failOnNoDiscoveredTests = false
-    dependsOn('runTemplateChecks', 'runStyleChecks', 'runAliasChecks', 'runCatalogPagerChecks', 'runDemoResourceChecks', 'runScrollChecks', 'runMapWidgetChecks', 'runLintChecks', 'runReloadProbeChecks')
+    dependsOn('runTemplateChecks', 'runStyleChecks', 'runAliasChecks', 'runCatalogPagerChecks', 'runDemoResourceChecks', 'runScrollChecks', 'runSubmitChecks', 'runMapWidgetChecks', 'runLintChecks', 'runReloadProbeChecks')
 }
 
 

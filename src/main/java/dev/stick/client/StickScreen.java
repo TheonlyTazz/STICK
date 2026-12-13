@@ -30,6 +30,8 @@ final class StickScreen extends Screen {
     private final Map<WidgetKey, AbstractWidget> widgets = new LinkedHashMap<>();
     private final Map<AbstractWidget, Box> widgetBoxes = new IdentityHashMap<>();
     private final Map<WidgetKey,Integer> scroll = new HashMap<>();
+    private final SubmitKeys submitKeys = new SubmitKeys();
+    private boolean viewValid = true;
     private Map<WidgetKey,ScrollViewport> scrollWindows=Map.of();
     private WidgetKey pendingFocus;
     private final Map<String, ItemStack> icons = new HashMap<>();
@@ -71,12 +73,22 @@ final class StickScreen extends Screen {
     }
 
     @Override public void tick() {
-        if (dirty && bundle != null) {
-            dirty = false;
-            try { rebuild(bundle.templates().render(definition.template(), controller.view().get()), bundle.style()); }
-            catch (RuntimeException e) { error=compact(e); }
-        }
+        updateView();
         if (++ticks % 10 == 0 && Assets.watchEnabled() && !pending) pollReload();
+    }
+
+    private boolean updateView() {
+        if (dirty && bundle != null) {
+            dirty=false;
+            try {
+                rebuild(bundle.templates().render(definition.template(),controller.view().get()),bundle.style());
+                viewValid=true;
+            } catch (RuntimeException e) {
+                viewValid=false;
+                error=compact(e);
+            }
+        }
+        return viewValid && bundle!=null;
     }
 
     void invalidateView() { dirty = true; }
@@ -125,6 +137,7 @@ final class StickScreen extends Screen {
         Node rendered=candidate.templates().render(definition.template(),controller.view().get());
         rebuild(rendered,candidate.style());
         bundle=candidate;
+        viewValid=true;
         reloadProbe.accepted();
         if (Assets.watchEnabled()) observed=ReloadProbe.loaded(candidate.sources());
         error="";
@@ -141,6 +154,9 @@ final class StickScreen extends Screen {
             throw new IllegalArgumentException("Invalid or duplicate widget key: "+key);
         if(node.tag().equals("text-field") && !controller.inputs().containsKey(a.getOrDefault("model","")))
             throw new IllegalArgumentException("No registered writable model: "+a.get("model"));
+        if(a.containsKey("submit") && (!node.tag().equals("text-field")
+                || a.get("submit").isBlank() || a.get("submit").length()>160))
+            throw new IllegalArgumentException("'submit' on a text field must be an explicit button key");
         if(node.tag().equals("button") && !controller.actions().containsKey(a.getOrDefault("action","")))
             throw new IllegalArgumentException("No registered action: "+a.get("action"));
         if(node.tag().equals("widget")) {
@@ -547,9 +563,43 @@ final class StickScreen extends Screen {
 
     @Override public boolean keyPressed(KeyEvent event) {
         int key=event.key();
+        if (key==GLFW.GLFW_KEY_ENTER || key==GLFW.GLFW_KEY_KP_ENTER) {
+            boolean fresh=submitKeys.tryPress(key==GLFW.GLFW_KEY_KP_ENTER);
+            if ((event.modifiers() & (GLFW.GLFW_MOD_SHIFT|GLFW.GLFW_MOD_CONTROL|GLFW.GLFW_MOD_ALT|GLFW.GLFW_MOD_SUPER))==0
+                    && getFocused() instanceof EditBox field && submitField(field,fresh,event))
+                return true;
+        }
         boolean navigation=key==GLFW.GLFW_KEY_UP||key==GLFW.GLFW_KEY_DOWN||key==GLFW.GLFW_KEY_HOME||key==GLFW.GLFW_KEY_END;
         if(navigation && getFocused() instanceof ActionButton action && root!=null && moveInsideList(action,key)) return true;
         return super.keyPressed(event);
+    }
+
+    private boolean submitField(EditBox field,boolean fresh,KeyEvent event) {
+        var focused=widgetBoxes.get(field);
+        if (focused==null || !focused.node.attrs().containsKey("submit")) return false;
+        // Render the last edit before using button eligibility, and never submit from a failed render.
+        if (!fresh || !updateView() || getFocused()!=field) return true;
+        var current=widgetBoxes.get(field);
+        if (current==null) return true;
+        String target=current.node.attrs().get("submit");
+        if (target==null) return true;
+        if (widgets.get(WidgetKey.of(target,"")) instanceof ActionButton action
+                && widgetBoxes.get(action).node.tag().equals("button")
+                && SubmitKeys.canActivate(field.visible,field.active,action.visible,action.active))
+            action.onPress(event);
+        return true;
+    }
+
+    @Override public boolean keyReleased(KeyEvent event) {
+        int key=event.key();
+        if (key==GLFW.GLFW_KEY_ENTER || key==GLFW.GLFW_KEY_KP_ENTER)
+            submitKeys.release(key==GLFW.GLFW_KEY_KP_ENTER);
+        return super.keyReleased(event);
+    }
+
+    @Override public void removed() {
+        submitKeys.reset();
+        super.removed();
     }
 
     private boolean moveInsideList(ActionButton current,int key) {

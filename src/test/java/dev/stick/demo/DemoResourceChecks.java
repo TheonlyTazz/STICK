@@ -43,7 +43,9 @@ public final class DemoResourceChecks {
         assertValue(find(lastPage,"previous").attrs().get("disabled").equals("false"),"last page can go backward");
         assertValue(find(lastPage,"next").attrs().get("disabled").equals("true"),"last page cannot advance");
         assertValue(find(lastPage,"results-9")!=null,"page revision resets the list's scroll identity");
-        System.out.println("STICK: 17 bundled demo asset checks passed");
+        assertValue(find(lastPage,"alias").attrs().get("submit").equals("save"),"Alias Enter points to the visible Save button key");
+        assertValue(!find(lastPage,"query").attrs().containsKey("submit"),"typing a search never submits the alias");
+        System.out.println("STICK: 19 bundled demo asset checks passed");
     }
     private static String read(String id,String suffix){
         var parts=id.split(":");

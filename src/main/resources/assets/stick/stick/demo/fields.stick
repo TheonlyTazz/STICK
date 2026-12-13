@@ -1,7 +1,7 @@
 <row class="fields">
   <column>
     <text class="muted">Alias</text>
-    <text-field label="Alias" key="alias" model="alias" value="{{ alias }}" placeholder="@gap" max-length="22" />
+    <text-field label="Alias" key="alias" model="alias" submit="save" value="{{ alias }}" placeholder="@gap" max-length="22" />
   </column>
   <column>
     <text class="muted">Find an item</text>

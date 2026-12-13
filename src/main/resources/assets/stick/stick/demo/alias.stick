@@ -1,7 +1,7 @@
 {% extends "stick:demo/shell" %}
 {% block heading %}
   <text class="title">Add an alias</text>
-  <text class="subtitle">Give a long item name a short code.</text>
+  <text class="subtitle">Give a long item name a short code. Enter in Alias saves.</text>
 {% endblock %}
 {% block content %}
   {% include "stick:demo/fields" with {alias: alias, query: query} only %}
@@ -24,7 +24,7 @@
   {% if selected %}
     <row class="preview">
       <item-icon item="{{ selected.id }}" tooltip="true" />
-      <text>Ready for the fight.</text>
+      <text>{{ selected.name }}</text>
     </row>
   {% else %}
     <row class="preview"><text class="muted">Select an item to preview its icon.</text></row>
