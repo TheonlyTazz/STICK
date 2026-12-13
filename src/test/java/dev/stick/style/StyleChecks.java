@@ -1,0 +1,170 @@
+package dev.stick.style;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+
+import static dev.stick.style.StyleSheet.Element;
+
+/** Dependency-free style contracts. Run the main class or the project's styleChecks task. */
+public final class StyleChecks {
+    private static int cases;
+    private StyleChecks() {}
+
+    public static void main(String[] args) {
+        defaultsAndState();
+        specificityAndOrder();
+        pathCombinators();
+        declarationValidation();
+        colors();
+        immutability();
+        bounds();
+        System.out.println("STICK style checks passed (" + cases + " assertions)");
+    }
+
+    private static Element el(String tag, String id, Set<String> classes, String... states) {
+        return new Element(tag, id, classes, Set.of(states));
+    }
+
+    private static void defaultsAndState() {
+        var sheet = StyleSheet.parse("""
+            /* canonical Sass output */
+            .alias-editor {
+              background-color: #1b1826;
+              padding: 8px 10px 12px 10px;
+            }
+            .alias-editor .result { color: white; width: 100%; }
+            .alias-editor .result:hover { background-color: #302940; }
+            .alias-editor .result:selected { border: 1px solid #ffd479; }
+            .alias-editor .result:focus { border-width: 2px; }
+            .alias-editor .result:disabled { opacity: .42; }
+            toggle:checked { color: lime; }
+            """);
+        Element root = el("panel", null, Set.of("alias-editor"));
+        eq(sheet.resolve(List.of(root)), Map.of("background-color", "#1b1826", "padding", "8px 10px 12px 10px"), "root styling");
+        eq(sheet.resolve(List.of(root, el("button", null, Set.of("result")))),
+            Map.of("color", "white", "width", "100%"), "default rule, without parent inheritance");
+        eq(sheet.resolve(List.of(root, el("BUTTON", null, Set.of("result"), "hover", "selected", "focus", "disabled"))),
+            Map.of("color", "white", "width", "100%", "background-color", "#302940", "border-color", "#ffd479", "border-width", "2px", "opacity", ".42"),
+            "compound pseudo-classes combine, shorthand participates in cascade");
+        eq(sheet.resolve(List.of(el("toggle", null, Set.of(), "checked"))), Map.of("color", "lime"), "checked pseudo-class");
+    }
+
+    private static void specificityAndOrder() {
+        var sheet = StyleSheet.parse("""
+            * { color: black; }
+            #save { color: red; width: auto; }
+            .primary, .secondary { color: green; height: 28px }
+            button.primary { color: blue; }
+            .primary { color: orange; }
+            button.primary { color: gold; gap: .5px; gap: 1px; }
+            """);
+        eq(sheet.resolve(List.of(el("button", "save", Set.of("primary")))).get("color"), "red", "ID beats later classes");
+        eq(sheet.resolve(List.of(el("button", null, Set.of("primary")))), Map.of("color","gold","height","28px","gap","1px"),
+            "type + class specificity, later equal specificity, and last declaration");
+        eq(sheet.resolve(List.of(el("button", "Save", Set.of("secondary")))), Map.of("color", "green", "height", "28px"), "grouped selectors and case-sensitive IDs");
+        eq(sheet.resolve(List.of(el("text", null, Set.of("Secondary")))), Map.of("color", "black"), "case-sensitive classes");
+        eq(StyleSheet.parse("a { border: none; }").resolve(List.of(el("a", null, Set.of()))),
+            Map.of("border-width", "0px", "border-color", "transparent"), "none resets both longhands");
+    }
+
+    private static void pathCombinators() {
+        var sheet = StyleSheet.parse("""
+            .root > .wrapper .target { color: red; }
+            .root > .target { color: blue; }
+            .root .target { width: 90%; }
+            .root .middle > .target { height: 20px; }
+            """);
+        var root = el("panel", null, Set.of("root"));
+        var wrapper = el("panel", null, Set.of("wrapper"));
+        var middle = el("row", null, Set.of("middle"));
+        var target = el("text", null, Set.of("target"));
+        eq(sheet.resolve(List.of(root, target)), Map.of("color", "blue", "width", "90%"), "direct child");
+        eq(sheet.resolve(List.of(root, wrapper, middle, wrapper, target)), Map.of("color", "red", "width", "90%"),
+            "descendant needs non-nearest wrapper when only its ancestor meets the child condition");
+        eq(sheet.resolve(List.of(root, wrapper, middle, wrapper, middle, target)), Map.of("color", "red", "width", "90%", "height", "20px"),
+            "mixed prefix and direct parent");
+        eq(sheet.resolve(List.of(target)), Map.of(), "scoped selectors do not leak");
+        eq(sheet.resolve(List.of()), Map.of(), "empty UI path");
+    }
+
+    private static void declarationValidation() {
+        eq(StyleSheet.parse("\ufeff/* start */ @charset \"UTF-8\"; A/**/.one { color: rgb(25 80 120 / 50%); }")
+            .resolve(List.of(el("a", null, Set.of("one")))).get("color"), "rgb(25 80 120 / 50%)", "charset, comments and trimmed values");
+        var checked = StyleSheet.parse("a {padding: 0 2px; min-width: 2.5%; max-height: 80%; align-items: flex-start; justify-content: space-between}");
+        eq(checked.resolve(List.of(el("a", null, Set.of()))).get("align-items"), "flex-start", "aligned layout keywords");
+        var err = reject("a {\n  display: grid;\n}", "unsupported property");
+        eq(err.line(), 2, "diagnostic line");
+        eq(err.column(), 3, "diagnostic column");
+        reject("a:hover + b { color: white; }", "unsupported selector operator");
+        reject("a:not(.x) { color: white; }", "unsupported pseudo-class");
+        reject("a { &.b { color: white; } }", "expected a CSS identifier");
+        reject("a { color: url(https://example.test/a); }", "color must be");
+        reject("a { color: red !important; }", "unsupported declaration syntax");
+        reject("a { padding: 8px 5%; }", "expected logical px");
+        reject("a {width: 101%;}", "between 0 and");
+        reject("a { width: 12em; }", "expected logical px");
+        reject("a { gap: -1px; }", "expected logical px");
+        reject("a { opacity: 1.2; }", "expected a value between");
+        reject("a { border: 1px dashed #fff; }", "expected border:");
+        reject("a { color: #aaabbbzzz; }", "invalid hex color");
+        reject("a { color: rgb(1,2,3; }", "unterminated function");
+        reject("a { color: red;", "unterminated rule");
+        reject("a { color: red", "unterminated declaration");
+        reject("/* left open", "unterminated comment");
+        reject("a, { color: red; }", "expected a supported selector");
+    }
+
+    private static void colors() {
+        eq(StyleSheet.argb("#abc"), 0xffaabbcc, "3-digit color");
+        eq(StyleSheet.argb("#abc8"), 0x88aabbcc, "4-digit color");
+        eq(StyleSheet.argb("#12345678"), 0x78123456, "8-digit CSS hex is RRGGBBAA, not ARGB");
+        eq(StyleSheet.argb("rgb(255, 0, 0)"), 0xffff0000, "legacy RGB");
+        eq(StyleSheet.argb("rgb(100% 0% 50% / 25%)"), 0x40ff0080, "modern RGB and percentages");
+        eq(StyleSheet.argb("rgba(0, 255, 128, .5)"), 0x8000ff80, "legacy alpha");
+        eq(StyleSheet.argb("transparent"), 0, "transparent");
+        eq(StyleSheet.argb("WHITE"), 0xffffffff, "case-insensitive basic keyword");
+    }
+
+    private static void immutability() {
+        var classes = new HashSet<String>();
+        classes.add("x");
+        var el = el("text", null, classes);
+        classes.clear();
+        eq(el.classes(), Set.of("x"), "element snapshots selector data");
+        var result = StyleSheet.parse(".x {color: red}").resolve(List.of(el));
+        try { result.put("color", "white"); throw new AssertionError("style result is mutable"); }
+        catch (UnsupportedOperationException expected) { cases++; }
+    }
+
+    private static void bounds() {
+        reject(" ".repeat(131_073), "exceeds");
+        reject("a { color: white; } ".repeat(513), "too many selectors");
+        reject(".a ".repeat(17) + "{ color: white; }", "selector is too deep");
+        reject("." + "a".repeat(101) + "{ color: white; }", "identifier exceeds");
+        reject("a {" + "color: white;".repeat(65) + "}", "too many declarations");
+        var path = new ArrayList<Element>();
+        for (int n = 0; n < 129; n++) path.add(el("a", null, Set.of()));
+        try { StyleSheet.parse("a {color:white}").resolve(path); throw new AssertionError("accepted too-deep path"); }
+        catch (IllegalArgumentException expected) { cases++; }
+    }
+
+    private static StyleSheet.StyleException reject(String input, String detail) {
+        try {
+            StyleSheet.parse(input);
+            throw new AssertionError("accepted invalid stylesheet: " + input.substring(0, Math.min(80, input.length())));
+        } catch (StyleSheet.StyleException e) {
+            if (!e.getMessage().contains(detail)) throw new AssertionError("expected " + detail + ", got " + e.getMessage(), e);
+            cases++;
+            return e;
+        }
+    }
+
+    private static void eq(Object actual, Object expected, String description) {
+        if (!Objects.equals(actual, expected)) throw new AssertionError(description + ": expected " + expected + ", got " + actual);
+        cases++;
+    }
+}

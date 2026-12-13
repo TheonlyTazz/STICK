@@ -1,0 +1,821 @@
+package dev.stick.template;
+
+import java.io.StringReader;
+import java.math.BigDecimal;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import javax.xml.XMLConstants;
+import javax.xml.parsers.SAXParserFactory;
+import org.xml.sax.Attributes;
+import org.xml.sax.InputSource;
+import org.xml.sax.SAXException;
+import org.xml.sax.SAXParseException;
+import org.xml.sax.helpers.DefaultHandler;
+
+/**
+ * Bounded, data-only Twig-style templates for STICK widget trees.
+ * A loader is owned by the caller; this implementation never reads files itself.
+ * Model values are null, booleans, finite primitive numbers, strings, lists or string-keyed maps.
+ */
+public final class TemplateEngine {
+    private static final int MAX_SOURCE = 65_536;
+    private static final int MAX_OUTPUT = 262_144;
+    private static final int MAX_DATA = 32_768;
+    private static final int MAX_STEPS = 65_536;
+    private static final int MAX_XML_NODES = 4_096;
+    private static final int MAX_DEPTH = 32;
+    private static final int MAX_CHAIN = 24;
+    private static final int MAX_CACHE = 256;
+    private static final char MARK = '\uE000', END = '\uE001';
+    private static final Pattern ID = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_.-]+(?:/[a-z0-9_.-]+)*");
+    private static final Pattern NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_]{0,63}");
+    private static final Pattern XML_NAME = Pattern.compile("[a-z][a-z0-9_.-]{0,63}");
+    private static final Pattern FOR = Pattern.compile("([A-Za-z_][A-Za-z0-9_]{0,63})\\s+in\\s+(.+)", Pattern.DOTALL);
+    private static final Pattern RESOURCE_ARG = Pattern.compile("(['\"])([^'\"]+)\\1(?:\\s+with\\s+(.+))?", Pattern.DOTALL);
+
+    private final Function<String, String> loader;
+    private final ConcurrentHashMap<String, Cached> cache = new ConcurrentHashMap<>();
+
+    public TemplateEngine(Function<String, String> loader) {
+        this.loader = Objects.requireNonNull(loader, "loader");
+    }
+
+    /** The returned tree is an immutable view value, not a reference to any Java object in the controller. */
+    public record Node(String tag, Map<String, String> attrs, List<Node> children, String text) {
+        public Node {
+            Objects.requireNonNull(tag, "tag");
+            attrs = Collections.unmodifiableMap(new LinkedHashMap<>(attrs));
+            children = List.copyOf(children);
+            Objects.requireNonNull(text, "text");
+        }
+    }
+
+    /** Reuses parsed syntax when the loader returns the same source; changed source is parsed automatically. */
+    public Node render(String id, Map<String, ?> values) {
+        requireId(id);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> model = (Map<String, Object>) copy(Objects.requireNonNull(values), 0, new int[] {0, 0});
+        var ctx = new RenderContext();
+        renderDocument(id, new Scope(model, null), ctx);
+        return readXml(id, ctx);
+    }
+
+    public void clearCache() { cache.clear(); }
+
+    public static final class TemplateException extends IllegalArgumentException {
+        public TemplateException(String message) { super(message); }
+        public TemplateException(String message, Throwable cause) { super(message, cause); }
+    }
+
+    private record Cached(String source, Document document) {}
+    private record Document(String id, List<Chunk> body, String parent, Map<String, Block> blocks) {}
+    private record Location(String id, int line, int column) {
+        TemplateException fail(String reason) { return new TemplateException(id + ":" + line + ":" + column + ": " + reason); }
+    }
+    private sealed interface Chunk permits Raw, Value, If, Loop, Include, Block {
+        Location loc();
+    }
+    private record Raw(Location loc, String value) implements Chunk {}
+    private record Value(Location loc, Expression expression) implements Chunk {}
+    private record If(Location loc, Expression guard, List<Chunk> yes, List<Chunk> no) implements Chunk {}
+    private record Loop(Location loc, String name, Expression items, List<Chunk> body, List<Chunk> empty) implements Chunk {}
+    private record Include(Location loc, String id, Expression with) implements Chunk {}
+    private record Block(Location loc, String name, List<Chunk> body) implements Chunk {}
+
+    private record Scope(Map<String, Object> bindings, Scope parent) {
+        Object get(String key) {
+            for (Scope cursor = this; cursor != null; cursor = cursor.parent) {
+                if (cursor.bindings.containsKey(key)) return cursor.bindings.get(key);
+            }
+            return null;
+        }
+    }
+    @FunctionalInterface
+    private interface Expression { Object evaluate(Scope scope); }
+
+    private static Object copy(Object value, int depth, int[] count) {
+        if (depth > MAX_DEPTH || ++count[0] > MAX_DATA)
+            throw new TemplateException("Template model exceeds its nesting or value limit");
+        if (value == null || value instanceof Boolean) return value;
+        if (value instanceof String text) {
+            checkText(text);
+            if ((count[1] += text.length()) > MAX_OUTPUT) throw new TemplateException("Template model text exceeds its size limit");
+            return text;
+        }
+        if (value instanceof Byte || value instanceof Short || value instanceof Integer || value instanceof Long)
+            return BigDecimal.valueOf(((Number) value).longValue());
+        if (value instanceof Float || value instanceof Double) {
+            double n = ((Number) value).doubleValue();
+            if (!Double.isFinite(n)) throw new TemplateException("Template numbers must be finite");
+            return BigDecimal.valueOf(n);
+        }
+        if (value.getClass() == BigDecimal.class) {
+            BigDecimal n = (BigDecimal) value;
+            if (n.precision() > 128 || Math.abs((long) n.scale()) > 128)
+                throw new TemplateException("Template decimal exceeds its precision limit");
+            return n;
+        }
+        if (value instanceof Map<?, ?> map) {
+            if (map.size() > MAX_DATA) throw new TemplateException("Template map is too large");
+            Map<String, Object> fields = new LinkedHashMap<>();
+            for (var entry : map.entrySet()) {
+                if (!(entry.getKey() instanceof String key) || key.length() > 256)
+                    throw new TemplateException("Template map keys must be short strings");
+                checkText(key);
+                if ((count[1] += key.length()) > MAX_OUTPUT) throw new TemplateException("Template model text exceeds its size limit");
+                fields.put(key, copy(entry.getValue(), depth + 1, count));
+            }
+            return Collections.unmodifiableMap(fields);
+        }
+        if (value instanceof List<?> list) {
+            if (list.size() > MAX_DATA) throw new TemplateException("Template list is too large");
+            List<Object> copied = new ArrayList<>();
+            for (Object e : list) copied.add(copy(e, depth + 1, count));
+            return Collections.unmodifiableList(copied);
+        }
+        throw new TemplateException("Template model contains a non-data Java value");
+    }
+
+    private static void checkText(String text) {
+        if (text.length() > MAX_SOURCE) throw new TemplateException("Template text value exceeds its size limit");
+        for (int i = 0; i < text.length();) {
+            int cp = text.codePointAt(i);
+            if (cp < 32 && cp != 9 && cp != 10 && cp != 13
+                || cp >= 0xD800 && cp <= 0xDFFF || cp == 0xFFFE || cp == 0xFFFF)
+                throw new TemplateException("Template text contains an invalid XML character");
+            i += Character.charCount(cp);
+        }
+    }
+
+    private static String requireId(String id) {
+        if (id == null || id.length() > 256 || !ID.matcher(id).matches())
+            throw new TemplateException("Expected a namespaced STICK template resource ID");
+        for (String segment : id.substring(id.indexOf(':') + 1).split("/")) {
+            if (segment.equals(".") || segment.equals("..")) throw new TemplateException("Template resource path traversal is not allowed");
+        }
+        return id;
+    }
+
+    private Document document(String id) {
+        String source = loader.apply(id);
+        if (source == null) throw new TemplateException("Missing STICK template " + id);
+        if (source.length() > MAX_SOURCE) throw new TemplateException("STICK template is too large: " + id);
+        if (source.indexOf(MARK) >= 0 || source.indexOf(END) >= 0)
+            throw new TemplateException("Reserved interpolation marker in STICK template " + id);
+        Cached previous = cache.get(id);
+        if (previous != null && previous.source.equals(source)) return previous.document;
+        Document parsed = new TemplateParser(id, source).parse();
+        if (previous != null || cache.size() < MAX_CACHE) cache.put(id, new Cached(source, parsed));
+        return parsed;
+    }
+
+    private static final class RenderContext {
+        private final StringBuilder output = new StringBuilder();
+        private final List<String> values = new ArrayList<>();
+        private final ArrayDeque<String> active = new ArrayDeque<>();
+        private int steps;
+        private int valueChars;
+        private int chunkDepth;
+
+        void step(Location location) {
+            if (++steps > MAX_STEPS) throw location.fail("Template render exceeds its evaluation limit");
+        }
+        void append(String text, Location location) {
+            if (output.length() + text.length() > MAX_OUTPUT) throw location.fail("Rendered template exceeds its size limit");
+            output.append(text);
+        }
+        void interpolate(String text, Location location) {
+            if ((valueChars += text.length()) > MAX_OUTPUT) throw location.fail("Rendered interpolation values exceed their size limit");
+            append(String.valueOf(MARK) + values.size() + END, location);
+            values.add(text);
+        }
+        void enter(String id) {
+            if (active.contains(id)) throw new TemplateException("Circular STICK template chain: " + active + " -> " + id);
+            if (active.size() >= MAX_CHAIN) throw new TemplateException("STICK template chain is too deep");
+            active.addLast(id);
+        }
+    }
+
+    private void renderDocument(String id, Scope scope, RenderContext ctx) {
+        Map<String, Block> overrides = new HashMap<>();
+        int originalDepth = ctx.active.size();
+        try {
+            for (String current = id; ; ) {
+                ctx.enter(current);
+                Document doc = document(current);
+                if (doc.parent == null) {
+                    renderChunks(doc.body, scope, ctx, overrides);
+                    return;
+                }
+                doc.blocks.forEach(overrides::putIfAbsent);
+                current = doc.parent;
+            }
+        } finally {
+            while (ctx.active.size() > originalDepth) ctx.active.removeLast();
+        }
+    }
+
+    private void renderChunks(List<Chunk> chunks, Scope scope, RenderContext ctx, Map<String, Block> overrides) {
+        if (ctx.chunkDepth >= MAX_DEPTH * 2) throw new TemplateException("Template rendering exceeds its nesting limit");
+        ctx.chunkDepth++;
+        try {
+            for (Chunk chunk : chunks) {
+                Location loc = chunk.loc();
+                ctx.step(loc);
+                switch (chunk) {
+                    case Raw raw -> ctx.append(raw.value, loc);
+                    case Value value -> ctx.interpolate(string(value.expression.evaluate(scope), loc), loc);
+                    case If branch -> renderChunks(truth(branch.guard.evaluate(scope)) ? branch.yes : branch.no, scope, ctx, overrides);
+                    case Loop loop -> {
+                        Object items = loop.items.evaluate(scope);
+                        if (items == null) {
+                            renderChunks(loop.empty, scope, ctx, overrides);
+                            break;
+                        }
+                        if (!(items instanceof List<?> list)) throw loc.fail("'for' expects a list");
+                        if (list.isEmpty()) renderChunks(loop.empty, scope, ctx, overrides);
+                        for (int i = 0; i < list.size(); i++) {
+                            ctx.step(loc);
+                            Map<String, Object> bindings = new HashMap<>();
+                            bindings.put(loop.name, list.get(i));
+                            bindings.put("loop", Map.of(
+                                "index", BigDecimal.valueOf(i + 1),
+                                "index0", BigDecimal.valueOf(i),
+                                "length", BigDecimal.valueOf(list.size()),
+                                "first", i == 0,
+                                "last", i + 1 == list.size()
+                            ));
+                            renderChunks(loop.body, new Scope(bindings, scope), ctx, overrides);
+                        }
+                    }
+                    case Include include -> {
+                        Scope included = scope;
+                        if (include.with != null) {
+                            Object value = include.with.evaluate(scope);
+                            if (!(value instanceof Map<?, ?>)) throw loc.fail("Include 'with' expects a map");
+                            @SuppressWarnings("unchecked")
+                            Map<String, Object> bindings = (Map<String, Object>) value;
+                            included = new Scope(bindings, scope);
+                        }
+                        renderDocument(include.id, included, ctx);
+                    }
+                    case Block block -> renderChunks(overrides.getOrDefault(block.name, block).body, scope, ctx, overrides);
+                }
+            }
+        } finally {
+            ctx.chunkDepth--;
+        }
+    }
+
+    private static boolean truth(Object value) {
+        return switch (value) {
+            case null -> false;
+            case Boolean b -> b;
+            case String s -> !s.isEmpty();
+            case BigDecimal n -> n.signum() != 0;
+            case Map<?, ?> m -> !m.isEmpty();
+            case List<?> l -> !l.isEmpty();
+            default -> false;
+        };
+    }
+
+    private static String string(Object value, Location loc) {
+        return switch (value) {
+            case null -> "";
+            case String s -> s;
+            case Boolean b -> b.toString();
+            case BigDecimal n -> n.stripTrailingZeros().toPlainString();
+            default -> throw loc.fail("Interpolation expects a string, number or boolean; select a field from the collection");
+        };
+    }
+
+    private static Node readXml(String id, RenderContext ctx) {
+        try {
+            var factory = SAXParserFactory.newInstance();
+            factory.setNamespaceAware(false);
+            factory.setXIncludeAware(false);
+            factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+            factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+            factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
+            factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+            factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+            var parser = factory.newSAXParser();
+            parser.setProperty(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+            parser.setProperty(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
+            var handler = new TreeHandler(ctx.values);
+            parser.parse(new InputSource(new StringReader(ctx.output.toString())), handler);
+            if (handler.root == null) throw new TemplateException("Template " + id + " must produce one root widget");
+            return handler.root;
+        } catch (SAXParseException e) {
+            throw new TemplateException(id + " (rendered markup " + e.getLineNumber() + ":" + e.getColumnNumber() + "): " + e.getMessage(), e);
+        } catch (TemplateException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new TemplateException(id + ": cannot read the rendered widget markup: " + e.getMessage(), e);
+        }
+    }
+
+    private static final class TreeHandler extends DefaultHandler {
+        private final List<String> values;
+        private final ArrayDeque<TreeFrame> stack = new ArrayDeque<>();
+        private Node root;
+        private int nodes;
+        private int decodedChars;
+        TreeHandler(List<String> values) { this.values = values; }
+
+        @Override public InputSource resolveEntity(String publicId, String systemId) throws SAXException { throw new SAXException("External entities are forbidden"); }
+        @Override public void error(SAXParseException e) throws SAXException { throw e; }
+        @Override public void fatalError(SAXParseException e) throws SAXException { throw e; }
+        @Override public void processingInstruction(String target, String data) throws SAXException { throw new SAXException("Processing instructions are forbidden"); }
+
+        @Override
+        public void startElement(String uri, String localName, String qName, Attributes attributes) throws SAXException {
+            if (stack.size() >= MAX_DEPTH || ++nodes > MAX_XML_NODES) throw new SAXException("Widget tree exceeds its depth or node limit");
+            if (!XML_NAME.matcher(qName).matches()) throw new SAXException("Invalid widget tag name");
+            if (attributes.getLength() > 64) throw new SAXException("Widget has too many attributes");
+            Map<String, String> attrs = new LinkedHashMap<>();
+            for (int i = 0; i < attributes.getLength(); i++) {
+                String name = attributes.getQName(i);
+                if (!XML_NAME.matcher(name).matches()) throw new SAXException("Invalid widget attribute name");
+                attrs.put(name, decode(attributes.getValue(i)));
+            }
+            stack.addLast(new TreeFrame(qName, attrs, new ArrayList<>(), new StringBuilder()));
+        }
+
+        @Override public void characters(char[] ch, int start, int length) {
+            if (!stack.isEmpty()) stack.peekLast().text.append(ch, start, length);
+        }
+
+        @Override
+        public void endElement(String uri, String localName, String qName) throws SAXException {
+            TreeFrame frame = stack.removeLast();
+            Node node = new Node(frame.tag, frame.attrs, frame.children, decode(frame.text.toString().strip()));
+            if (stack.isEmpty()) root = node;
+            else stack.peekLast().children.add(node);
+        }
+
+        private String decode(String text) throws SAXException {
+            // Interpolations are substituted *after* parsing, so even quotes and tag-looking strings are only data.
+            StringBuilder result = new StringBuilder(text.length());
+            for (int offset = 0; offset < text.length(); ) {
+                int begin = text.indexOf(MARK, offset);
+                if (begin < 0) { result.append(text, offset, text.length()); break; }
+                int end = text.indexOf(END, begin + 1);
+                if (end < 0 || end - begin > 8) throw new SAXException("Malformed interpolation marker");
+                result.append(text, offset, begin);
+                int number;
+                try { number = Integer.parseInt(text.substring(begin + 1, end)); }
+                catch (NumberFormatException e) { throw new SAXException("Malformed interpolation marker", e); }
+                if (number < 0 || number >= values.size()) throw new SAXException("Malformed interpolation marker");
+                result.append(values.get(number));
+                if (result.length() > MAX_OUTPUT) throw new SAXException("Decoded interpolation exceeds its size limit");
+                offset = end + 1;
+            }
+            if ((decodedChars += result.length()) > MAX_OUTPUT) throw new SAXException("Decoded widget tree exceeds its text limit");
+            return result.toString();
+        }
+    }
+    private record TreeFrame(String tag, Map<String, String> attrs, List<Node> children, StringBuilder text) {}
+
+    private enum TokenType { RAW, VALUE, TAG }
+    private record Token(TokenType type, Location loc, String value) {
+        String command() {
+            int i = 0;
+            while (i < value.length() && !Character.isWhitespace(value.charAt(i))) i++;
+            return value.substring(0, i);
+        }
+        String arguments() { return value.substring(command().length()).strip(); }
+    }
+
+    private static final class TemplateParser {
+        private final String id;
+        private final List<Token> tokens;
+        private final Map<String, Block> blocks = new LinkedHashMap<>();
+        private int index;
+        private String parent;
+
+        TemplateParser(String id, String source) {
+            this.id = id;
+            this.tokens = scan(id, source);
+        }
+
+        Document parse() {
+            List<Chunk> body = sequence(0);
+            if (index < tokens.size()) {
+                Token t = tokens.get(index);
+                throw t.loc.fail("Unexpected template tag '" + t.command() + "'");
+            }
+            if (parent != null) {
+                for (Chunk c : body) {
+                    if (!(c instanceof Block) && !(c instanceof Raw r && r.value.isBlank()))
+                        throw c.loc().fail("A child template may only declare blocks outside its parent layout");
+                }
+            }
+            return new Document(id, List.copyOf(body), parent, Map.copyOf(blocks));
+        }
+
+        private List<Chunk> sequence(int depth) {
+            if (depth > MAX_DEPTH) throw token().loc.fail("Template tags are nested too deeply");
+            List<Chunk> body = new ArrayList<>();
+            while (index < tokens.size()) {
+                Token t = tokens.get(index++);
+                switch (t.type) {
+                    case RAW -> body.add(new Raw(t.loc, t.value));
+                    case VALUE -> body.add(new Value(t.loc, expression(t.value, t.loc)));
+                    case TAG -> {
+                        String args = t.arguments();
+                        switch (t.command()) {
+                            case "if" -> body.add(branch(t, depth + 1));
+                            case "for" -> {
+                                Matcher m = FOR.matcher(args);
+                                if (!m.matches() || m.group(1).equals("loop")) throw t.loc.fail("Expected: for name in expression");
+                                Expression items = expression(m.group(2), t.loc);
+                                List<Chunk> inner = sequence(depth + 1);
+                                List<Chunk> empty = closeOrElse("endfor", depth + 1, t.loc);
+                                body.add(new Loop(t.loc, m.group(1), items, inner, empty));
+                            }
+                            case "include" -> {
+                                Matcher m = RESOURCE_ARG.matcher(args);
+                                if (!m.matches()) throw t.loc.fail("Expected: include \"namespace:path\" [with expression]");
+                                String path = resource(m.group(2), t.loc);
+                                var with = m.group(3) == null ? null : expression(m.group(3), t.loc);
+                                body.add(new Include(t.loc, path, with));
+                            }
+                            case "extends" -> {
+                                Matcher m = RESOURCE_ARG.matcher(args);
+                                if (depth != 0 || parent != null || !m.matches() || m.group(3) != null
+                                    || body.stream().anyMatch(c -> !(c instanceof Raw r && r.value.isBlank())))
+                                    throw t.loc.fail("Expected one 'extends \"namespace:path\"' at the start of the template");
+                                parent = resource(m.group(2), t.loc);
+                            }
+                            case "block" -> {
+                                if (!NAME.matcher(args).matches()) throw t.loc.fail("Expected: block name");
+                                List<Chunk> inner = sequence(depth + 1);
+                                closer("endblock", t.loc);
+                                var block = new Block(t.loc, args, inner);
+                                if (blocks.putIfAbsent(args, block) != null) throw t.loc.fail("Duplicate block '" + args + "'");
+                                body.add(block);
+                            }
+                            case "else", "elseif", "endif", "endfor", "endblock" -> {
+                                index--;
+                                return List.copyOf(body);
+                            }
+                            default -> throw t.loc.fail("Unknown template tag '" + t.command() + "'");
+                        }
+                    }
+                }
+            }
+            return List.copyOf(body);
+        }
+
+        private If branch(Token t, int depth) {
+            if (depth > MAX_DEPTH) throw t.loc.fail("Too many nested conditional branches");
+            Expression guard = expression(t.arguments(), t.loc);
+            List<Chunk> yes = sequence(depth);
+            if (index < tokens.size() && token().command().equals("elseif")) {
+                Token elseIf = tokens.get(index++);
+                return new If(t.loc, guard, yes, List.of(branch(elseIf, depth + 1)));
+            }
+            return new If(t.loc, guard, yes, closeOrElse("endif", depth, t.loc));
+        }
+
+        private List<Chunk> closeOrElse(String end, int depth, Location opening) {
+            List<Chunk> fallback = List.of();
+            if (index < tokens.size() && token().command().equals("else")) {
+                Token otherwise = tokens.get(index++);
+                if (!otherwise.arguments().isEmpty()) throw otherwise.loc.fail("'else' takes no arguments");
+                fallback = sequence(depth);
+            }
+            closer(end, opening);
+            return fallback;
+        }
+
+        private void closer(String expected, Location opening) {
+            if (index >= tokens.size()) throw opening.fail("Unclosed template tag; expected '" + expected + "'");
+            Token t = tokens.get(index++);
+            if (t.type != TokenType.TAG || !t.command().equals(expected) || !t.arguments().isEmpty())
+                throw t.loc.fail("Expected '" + expected + "'");
+        }
+
+        private Token token() { return tokens.get(Math.min(index, tokens.size() - 1)); }
+
+        private static String resource(String id, Location loc) {
+            try { return requireId(id); }
+            catch (TemplateException e) { throw loc.fail(e.getMessage()); }
+        }
+    }
+
+    private static List<Token> scan(String id, String source) {
+        List<Token> tokens = new ArrayList<>();
+        int i = 0, line = 1, column = 1;
+        while (i < source.length()) {
+            Location location = new Location(id, line, column);
+            int start = i;
+            char sigil = delimiter(source, i);
+            if (sigil == 0) {
+                do { i++; } while (i < source.length() && delimiter(source, i) == 0);
+                String s = source.substring(start, i);
+                tokens.add(new Token(TokenType.RAW, location, s));
+            } else {
+                char closing = sigil == '{' ? '}' : sigil;
+                int close = -1;
+                char quote = 0;
+                for (i += 2; i + 1 < source.length(); i++) {
+                    char ch = source.charAt(i);
+                    if (quote != 0) {
+                        if (ch == '\\') i++;
+                        else if (ch == quote) quote = 0;
+                    } else if (ch == closing && source.charAt(i + 1) == '}') {
+                        close = i;
+                        i += 2;
+                        break;
+                    } else if (sigil != '#' && (ch == '\'' || ch == '"')) quote = ch;
+                }
+                if (close == -1) throw location.fail("Unclosed template directive");
+                if (sigil != '#') tokens.add(new Token(sigil == '{' ? TokenType.VALUE : TokenType.TAG,
+                    location, source.substring(start + 2, close).strip()));
+            }
+            for (int n = start; n < i; n++) {
+                if (source.charAt(n) == '\n') { line++; column = 1; }
+                else column++;
+            }
+            if (tokens.size() > 8192) throw location.fail("Template exceeds its token limit");
+        }
+        return List.copyOf(tokens);
+    }
+
+    private static char delimiter(String s, int index) {
+        if (index + 1 >= s.length() || s.charAt(index) != '{') return 0;
+        char next = s.charAt(index + 1);
+        return next == '{' || next == '%' || next == '#' ? next : 0;
+    }
+
+    private enum ExprKind { WORD, TEXT, NUMBER, SYMBOL, END }
+    private record ExprToken(ExprKind kind, String text, Object value) {}
+
+    private static Expression expression(String input, Location loc) {
+        if (input.isBlank()) throw loc.fail("Expected an expression");
+        return new ExpressionParser(input, loc).parse();
+    }
+
+    private static final class ExpressionParser {
+        private final Location loc;
+        private final List<ExprToken> tokens;
+        private int index;
+
+        ExpressionParser(String input, Location loc) {
+            this.loc = loc;
+            if (input.length() > 4096) throw loc.fail("Expression is too long");
+            this.tokens = lex(input);
+        }
+
+        Expression parse() {
+            Expression expr = or();
+            if (head().kind != ExprKind.END) throw loc.fail("Unexpected expression token '" + head().text + "'");
+            return expr;
+        }
+
+        private Expression or() {
+            Expression e = and();
+            while (accept("or")) {
+                Expression left = e, right = and();
+                e = s -> truth(left.evaluate(s)) || truth(right.evaluate(s));
+            }
+            return e;
+        }
+
+        private Expression and() {
+            Expression e = not();
+            while (accept("and")) {
+                Expression left = e, right = not();
+                e = s -> truth(left.evaluate(s)) && truth(right.evaluate(s));
+            }
+            return e;
+        }
+
+        private Expression not() {
+            if (!accept("not")) return comparison();
+            Expression e = not();
+            return s -> !truth(e.evaluate(s));
+        }
+
+        private Expression comparison() {
+            Expression left = filter();
+            if (accept("is")) {
+                boolean invert = accept("not");
+                need("defined");
+                return s -> (left.evaluate(s) != null) != invert;
+            }
+            String operator = head().text;
+            if (head().kind != ExprKind.SYMBOL
+                || !List.of("==", "!=", "<", ">", "<=", ">=").contains(operator)) return left;
+            index++;
+            Expression right = filter();
+            return s -> compare(left.evaluate(s), right.evaluate(s), operator, loc);
+        }
+
+        private Expression filter() {
+            Expression e = postfix();
+            while (accept("|")) {
+                ExprToken name = head();
+                if (name.kind != ExprKind.WORD) throw loc.fail("Expected filter name");
+                index++;
+                Expression base = e;
+                if (name.text.equals("default")) {
+                    need("(");
+                    Expression fallback = or();
+                    need(")");
+                    e = s -> {
+                        Object value = base.evaluate(s);
+                        return value == null ? fallback.evaluate(s) : value;
+                    };
+                } else {
+                    if (!List.of("upper", "lower", "trim", "length").contains(name.text))
+                        throw loc.fail("Unknown template filter '" + name.text + "'");
+                    // Optional empty parentheses are accepted for non-argument filters.
+                    if (accept("(")) need(")");
+                    e = s -> unaryFilter(name.text, base.evaluate(s), loc);
+                }
+            }
+            return e;
+        }
+
+        private Expression postfix() {
+            Expression e = primary();
+            while (true) {
+                Expression base = e;
+                if (accept(".")) {
+                    ExprToken field = head();
+                    if (field.kind != ExprKind.WORD) throw loc.fail("Expected a field name after '.'");
+                    index++;
+                    e = s -> {
+                        Object obj = base.evaluate(s);
+                        return obj instanceof Map<?, ?> map ? map.get(field.text) : null;
+                    };
+                } else if (accept("[")) {
+                    Expression selector = or();
+                    need("]");
+                    e = s -> {
+                        Object obj = base.evaluate(s), key = selector.evaluate(s);
+                        if (obj instanceof Map<?, ?> map && key instanceof String str) return map.get(str);
+                        if (obj instanceof List<?> list && key instanceof BigDecimal n) {
+                            try {
+                                int i = n.intValueExact();
+                                return i >= 0 && i < list.size() ? list.get(i) : null;
+                            } catch (ArithmeticException ignored) { return null; }
+                        }
+                        return null;
+                    };
+                } else break;
+            }
+            return e;
+        }
+
+        private Expression primary() {
+            if (accept("(")) {
+                Expression inner = or();
+                need(")");
+                return inner;
+            }
+            ExprToken t = head();
+            if (t.kind == ExprKind.END) throw loc.fail("Expected an expression value");
+            index++;
+            return switch (t.kind) {
+                case NUMBER, TEXT -> ignored -> t.value;
+                case WORD -> switch (t.text) {
+                    case "true" -> ignored -> true;
+                    case "false" -> ignored -> false;
+                    case "null", "none" -> ignored -> null;
+                    case "not", "and", "or", "is", "defined" -> throw loc.fail("Expected an expression value, not '" + t.text + "'");
+                    default -> s -> s.get(t.text);
+                };
+                default -> throw loc.fail("Expected an expression value, not '" + t.text + "'");
+            };
+        }
+
+        private ExprToken head() { return tokens.get(index); }
+        private void need(String value) { if (!accept(value)) throw loc.fail("Expected '" + value + "' in expression"); }
+        private boolean accept(String value) {
+            ExprToken t = head();
+            if ((t.kind == ExprKind.WORD || t.kind == ExprKind.SYMBOL) && t.text.equals(value)) {
+                index++;
+                return true;
+            }
+            return false;
+        }
+
+        private List<ExprToken> lex(String text) {
+            List<ExprToken> out = new ArrayList<>();
+            for (int i = 0; i < text.length();) {
+                char ch = text.charAt(i);
+                int start = i++;
+                if (Character.isWhitespace(ch)) continue;
+                if (ch == '"' || ch == '\'') {
+                    StringBuilder value = new StringBuilder();
+                    boolean closed = false;
+                    while (i < text.length()) {
+                        char c = text.charAt(i++);
+                        if (c == ch) { closed = true; break; }
+                        if (c == '\\') {
+                            if (i == text.length()) throw loc.fail("Unclosed string escape");
+                            c = switch (text.charAt(i++)) {
+                                case 'n' -> '\n';
+                                case 'r' -> '\r';
+                                case 't' -> '\t';
+                                case '\\' -> '\\';
+                                case '\'' -> '\'';
+                                case '"' -> '"';
+                                default -> throw loc.fail("Unsupported string escape");
+                            };
+                        }
+                        value.append(c);
+                    }
+                    if (!closed) throw loc.fail("Unclosed expression string");
+                    checkText(value.toString());
+                    out.add(new ExprToken(ExprKind.TEXT, "(string)", value.toString()));
+                } else if (digit(ch) || ch == '-' && i < text.length() && digit(text.charAt(i))) {
+                    while (i < text.length() && digit(text.charAt(i))) i++;
+                    if (i + 1 < text.length() && text.charAt(i) == '.' && digit(text.charAt(i + 1))) {
+                        i++;
+                        while (i < text.length() && digit(text.charAt(i))) i++;
+                    }
+                    String raw = text.substring(start, i);
+                    if (raw.length() > 65) throw loc.fail("Number literal is too long");
+                    out.add(new ExprToken(ExprKind.NUMBER, raw, new BigDecimal(raw)));
+                } else if (ch == '_' || ch >= 'A' && ch <= 'Z' || ch >= 'a' && ch <= 'z') {
+                    while (i < text.length()) {
+                        char c = text.charAt(i);
+                        if (c != '_' && !(c >= 'A' && c <= 'Z') && !(c >= 'a' && c <= 'z') && !digit(c)) break;
+                        i++;
+                    }
+                    String name = text.substring(start, i);
+                    if (name.length() > 64) throw loc.fail("Expression name is too long");
+                    out.add(new ExprToken(ExprKind.WORD, name, null));
+                } else if ("()[]!.=<>|".indexOf(ch) >= 0) {
+                    if ("!=<>".indexOf(ch) >= 0 && i < text.length() && text.charAt(i) == '=') i++;
+                    out.add(new ExprToken(ExprKind.SYMBOL, text.substring(start, i), null));
+                } else throw loc.fail("Unsupported character in expression: '" + ch + "'");
+                if (out.size() > 192) throw loc.fail("Expression exceeds its token limit");
+            }
+            out.add(new ExprToken(ExprKind.END, "(end)", null));
+            return List.copyOf(out);
+        }
+
+        private static boolean digit(char c) { return c >= '0' && c <= '9'; }
+    }
+
+    private static boolean compare(Object a, Object b, String op, Location loc) {
+        if (op.equals("==") || op.equals("!=")) {
+            boolean equal;
+            if (a instanceof BigDecimal an && b instanceof BigDecimal bn) equal = an.compareTo(bn) == 0;
+            else if (a instanceof Map<?, ?> || a instanceof List<?> || b instanceof Map<?, ?> || b instanceof List<?>)
+                equal = a == b;
+            else equal = Objects.equals(a, b);
+            return op.equals("==") == equal;
+        }
+        if (a == null || b == null) return false;
+        int n;
+        if (a instanceof BigDecimal an && b instanceof BigDecimal bn) n = an.compareTo(bn);
+        else if (a instanceof String as && b instanceof String bs) n = as.compareTo(bs);
+        else throw loc.fail("Order comparison expects two numbers or two strings");
+        return switch (op) {
+            case "<" -> n < 0;
+            case ">" -> n > 0;
+            case "<=" -> n <= 0;
+            case ">=" -> n >= 0;
+            default -> throw new IllegalStateException("Unknown comparison");
+        };
+    }
+
+    private static Object unaryFilter(String name, Object data, Location loc) {
+        if (name.equals("length")) {
+            int size = switch (data) {
+                case null -> 0;
+                case String s -> s.length();
+                case Map<?, ?> map -> map.size();
+                case List<?> list -> list.size();
+                default -> throw loc.fail("'length' expects text or a collection");
+            };
+            return BigDecimal.valueOf(size);
+        }
+        String s = string(data, loc);
+        if (s.length() > 4096) throw loc.fail("Text exceeds the filter input limit");
+        return switch (name) {
+            case "upper" -> s.toUpperCase(Locale.ROOT);
+            case "lower" -> s.toLowerCase(Locale.ROOT);
+            case "trim" -> s.strip();
+            default -> throw new IllegalStateException("Unknown filter");
+        };
+    }
+}
