@@ -32,6 +32,7 @@ public final class TemplateChecks {
         optionalBindings();
         conditionalValues();
         collectionTests();
+        containmentExpressions();
         collectionFilters();
         endpointFilters();
         joinedText();
@@ -202,6 +203,24 @@ public final class TemplateChecks {
         rejects("Expected 'endwith'", () -> new TemplateEngine(id -> "<t>{% with %}{% endif %}</t>").validate("stick:bad"));
         rejects("stick:absent", () -> new TemplateEngine(id -> "stick:bad".equals(id) ?
             "<t>{% if false %}{% with only %}{% include 'stick:absent' %}{% endwith %}{% endif %}</t>" : null).validate("stick:bad"));
+    }
+
+    private static void containmentExpressions() {
+        var ctx=Map.of("choices",Map.of("minecraft:oak","Oak Shelf","minecraft:birch","Birch Shelf"));
+        equal("true/false",expressionText("'Oak Shelf' in choices }}/{{ 'minecraft:oak' in choices",ctx));
+        equal("true",expressionText("'minecraft:oak' in (choices | keys)",ctx));
+        equal("true/false",expressionText("'Oak' in 'Oak Shelf' }}/{{ 'oak' in 'Oak Shelf'",ctx));
+        equal("true",expressionText("'比' in '对比项目'",ctx));
+        equal("true/false/false",expressionText("1 in [1.0] }}/{{ true in ['yes'] }}/{{ '1' in [1]",ctx));
+        equal("true/true/false",expressionText("1 not in [2,3] }}/{{ not 1 in [2,3] }}/{{ not 1 in [1,2]",ctx));
+        equal("true/false",expressionText("null in [null] }}/{{ missing in [null]",ctx));
+        equal("true/false",expressionText("'' in '' }}/{{ 1 in '123'",ctx));
+        equal("false/true",expressionText("'shelf' in missing }}/{{ 'shelf' not in null",ctx));
+        equal("yes",expressionText("'x' in ['x'] and true ? 'yes' : 'no'",ctx));
+        equal("true",expressionText("'x' in ['x'] or ('x' in 1)",ctx));
+        rejects("expects text, a list, or a map",()->expressionText("'x' in 1",ctx));
+        rejects("Expected 'in'",()->expressionText("'x' not 'x'",ctx));
+        rejects("4096",()->expressionText("'match' in text",Map.of("text","x".repeat(4097))));
     }
 
     private static void collectionTests() {

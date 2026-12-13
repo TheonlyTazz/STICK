@@ -1125,6 +1125,15 @@ public final class TemplateEngine {
                     default -> throw error(test.offset, "Unknown template test '" + test.text + "'");
                 };
             }
+            if (accept("in")) {
+                Expression right = filter();
+                return scope -> contains(left.evaluate(scope), right.evaluate(scope), scope.context, loc);
+            }
+            if (accept("not")) {
+                need("in");
+                Expression right = filter();
+                return scope -> !contains(left.evaluate(scope), right.evaluate(scope), scope.context, loc);
+            }
             String operator = head().text;
             if (head().kind != ExprKind.SYMBOL
                 || !List.of("==", "!=", "<", ">", "<=", ">=").contains(operator)) return left;
@@ -1366,6 +1375,33 @@ public final class TemplateEngine {
         }
 
         private static boolean digit(char c) { return c >= '0' && c <= '9'; }
+    }
+
+    private static boolean contains(Object needle, Object haystack, RenderContext ctx, Location loc) {
+        if (needle == Missing.VALUE || nil(haystack)) return false;
+        if (haystack instanceof String text) {
+            if (!(needle instanceof String fragment)) return false;
+            if (fragment.isEmpty()) return true;
+            if (fragment.length() > text.length()) return false;
+            // Keep this a bounded literal search, not an author-provided regex.
+            if (text.length() > 4096) throw loc.fail("'in' text input exceeds 4096 characters");
+            ctx.deriveText(text.length(),loc);
+            return text.contains(fragment);
+        }
+        Collection<?> entries = switch (haystack) {
+            case List<?> list -> list;
+            case Map<?,?> map -> map.values();
+            default -> throw loc.fail("'in' expects text, a list, or a map on the right");
+        };
+        for (Object candidate : entries) {
+            ctx.step(loc);
+            if (needle instanceof BigDecimal a && candidate instanceof BigDecimal b) {
+                if (a.compareTo(b) == 0) return true;
+            } else if (needle != null && (needle instanceof Map<?,?> || needle instanceof List<?>)) {
+                if (needle == candidate) return true;
+            } else if (Objects.equals(needle,candidate)) return true;
+        }
+        return false;
     }
 
     private static boolean compare(Object a, Object b, String op, Location loc) {

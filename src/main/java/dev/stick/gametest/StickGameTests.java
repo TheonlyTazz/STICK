@@ -122,6 +122,11 @@ public final class StickGameTests {
         test.assertValueEqual(relabeled.size(), 2, "Labels cannot add a choice absent from the model");
         test.assertValueEqual(relabeled.getLast().text(), "Selected shelf",
                 "Display overrides apply without replacing stable registry key");
+        var restricted = engine.render("stick:keyed", Map.of("choices", choices, "allowed", List.of("minecraft:amethyst_block")))
+                .children().stream().filter(n -> n.tag().equals("button")).toList();
+        test.assertValueEqual(restricted.stream().map(n -> n.attrs().get("disabled")).toList(),
+                List.of("true", "false"), "The controller's allowed registry IDs control which choices can be activated");
+
         choices.remove("minecraft:bookshelf");
         var remaining = child(engine.render("stick:keyed", Map.of("choices", choices)), "button");
         test.assertValueEqual(remaining.attrs().get("key"), "minecraft:amethyst_block",
