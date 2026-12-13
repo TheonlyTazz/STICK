@@ -20,6 +20,7 @@ public final class TemplateChecks {
         inheritedBlocks();
         expressions();
         keyedLoops();
+        nestedLoopMetadata();
         withBlocks();
         scopedComposition();
         optionalIncludes();
@@ -329,6 +330,36 @@ public final class TemplateChecks {
         rejects("Duplicate include candidate",()->new TemplateEngine(id->"<text>{% include ['stick:x', 'stick:x'] %}</text>").validate("stick:root"));
         rejects("at most 8",()->new TemplateEngine(id->"<text>{% include ["+
             String.join(",",java.util.stream.IntStream.range(0,9).mapToObj(i->"'stick:f"+i+"'").toList())+"] %}</text>").validate("stick:root"));
+    }
+
+    private static void nestedLoopMetadata() {
+        var assets = Map.of(
+            "stick:labels", """
+                <panel>{% for group in groups %}
+                  {% for row in group %}
+                    <text>{{ loop.parent.loop.index }}.{{ loop.index }}: {{ row }} / {{ loop.parent.secret is defined }}</text>
+                  {% endfor %}
+                  {% with {group: group} only %}
+                    {% for row in group %}<text>{{ loop.parent is defined }}</text>{% endfor %}
+                  {% endwith %}
+                  {% include 'stick:isolated' with {loop: loop, group: group} only %}
+                {% endfor %}</panel>
+                """,
+            "stick:isolated", """
+                {% for row in group %}<text>{{ loop.parent.loop.index }} via explicit include</text>{% endfor %}
+                """
+        );
+        var rows=new TemplateEngine(assets::get).render("stick:labels",Map.of(
+            "groups",List.of(List.of("oak"),List.of("birch")),"secret","private","loop",Map.of("index",99))).children();
+        equal(List.of("1.1: oak / false", "false", "1 via explicit include",
+            "2.1: birch / false", "false", "2 via explicit include"), rows.stream().map(Node::text).toList());
+        equal("false",new TemplateEngine(id->"<t>{% for item in rows %}{{ loop.parent is defined }}{% endfor %}</t>")
+            .render("stick:outer",Map.of("rows",List.of("oak"),"loop",Map.of("index",99))).text());
+        equal("1.1.1",new TemplateEngine(id->"""
+            <t>{% for a in rows %}{% for b in rows %}{% for c in rows %}
+            {{ loop.parent.loop.parent.loop.index }}.{{ loop.parent.loop.index }}.{{ loop.index }}
+            {% endfor %}{% endfor %}{% endfor %}</t>
+            """).render("stick:three",Map.of("rows",List.of("oak"))).text());
     }
 
     private static void scopedComposition() {

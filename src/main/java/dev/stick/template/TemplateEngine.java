@@ -13,6 +13,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.SequencedMap;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.regex.Matcher;
@@ -366,13 +367,23 @@ public final class TemplateEngine {
         }
     }
 
+    /** Marker for engine-created iteration metadata; a model map cannot impersonate it. */
+    private static final class IterationInfo extends java.util.AbstractMap<String,Object> {
+        private final Map<String,Object> fields;
+        private IterationInfo(Map<String,Object> fields) { this.fields=fields; }
+        @Override public Object get(Object key) { return fields.get(key); }
+        @Override public boolean containsKey(Object key) { return fields.containsKey(key); }
+        @Override public int size() { return fields.size(); }
+        @Override public Set<Entry<String,Object>> entrySet() { return fields.entrySet(); }
+    }
+
     private void renderIteration(Loop loop, Object key, Object value, int i, int length, Scope scope,
                                  RenderContext ctx, Map<String, List<Block>> overrides, BlockCursor cursor) {
         ctx.step(loop.loc);
         Map<String, Object> bindings = new HashMap<>(4);
         if (loop.key != null) bindings.put(loop.key, key);
         bindings.put(loop.name, value);
-        bindings.put("loop", Map.of(
+        Map<String,Object> metadata = Map.of(
             "index", BigDecimal.valueOf(i + 1),
             "index0", BigDecimal.valueOf(i),
             "revindex", BigDecimal.valueOf(length - i),
@@ -380,7 +391,15 @@ public final class TemplateEngine {
             "length", BigDecimal.valueOf(length),
             "first", i == 0,
             "last", i + 1 == length
-        ));
+        );
+        // Expose only loop metadata, not arbitrary surrounding variables.
+        Object outer = scope.get("loop");
+        if (outer instanceof IterationInfo parent) {
+            var nested = new LinkedHashMap<>(metadata);
+            nested.put("parent",Map.of("loop",parent));
+            metadata = Collections.unmodifiableMap(nested);
+        }
+        bindings.put("loop", new IterationInfo(metadata));
         renderChunks(loop.body, new Scope(bindings, scope, ctx), ctx, overrides, cursor);
     }
 

@@ -57,7 +57,7 @@ Use [Twig-style keyed loops](https://twig.symfony.com/doc/3.x/tags/for.html) to 
 {% endfor %}
 ```
 
-STICK iterates map entries in the order supplied by Java (use `LinkedHashMap` when order matters). A one-name loop yields values; two names give the string map key or zero-based list index first. `loop.revindex` and `loop.revindex0` count down from the end. Use a domain key rather than a list index for widget identity when rows can move. Both loop bindings stay local to the loop.
+STICK iterates map entries in the order supplied by Java (use `LinkedHashMap` when order matters). A one-name loop yields values; two names give the string map key or zero-based list index first. `loop.revindex` and `loop.revindex0` count down from the end. Use a domain key rather than a list index for widget identity when rows can move. Both loop bindings stay local to the loop. `loop.parent.loop.index` reads the outer iteration number for grouped lists. Unlike Twig’s full parent context, STICK exposes only engine-created loop metadata, and isolated blocks need an explicit binding to carry it across.
 
 ### Collection filters
 
