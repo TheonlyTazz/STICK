@@ -5,6 +5,7 @@
     <text>No choices</text>
   {% else %}
     {% set labels = choices | merge(overrides ?? {}) %}
+    <text key="summary">{{ choices | join(", ", " and ") }}</text>
     {% for itemId in choices | keys %}
       <button key="{{ itemId }}" action="select" arg="{{ itemId }}"
               label="{{ loop.index }} of {{ loop.length }}">{{ labels[itemId] }}</button>

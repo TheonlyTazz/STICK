@@ -26,6 +26,7 @@ public final class TemplateChecks {
         collectionTests();
         collectionFilters();
         endpointFilters();
+        joinedText();
         whitespaceControl();
         interpolationIsData();
         resourceValidation();
@@ -251,6 +252,23 @@ public final class TemplateChecks {
         equal("fallback", expressionText("empty | last ?? 'fallback'", model));
         rejects("'first' expects text", () -> expressionText("true | first", model));
         rejects("'last' expects text", () -> expressionText("22 | last", model));
+    }
+
+    private static void joinedText() {
+        var ctx = Map.of("arr", List.of("oak", "birch", "spruce"), "empty", List.of());
+        equal("oakbirchspruce", expressionText("arr | join", ctx));
+        equal("oak / birch / spruce", expressionText("arr | join(' / ')", ctx));
+        equal("oak, birch and spruce", expressionText("arr | join(', ', ' and ')", ctx));
+        equal("A + C", expressionText("{first: 'A', second: 'C'} | join(', ', ' + ')", ctx));
+        equal("only", expressionText("'only' | join('!', '?')", ctx));
+        equal("true/0//", expressionText("true | join }}/{{ 0 | join() }}/{{ missing | join }}/{{ empty | join", ctx));
+        equal("A<em>B</em>", expressionText("{a: 'A', b: '<em>B</em>'} | join()", ctx));
+        rejects("'join' separators must be text", () -> expressionText("arr | join(false)", ctx));
+        rejects("Expected", () -> expressionText("arr | join('x', 'y', 'z')", ctx));
+        rejects("derived text limit", () -> new TemplateEngine(id -> """
+            <t>{% for row in rows %}{% set a = labels | join(separator) %}{% endfor %}</t>
+            """).render("stick:quota", Map.of(
+                "rows", Collections.nCopies(32, 0), "labels", List.of("a", "b", "c"), "separator", "x".repeat(8192))));
     }
 
     private static void scopedComposition() {

@@ -4,6 +4,7 @@ import java.io.StringReader;
 import java.math.BigDecimal;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -264,6 +265,7 @@ public final class TemplateEngine {
         private int steps;
         private int valueChars;
         private int collectionEntries;
+        private int derivedChars;
         private int chunkDepth;
 
         void step(Location location) {
@@ -273,6 +275,11 @@ public final class TemplateEngine {
             if (size > MAX_DATA - collectionEntries)
                 throw loc.fail("Template render exceeds its derived collection limit");
             collectionEntries += size;
+        }
+        void deriveText(int size, Location loc) {
+            if (size > MAX_OUTPUT - derivedChars)
+                throw loc.fail("Template render exceeds its derived text limit");
+            derivedChars += size;
         }
         void append(String text, Location location, boolean raw) {
             if (output.length() + text.length() > MAX_OUTPUT) throw location.fail("Rendered template exceeds its size limit");
@@ -933,6 +940,20 @@ public final class TemplateEngine {
                     Expression right = coalesce();
                     need(")");
                     e = s -> mergeCollections(base.evaluate(s), right.evaluate(s), s.context, loc);
+                } else if (name.text.equals("join")) {
+                    Expression separator = null, last = null;
+                    if (accept("(") && !accept(")")) {
+                        separator = coalesce();
+                        if (accept(",")) last = coalesce();
+                        need(")");
+                    }
+                    Expression glue = separator, customLast = last;
+                    e = s -> {
+                        Object values = base.evaluate(s);
+                        String between = glue == null ? "" : joinSeparator(glue.evaluate(s), loc);
+                        String closing = customLast == null ? between : joinSeparator(customLast.evaluate(s), loc);
+                        return join(values, between, closing, s.context, loc);
+                    };
                 } else {
                     if (!List.of("upper", "lower", "trim", "length", "keys", "first", "last").contains(name.text))
                         throw loc.fail("Unknown template filter '" + name.text + "'");
@@ -1155,6 +1176,36 @@ public final class TemplateEngine {
             return Collections.unmodifiableList(result);
         }
         throw loc.fail("'keys' expects a list or map");
+    }
+
+    private static String joinSeparator(Object value, Location loc) {
+        if (value instanceof String text) return text;
+        throw loc.fail("'join' separators must be text");
+    }
+
+    private static String join(Object data, String separator, String closing, RenderContext ctx, Location loc) {
+        if (nil(data)) return "";
+        Collection<?> entries = switch (data) {
+            case List<?> list -> list;
+            case Map<?, ?> map -> map.values();
+            default -> List.of(data);
+        };
+        ctx.deriveCollection(entries.size(), loc);
+        var out = new StringBuilder();
+        var values = entries.iterator();
+        int remaining = entries.size();
+        while (values.hasNext()) {
+            String text = string(values.next(), loc);
+            ctx.deriveText(text.length(), loc);
+            out.append(text);
+            if (values.hasNext()) {
+                // Next item is the final one when this separator follows the second-to-last item.
+                String glue = --remaining == 1 ? closing : separator;
+                ctx.deriveText(glue.length(), loc);
+                out.append(glue);
+            }
+        }
+        return out.toString();
     }
 
     private static Object endpoint(String name, Object data, RenderContext ctx, Location loc) {

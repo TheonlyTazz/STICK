@@ -98,18 +98,21 @@ public final class StickGameTests {
             choices.put(BuiltInRegistries.ITEM.getKey(item).toString(), "Shelf " + pos.getX());
         }
         var engine = new TemplateEngine(name -> resource(test, "stick_tests/keyed_choices.stick"));
-        var rows = engine.render("stick:keyed", Map.of("choices", choices)).children();
+        var full = engine.render("stick:keyed", Map.of("choices", choices));
+        test.assertValueEqual(full.children().getFirst().text(), "Shelf 0 and Shelf 1", "Actual choices form a human-readable summary");
+        var rows = full.children().stream().filter(n -> n.tag().equals("button")).toList();
         test.assertValueEqual(rows.stream().map(n -> n.attrs().get("key")).toList(),
                 List.of("minecraft:bookshelf", "minecraft:amethyst_block"), "Key order follows the model");
         test.assertValueEqual(rows.getLast().attrs().get("arg"), "minecraft:amethyst_block",
                 "The stable registry key also becomes the action argument");
         var overrides = Map.of("minecraft:amethyst_block", "Selected shelf", "minecraft:diamond", "Not in world");
-        var relabeled = engine.render("stick:keyed", Map.of("choices", choices, "overrides", overrides)).children();
+        var relabeled = engine.render("stick:keyed", Map.of("choices", choices, "overrides", overrides)).children()
+                .stream().filter(n -> n.tag().equals("button")).toList();
         test.assertValueEqual(relabeled.size(), 2, "Labels cannot add a choice absent from the model");
         test.assertValueEqual(relabeled.getLast().text(), "Selected shelf",
                 "Display overrides apply without replacing stable registry key");
         choices.remove("minecraft:bookshelf");
-        var remaining = engine.render("stick:keyed", Map.of("choices", choices)).children().getFirst();
+        var remaining = child(engine.render("stick:keyed", Map.of("choices", choices)), "button");
         test.assertValueEqual(remaining.attrs().get("key"), "minecraft:amethyst_block",
                 "Removing an earlier entry cannot change this widget's identity");
         test.assertValueEqual(remaining.attrs().get("label"), "1 of 1", "Loop metadata reflects the updated map");
