@@ -33,7 +33,7 @@ Pass named data into a reusable widget fragment with `include … with … only`
 {% include "example:item-row" with {item: row, selectedId: selection.id} only %}
 ```
 
-Use `{% include 'example:optional/details' ignore missing with data only %}` for a deliberately optional fragment. Like [Twig](https://twig.symfony.com/doc/3.x/tags/include.html), this skips only an absent target. A present fragment still must parse and its required dependencies must exist. In development mode a newly created optional fragment is detected without editing its caller.
+Use `{% include 'example:optional/details' ignore missing with data only %}` for a deliberately optional fragment. Like [Twig](https://twig.symfony.com/doc/3.x/tags/include.html), this skips only an absent target. A present fragment still must parse and its required dependencies must exist. In development mode a newly created optional fragment is detected without editing its caller. A literal list such as `{% include ['theme:details', 'example:details'] %}` tries each entry in order. STICK does not fall back after finding a broken template, and lint still checks all present candidates.
 
 A fragment can use `{% set picked = item.id == selectedId %}` to name a derived value. Simple assignments are local to the current STICK render sequence, so loop iterations, branches, includes, and block bodies cannot write back into the caller. Map literals can use named or quoted keys. All values remain escaped or bound as data.
 

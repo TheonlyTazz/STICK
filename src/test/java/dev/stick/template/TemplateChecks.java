@@ -23,6 +23,7 @@ public final class TemplateChecks {
         withBlocks();
         scopedComposition();
         optionalIncludes();
+        includeFallbacks();
         optionalBindings();
         collectionTests();
         collectionFilters();
@@ -297,6 +298,37 @@ public final class TemplateChecks {
         assets.put("stick:addon", "{% include 'stick:root' ignore missing %}");
         rejects("Circular STICK template chain", () -> engine.validate("stick:root"));
         rejects("Circular STICK template chain", () -> engine.render("stick:root", Map.of("model", Map.of())));
+    }
+
+    private static void includeFallbacks() {
+        var assets = new HashMap<String, String>();
+        assets.put("stick:root", """
+            <panel>{% include ['theme:premium', "stick:default"] with {title: title} only %}</panel>
+            """);
+        assets.put("stick:default", "<text>D: {{ title }} / {{ hidden is defined }}</text>");
+        var engine=new TemplateEngine(assets::get);
+        var view=Map.of("title","Preview","hidden",true);
+        engine.validate("stick:root");
+        equal("D: Preview / false",engine.render("stick:root",view).children().getFirst().text());
+        assets.put("theme:premium","<text>P: {{ title }}</text>");
+        equal("P: Preview",engine.render("stick:root",view).children().getFirst().text());
+        assets.put("stick:default","<text>{% fake %}</text>");
+        equal("P: Preview",engine.render("stick:root",view).children().getFirst().text());
+        rejects("Unknown template tag",()->engine.validate("stick:root"));
+        assets.put("stick:default","<text>Safe</text>");
+        assets.put("theme:premium","<text>{% include 'theme:required' %}</text>");
+        rejects("Missing STICK template theme:required",()->engine.render("stick:root",view));
+        assets.remove("theme:premium");
+        assets.remove("stick:default");
+        rejects("No available STICK include candidate",()->engine.validate("stick:root"));
+        rejects("No available STICK include candidate",()->engine.render("stick:root",view));
+        assets.put("stick:root", "<text>A{% include ['theme:premium','stick:default'] ignore missing %}B</text>");
+        engine.validate("stick:root");
+        equal("AB",engine.render("stick:root",view).text());
+        rejects("quoted resource IDs",()->new TemplateEngine(id->"<text>{% include [chosen, 'stick:x'] %}</text>").validate("stick:root"));
+        rejects("Duplicate include candidate",()->new TemplateEngine(id->"<text>{% include ['stick:x', 'stick:x'] %}</text>").validate("stick:root"));
+        rejects("at most 8",()->new TemplateEngine(id->"<text>{% include ["+
+            String.join(",",java.util.stream.IntStream.range(0,9).mapToObj(i->"'stick:f"+i+"'").toList())+"] %}</text>").validate("stick:root"));
     }
 
     private static void scopedComposition() {

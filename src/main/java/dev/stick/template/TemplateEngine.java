@@ -48,7 +48,11 @@ public final class TemplateEngine {
     private static final List<String> RESERVED_BINDINGS = List.of("loop","true","false","null","none","and","or","not","is","defined");
     private static final Pattern RESOURCE_ARG = Pattern.compile("(['\"])([^'\"]+)\\1(?:\\s+with\\s+(.+))?", Pattern.DOTALL);
 
-    private static final Pattern INCLUDE_ARG = Pattern.compile("(['\"])([^'\"]+)\\1(?:\\s+(ignore\\s+missing))?(?:\\s+with\\s+(.+?))?(?:\\s+(only))?", Pattern.DOTALL);
+    private static final String QUOTED_ID = "(?:'[^']+'|\"[^\"]+\")";
+    private static final Pattern INCLUDE_ARG = Pattern.compile("(" + QUOTED_ID
+        + "|\\[[^\\]]{1,2048}\\])(?:\\s+(ignore\\s+missing))?(?:\\s+with\\s+(.+?))?(?:\\s+(only))?", Pattern.DOTALL);
+    private static final Pattern INCLUDE_ID = Pattern.compile(QUOTED_ID);
+    private static final int MAX_INCLUDE_CANDIDATES = 8;
     private static final Pattern WITH = Pattern.compile("(.+?)(?:\\s+(only))?", Pattern.DOTALL);
     private static final Pattern PARENT_CALL = Pattern.compile("parent\\s*\\(\\s*\\)");
     private static final Pattern SET = Pattern.compile("([A-Za-z_][A-Za-z0-9_]{0,63})\\s*=\\s*(.+)", Pattern.DOTALL);
@@ -120,7 +124,7 @@ public final class TemplateEngine {
         int depth=0;
         for(var chunk:chunks) {
             int next=switch(chunk) {
-                case Include include -> validateChain(include.id,stack,validated,include.loc,include.optional);
+                case Include include -> validateInclude(include,stack,validated);
                 case Block block -> validateIncludes(block.body,stack,validated);
                 case WithScope with -> validateIncludes(with.body,stack,validated);
                 case Loop loop -> Math.max(validateIncludes(loop.body,stack,validated),validateIncludes(loop.empty,stack,validated));
@@ -130,6 +134,20 @@ public final class TemplateEngine {
             depth=Math.max(depth,next);
         }
         return depth;
+    }
+
+    private int validateInclude(Include include, ArrayDeque<String> stack, Map<String,Integer> validated) {
+        int depth=0;
+        for(String id:include.ids) {
+            depth=Math.max(depth,validateChain(id,stack,validated,include.loc,true));
+        }
+        if(depth==0 && !include.optional) throw missingInclude(include);
+        return depth;
+    }
+
+    private static TemplateException missingInclude(Include include) {
+        return include.loc.fail(include.ids.size()==1 ? "Missing STICK template " + include.ids.getFirst()
+            : "No available STICK include candidate: " + include.ids);
     }
 
     public void clearCache() { cache.clear(); }
@@ -151,7 +169,7 @@ public final class TemplateEngine {
     private record Value(Location loc, Expression expression) implements Chunk {}
     private record If(Location loc, Expression guard, List<Chunk> yes, List<Chunk> no) implements Chunk {}
     private record Loop(Location loc, String key, String name, Expression items, List<Chunk> body, List<Chunk> empty) implements Chunk {}
-    private record Include(Location loc, String id, Expression with, boolean only, boolean optional) implements Chunk {}
+    private record Include(Location loc, List<String> ids, Expression with, boolean only, boolean optional) implements Chunk {}
     private record WithScope(Location loc, Expression values, boolean only, List<Chunk> body) implements Chunk {}
     private record SetValue(Location loc, String name, Expression value) implements Chunk {}
     private record Block(Location loc, String name, List<Chunk> body) implements Chunk {}
@@ -422,10 +440,15 @@ public final class TemplateEngine {
                         }
                     }
                     case Include include -> {
-                        Document target=documentOrNull(include.id);
-                        if(target!=null) renderDocument(include.id, target,
+                        Document target=null;
+                        for(String id:include.ids) {
+                            ctx.step(loc);
+                            target=documentOrNull(id);
+                            if(target!=null)break;
+                        }
+                        if(target!=null) renderDocument(target.id, target,
                             scoped(scope, include.with, include.only, loc, "Include 'with'"), ctx);
-                        else if(!include.optional) throw loc.fail("Missing STICK template " + include.id);
+                        else if(!include.optional) throw missingInclude(include);
                     }
                     case WithScope with -> renderChunks(with.body,
                         scoped(scope, with.values, with.only, loc, "'with'"), ctx, overrides, cursor);
@@ -659,10 +682,10 @@ public final class TemplateEngine {
                             }
                             case "include" -> {
                                 Matcher m = INCLUDE_ARG.matcher(args);
-                                if (!m.matches()) throw t.loc.fail("Expected: include \"namespace:path\" [ignore missing] [with expression] [only]");
-                                String path = resource(m.group(2), t.loc);
-                                var with = m.group(4) == null ? null : expression(m.group(4), t.loc);
-                                body.add(new Include(t.loc, path, with, m.group(5) != null, m.group(3) != null));
+                                if (!m.matches()) throw t.loc.fail("Expected: include resource or literal list [ignore missing] [with expression] [only]");
+                                List<String> paths = includeIds(m.group(1), t.loc);
+                                var with = m.group(3) == null ? null : expression(m.group(3), t.loc);
+                                body.add(new Include(t.loc, paths, with, m.group(4) != null, m.group(2) != null));
                             }
                             case "with" -> {
                                 Expression values = null;
@@ -743,6 +766,21 @@ public final class TemplateEngine {
         }
 
         private Token token() { return tokens.get(Math.min(index, tokens.size() - 1)); }
+
+        private static List<String> includeIds(String selection, Location loc) {
+            if(!selection.startsWith("["))return List.of(resource(selection.substring(1,selection.length()-1),loc));
+            String[] options=selection.substring(1,selection.length()-1).split(",",-1);
+            if(options.length>MAX_INCLUDE_CANDIDATES)throw loc.fail("Include supports at most " + MAX_INCLUDE_CANDIDATES + " candidates");
+            var ids=new ArrayList<String>(options.length);
+            for(String option:options) {
+                String literal=option.strip();
+                if(!INCLUDE_ID.matcher(literal).matches())throw loc.fail("Include candidates must be quoted resource IDs");
+                String id=resource(literal.substring(1,literal.length()-1),loc);
+                if(ids.contains(id))throw loc.fail("Duplicate include candidate '" + id + "'");
+                ids.add(id);
+            }
+            return List.copyOf(ids);
+        }
 
         private static String resource(String id, Location loc) {
             try { return requireId(id); }

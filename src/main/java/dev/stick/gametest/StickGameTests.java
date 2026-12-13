@@ -97,9 +97,14 @@ public final class StickGameTests {
             var item = test.getBlockState(pos).getBlock().asItem();
             choices.put(BuiltInRegistries.ITEM.getKey(item).toString(), "Shelf " + pos.getX());
         }
-        var engine = new TemplateEngine(name -> "stick:keyed".equals(name) ? resource(test, "stick_tests/keyed_choices.stick") : null);
+        var engine = new TemplateEngine(name -> switch(name) {
+            case "stick:keyed" -> resource(test, "stick_tests/keyed_choices.stick");
+            case "stick:optional/label" -> resource(test, "stick_tests/fallback_label.stick");
+            default -> null;
+        });
         var full = engine.render("stick:keyed", Map.of("choices", choices));
         test.assertValueEqual(full.children().getFirst().text(), "Shelf 0 and Shelf 1", "Actual choices form a human-readable summary");
+        test.assertValueEqual(full.children().getLast().text(), "Default prompt", "A missing preferred fragment uses the packaged fallback");
         var rows = full.children().stream().filter(n -> n.tag().equals("button")).toList();
         test.assertValueEqual(rows.stream().map(n -> n.attrs().get("key")).toList(),
                 List.of("minecraft:bookshelf", "minecraft:amethyst_block"), "Key order follows the model");
