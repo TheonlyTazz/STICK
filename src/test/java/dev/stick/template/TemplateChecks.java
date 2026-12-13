@@ -27,6 +27,7 @@ public final class TemplateChecks {
         optionalIncludes();
         includeFallbacks();
         optionalBindings();
+        conditionalValues();
         collectionTests();
         collectionFilters();
         endpointFilters();
@@ -438,6 +439,25 @@ public final class TemplateChecks {
         rejects("Duplicate map key", () -> new TemplateEngine(id -> "<t>{{ {a: 1, 'a': 2}.a }}</t>").render("stick:map",Map.of()));
         rejects("set name", () -> new TemplateEngine(id -> "<t>{% set loop = 1 %}</t>").render("stick:set",Map.of()));
         rejects("set name", () -> new TemplateEngine(id -> "<t>{% set bad = %}</t>").render("stick:set",Map.of()));
+    }
+
+    private static void conditionalValues() {
+        var ctx = Map.<String, Object>of("ready", true, "caption", "A < B");
+        equal("A < B", expressionText("ready ? caption : 'Waiting'", ctx));
+        equal("Waiting", expressionText("missing ? caption : 'Waiting'", ctx));
+        equal("ok", expressionText("true ? 'ok' : (4 > 'x')", ctx));
+        equal("ok", expressionText("false ? (4 > 'x') : 'ok'", ctx));
+        equal("yes", expressionText("missing ?? true ? 'yes' : 'no'", ctx));
+        equal("no", expressionText("false ?? true ? 'yes' : 'no'", ctx));
+        equal("inner", expressionText("true ? false ? 'unselected' : 'inner' : 'outer'", ctx));
+        equal("inner", expressionText("false ? 'outer' : (true ? 'inner' : 'unselected')", ctx));
+        equal("tail", expressionText("false ? true : false ? 'head' : 'tail'", ctx));
+        equal("A < B", expressionText("{label: ready ? caption : 'empty'}.label", ctx));
+        equal("one", expressionText("cycle(ready ? ['one'] : [], 0)", ctx));
+        equal("a", expressionText("'A' | replace(ready ? {A:'a'} : {})", ctx));
+        rejects("Expected ':'", () -> expressionText("true ? 'yes'", ctx));
+        rejects("expression value", () -> expressionText("true ? : 'no'", ctx));
+        rejects("expression value", () -> expressionText("true ? 'yes' :", ctx));
     }
 
     private static void optionalBindings() {

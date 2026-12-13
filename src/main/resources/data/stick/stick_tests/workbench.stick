@@ -4,5 +4,5 @@
   {% else %}
     <text>No item selected</text>
   {% endif %}
-  <button class="preview" action="select" disabled="{{ not hasItem }}">Select</button>
+  <button class="preview" action="select" disabled="{{ not hasItem }}" label="{{ hasItem ? 'Select item' : 'No item to select' }}">Select</button>
 </panel>

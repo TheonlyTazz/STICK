@@ -924,8 +924,21 @@ public final class TemplateEngine {
         }
 
         Expression parse() {
-            Expression expr = coalesce();
+            Expression expr = conditional();
             if (head().kind != ExprKind.END) throw loc.fail("Unexpected expression token '" + head().text + "'");
+            return expr;
+        }
+
+        // A complete conditional binds below coalescing. Consecutive expressions associate left.
+        private Expression conditional() {
+            Expression expr = coalesce();
+            while (accept("?")) {
+                Expression guard = expr;
+                Expression yes = conditional();
+                need(":");
+                Expression no = coalesce();
+                expr = scope -> truth(guard.evaluate(scope)) ? yes.evaluate(scope) : no.evaluate(scope);
+            }
             return expr;
         }
 
@@ -998,7 +1011,7 @@ public final class TemplateEngine {
                 Expression base = e;
                 if (name.text.equals("default")) {
                     need("(");
-                    Expression fallback = coalesce();
+                    Expression fallback = conditional();
                     need(")");
                     e = s -> {
                         Object value = base.evaluate(s);
@@ -1006,19 +1019,19 @@ public final class TemplateEngine {
                     };
                 } else if (name.text.equals("merge")) {
                     need("(");
-                    Expression right = coalesce();
+                    Expression right = conditional();
                     need(")");
                     e = s -> mergeCollections(base.evaluate(s), right.evaluate(s), s.context, loc);
                 } else if (name.text.equals("replace")) {
                     need("(");
-                    Expression replacements = coalesce();
+                    Expression replacements = conditional();
                     need(")");
                     e = scope -> replace(base.evaluate(scope), replacements.evaluate(scope), scope.context, loc);
                 } else if (name.text.equals("join")) {
                     Expression separator = null, last = null;
                     if (accept("(") && !accept(")")) {
-                        separator = coalesce();
-                        if (accept(",")) last = coalesce();
+                        separator = conditional();
+                        if (accept(",")) last = conditional();
                         need(")");
                     }
                     Expression glue = separator, customLast = last;
@@ -1052,7 +1065,7 @@ public final class TemplateEngine {
                         return obj instanceof Map<?, ?> map ? binding(map, field.text) : Missing.VALUE;
                     };
                 } else if (accept("[")) {
-                    Expression selector = coalesce();
+                    Expression selector = conditional();
                     need("]");
                     e = s -> {
                         Object obj = base.evaluate(s), key = selector.evaluate(s);
@@ -1074,7 +1087,7 @@ public final class TemplateEngine {
             if (accept("{")) return mapLiteral();
             if (accept("[")) return listLiteral();
             if (accept("(")) {
-                Expression inner = coalesce();
+                Expression inner = conditional();
                 need(")");
                 return inner;
             }
@@ -1089,9 +1102,9 @@ public final class TemplateEngine {
                     case "null", "none" -> ignored -> null;
                     case "cycle" -> {
                         if (!accept("(")) yield scope -> scope.get("cycle");
-                        Expression values = coalesce();
+                        Expression values = conditional();
                         need(",");
-                        Expression position = coalesce();
+                        Expression position = conditional();
                         need(")");
                         yield scope -> cycle(values.evaluate(scope), position.evaluate(scope), loc);
                     }
@@ -1107,7 +1120,7 @@ public final class TemplateEngine {
             if (!accept("]")) {
                 while (true) {
                     if (entries.size()==64) throw loc.fail("List literal supports at most 64 items");
-                    entries.add(coalesce());
+                    entries.add(conditional());
                     if (accept("]")) break;
                     need(",");
                     if (accept("]")) break;
@@ -1136,7 +1149,7 @@ public final class TemplateEngine {
                     String name = key.kind == ExprKind.TEXT ? (String) key.value : key.text;
                     if (name.length() > 256) throw loc.fail("Map key is too long");
                     need(":");
-                    if (fields.putIfAbsent(name, coalesce()) != null) throw loc.fail("Duplicate map key '" + name + "'");
+                    if (fields.putIfAbsent(name, conditional()) != null) throw loc.fail("Duplicate map key '" + name + "'");
                     if (accept("}")) break;
                     need(",");
                     if (accept("}")) break;
@@ -1213,7 +1226,7 @@ public final class TemplateEngine {
                 } else if (ch == '?' && i < text.length() && text.charAt(i) == '?') {
                     i++;
                     out.add(new ExprToken(ExprKind.SYMBOL, "??", null));
-                } else if ("()[]{}:,.!=<>|".indexOf(ch) >= 0) {
+                } else if ("()[]{}:,.!=<>|?".indexOf(ch) >= 0) {
                     if ("!=<>".indexOf(ch) >= 0 && i < text.length() && text.charAt(i) == '=') i++;
                     out.add(new ExprToken(ExprKind.SYMBOL, text.substring(start, i), null));
                 } else throw loc.fail("Unsupported character in expression: '" + ch + "'");

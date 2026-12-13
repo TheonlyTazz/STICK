@@ -62,6 +62,8 @@ public final class StickGameTests {
         Node empty = engine.render(FIXTURE, view(inventory.getItem(0)));
         test.assertTrue(empty.children().stream().noneMatch(n -> n.tag().equals("item-icon")),
                 "Empty inventory must not render an icon");
+        test.assertValueEqual(child(empty, "button").attrs().get("label"), "No item to select",
+                "The empty selection explains why the button cannot be used");
         test.assertValueEqual(child(empty, "button").attrs().get("disabled"), "true",
                 "The declarative selection action is disabled when the input is empty");
 
@@ -69,6 +71,8 @@ public final class StickGameTests {
         Node filled = engine.render(FIXTURE, view(inventory.getItem(0)));
         test.assertValueEqual(child(filled, "item-icon").attrs().get("item"), "minecraft:enchanted_golden_apple",
                 "Rerendering must replace the empty branch with the real stack preview");
+        test.assertValueEqual(child(filled, "button").attrs().get("label"), "Select item",
+                "The accessible label updates when the inventory changes");
         test.assertValueEqual(child(filled, "button").attrs().get("disabled"), "false",
                 "The action becomes available when the inventory changes");
         test.succeed();

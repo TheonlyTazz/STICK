@@ -71,6 +71,8 @@ Use [`replace`](https://twig.symfony.com/doc/3.x/filters/replace.html) to fill n
 
 An optional model binding can use `{{ caption ?? 'Untitled' }}`. This replaces missing or null values without replacing `false`, zero, or empty text. `is defined` tests whether a binding exists, even when its value is null. Use `is empty` or `is iterable` to distinguish a supplied list or map from missing or scalar data. Zero and whitespace-only strings are not empty. Use parentheses around fallbacks mixed with boolean expressions if you share templates with older Twig versions; STICK follows the [lower precedence documented for Twig 4](https://twig.symfony.com/doc/3.x/operators_precedence.html).
 
+For one inline label or attribute, use a [conditional expression](https://twig.symfony.com/doc/3.x/templates.html#other-operators): `selected ? 'active' : 'muted'`. STICK requires both branches, only evaluates the chosen one, and binds it below `??`. Parenthesize nested conditionals for clarity. Use an `if` block when the structure, not just a value, should change.
+
 Malformed widget markup in an included fragment reports the originating template, line and column when it can be mapped to the reported token. A failed development reload keeps the last good UI and shows the diagnostic in-game.
 
 ### Template and style contracts
