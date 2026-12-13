@@ -10,7 +10,7 @@ public final class DemoResourceChecks {
         var entry=Map.of("id","minecraft:enchanted_golden_apple","name","Enchanted Golden Apple");
         var data=new LinkedHashMap<String,Object>();
         data.put("alias","@gap");data.put("query","apple");data.put("matchesCount",1);
-        data.put("matches",List.of(entry));data.put("selected",entry);
+        data.put("matches",List.of(entry));data.put("selected",entry); data.put("page",Map.of("pages",1));
         data.put("canSave",true);data.put("savedCount",0);data.put("message","");
         var engine=new TemplateEngine(id->read(id,".stick"));
         var tree=engine.render("stick:demo/alias",data);
@@ -36,7 +36,14 @@ public final class DemoResourceChecks {
         var active=engine.render("stick:demo/map",Map.of("selected",west,"shelves",List.of(east,west),"activeCount",1,"blockedCount",1));
         assertValue(tone(active,"ACTIVE").equals("good"),"changing shelf updates the status tone");
         assertValue(find(active,"west").attrs().get("selected").equals("true"),"shelf list stays in sync");
-        System.out.println("STICK: 13 bundled demo asset checks passed");
+        data.put("query","slab");data.put("matches",List.of(entry));data.put("matchesCount",51);
+        data.put("page",Map.of("first",49,"last",51,"pages",5,"previous",true,"next",false,"revision",9));
+        var lastPage=engine.render("stick:demo/alias",data);
+        assertValue(contains(lastPage,"49–51 of 51"),"pager shows the real result range");
+        assertValue(find(lastPage,"previous").attrs().get("disabled").equals("false"),"last page can go backward");
+        assertValue(find(lastPage,"next").attrs().get("disabled").equals("true"),"last page cannot advance");
+        assertValue(find(lastPage,"results-9")!=null,"page revision resets the list's scroll identity");
+        System.out.println("STICK: 17 bundled demo asset checks passed");
     }
     private static String read(String id,String suffix){
         var parts=id.split(":");

@@ -2,6 +2,7 @@ package dev.stick.client;
 
 import dev.stick.Stick;
 import dev.stick.demo.AliasBook;
+import dev.stick.demo.CatalogPager;
 import net.minecraft.client.Minecraft;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -53,36 +54,37 @@ public final class StickClient {
     }
     private static final class Demo {
         final AliasBook book;
-        final List<Entry> all;
+        final CatalogPager<Entry> items;
         String alias="",query="apple",message="";
         Entry selected;
         Demo(AliasBook book) {
             this.book=book;
-            all=BuiltInRegistries.ITEM.stream().filter(item->!item.getDefaultInstance().isEmpty())
+            List<Entry> all=BuiltInRegistries.ITEM.stream().filter(item->!item.getDefaultInstance().isEmpty())
                     .map(item->new Entry(BuiltInRegistries.ITEM.getKey(item).toString(),new ItemStack(item).getHoverName().getString()))
                     .sorted(Comparator.comparing(Entry::label,String.CASE_INSENSITIVE_ORDER).thenComparing(Entry::id)).toList();
-        }
-        private List<Entry> matches() {
-            String[] words=query.strip().toLowerCase(Locale.ROOT).split("\\s+");
-            return all.stream().filter(e->Arrays.stream(words).allMatch(e.search::contains)).limit(40).toList();
+            items=new CatalogPager<>(all,Entry::search,12);
+            items.search(query);
         }
         Map<String,?> snapshot() {
             var out=new LinkedHashMap<String,Object>();
-            var matches=matches();
-            out.put("alias",alias);out.put("query",query);out.put("matches",matches.stream().map(Entry::data).toList());
-            out.put("matchesCount",matches.size());out.put("selected",selected==null?null:selected.data);
+            var page=items.view();
+            out.put("alias",alias);out.put("query",query);out.put("matches",page.rows().stream().map(Entry::data).toList());
+            out.put("matchesCount",page.total());out.put("selected",selected==null?null:selected.data);
+            out.put("page",Map.of("first",page.first(),"last",page.last(),"number",page.number(),"pages",page.pages(),
+                    "previous",page.hasPrevious(),"next",page.hasNext(),"revision",page.revision()));
             out.put("canSave",selected!=null&&AliasBook.validAlias(alias));
             out.put("message",message);out.put("savedCount",book.aliases().size());
             return out;
         }
         StickUi.Controller controller(){
             return new StickUi.Controller(this::snapshot,Map.of(
-                    "alias",value->{alias=value;message="";},"query",value->{query=value;message="";}),
-                    Map.of("pickItem",this::pick,"saveAlias",arg->save(),"reload",arg->{
+                    "alias",value->{alias=value;message="";},"query",value->{query=value;items.search(value);message="";}),
+                    Map.of("pickItem",this::pick,"saveAlias",arg->save(),
+                           "previousPage",arg->items.move(-1),"nextPage",arg->items.move(1),"reload",arg->{
                         if(Minecraft.getInstance().screen instanceof StickScreen s)s.reloadAssets();
                     }));
         }
-        private void pick(String id) { selected=matches().stream().filter(e->e.id.equals(id)).findFirst().orElse(selected);message=""; }
+        private void pick(String id) { selected=items.view().rows().stream().filter(e->e.id.equals(id)).findFirst().orElse(selected);message=""; }
         private void save() {
             if(selected==null || !AliasBook.validAlias(alias))return;
             try {

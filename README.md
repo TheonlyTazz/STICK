@@ -69,6 +69,8 @@ STICK iterates map entries in the order supplied by Java (use `LinkedHashMap` wh
 
 Use [`slice`](https://twig.symfony.com/doc/3.x/filters/slice.html) for a bounded page or preview: `rows | slice(offset, 12)`. Starts are zero-based; negative starts count back from the end. Omit length (or pass null) to take the rest, or pass a negative length to omit entries at the end. STICK always preserves ordered map keys, and text slices count Unicode code points. A missing input produces an empty list. Collection slices are independent immutable results.
 
+The alias demo pages the full registry search instead of truncating it. It reports the real matching range, keeps the selected item while you refine a search, and only sends one page of rows to the template. The live search and page navigation are controller actions, while STICK handles declarative button state and focus.
+
 ### Containment tests
 
 Use [`in` and `not in`](https://twig.symfony.com/doc/3.x/templates.html#containment-operators) for checks such as `itemId in allowedItems`. This checks list elements, map values, or a case-sensitive text substring. For map keys, use `itemId in (items | keys)`. STICK doesn't use PHP coercion: text, booleans and numbers don't match each other, and text containment requires a text needle. Numeric decimals of the same value compare equal. Missing collections have no members. The tests inform UI state, not server permissions.

@@ -5,8 +5,16 @@
 {% endblock %}
 {% block content %}
   {% include "stick:demo/fields" with {alias: alias, query: query} only %}
-  <text class="muted">{{ matchesCount }} matching items</text>
-  <scroll-list class="results" key="results">
+  {% if page.pages > 1 %}
+    <row class="footer">
+      <button class="secondary" action="previousPage" key="previous" disabled="{{ not page.previous }}" label="Previous result page">Prev</button>
+      <text class="muted">{{ page.first }}–{{ page.last }} of {{ matchesCount }}</text>
+      <button class="secondary" action="nextPage" key="next" disabled="{{ not page.next }}" label="Next result page">Next</button>
+    </row>
+  {% else %}
+    <text class="muted">{{ matchesCount }} matching items</text>
+  {% endif %}
+  <scroll-list class="results" key="results-{{ page.revision ?? 0 }}">
     {% for item in matches %}
       {% include "stick:demo/item-row" with {item: item, selectedId: selected.id} only %}
     {% else %}
