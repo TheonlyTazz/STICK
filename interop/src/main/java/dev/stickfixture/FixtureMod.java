@@ -19,7 +19,7 @@ import java.util.LinkedHashMap;
 @EventBusSubscriber(modid=FixtureMod.ID,value=Dist.CLIENT)
 public final class FixtureMod {
     public static final String ID="stickfixture";
-    private static boolean queued, heroQueued, dossierQueued;
+    private static boolean queued, heroQueued, dossierQueued, attendantQueued;
     private static String windowsQueued;
     private static String settingsTheme;
     private static final String[] KEYS={"WEST","CENTER","EAST"};
@@ -42,11 +42,15 @@ public final class FixtureMod {
             .then(Commands.literal("palette").executes(c->{settingsTheme="stickfixture:modern";return 1;}))
             .then(Commands.literal("windows").executes(c->{windowsQueued="stickfixture:inventory";return 1;})
                 .then(Commands.literal("glass").executes(c->{windowsQueued="stickfixture:glass";return 1;})))
+            .then(Commands.literal("attendant").executes(c->{attendantQueued=true;return 1;}))
             .then(Commands.literal("dossier").executes(c->{dossierQueued=true;return 1;}))
             .then(Commands.literal("hero").executes(c->{heroQueued=true;return 1;})));
     }
     @SubscribeEvent public static void tick(ClientTickEvent.Post event) {
-        if(dossierQueued) {
+        if(attendantQueued) {
+            attendantQueued=false;
+            ArchiveAttendant.open();
+        } else if(dossierQueued) {
             dossierQueued=false;
             ArtifactDossier.open();
         } else if (windowsQueued!=null) {

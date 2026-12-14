@@ -42,3 +42,13 @@ tag, craft, or substitute for native authoritative `Slot`s.
 ```twig
 {% include 'stick:widgets/recipe-grid' with {ingredients: rows, result: outputId} only %}
 ```
+
+## Native model widget adapters
+
+`NativePreviews.item(() -> stack, 4)` and
+`NativePreviews.entity(() -> livingPreview, 60)` produce read-only
+`StickUi.CustomWidget`s. Register them under a namespaced ID. They never spawn or
+tick an entity, set inventory data, or do server I/O. Only a client controller
+may supply an entity; a template cannot create or resolve one by arbitrary ID.
+The optional `/stickinterop attendant` fixture renders an allay that is held
+only as a preview object; **Open the Archive** goes back to the item exhibit.

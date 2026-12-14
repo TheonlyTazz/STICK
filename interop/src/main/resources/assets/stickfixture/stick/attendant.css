@@ -1,0 +1,8 @@
+.attendant-card { width: 290px; padding: 10px; gap: 7px; backdrop-color: #0c1717b8; background-color: #172525; border-width: 1px; border-color: #876f56; }
+.attendant-card text { color: #e8dfc7; }
+.attendant-card .eyebrow { color: #d3aa76; }
+.attendant-card .exhibit { gap: 8px; height: 80px; }
+.attendant-card .window { width: 86px; height: 80px; border-width: 1px; border-color: #638284; background-color: #243939; }
+.attendant-card .copy { gap: 5px; }
+.attendant-card button { height: 20px; background-color: #314b4a; border-color: #638284; }
+.attendant-card button:focus, .attendant-card button:hover { border-color: #e6bd77; }

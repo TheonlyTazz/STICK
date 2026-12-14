@@ -1,0 +1,11 @@
+<panel class="attendant-card">
+  <text class="eyebrow">THE RESONANCE ARCHIVE / LIVING EXHIBIT</text>
+  <row class="exhibit">
+    <widget key="attendant-model" class="window" type="stickfixture:allay" />
+    <column class="copy">
+      <text class="title">The Attendant</text>
+      <text wrap="true" max-lines="4">Even when the shelves go quiet, someone keeps an ear out for a dropped shard.</text>
+      <button key="return" action="return">Open the Archive</button>
+    </column>
+  </row>
+</panel>

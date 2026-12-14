@@ -5,7 +5,7 @@
   </row>
   <row class="work">
     <column class="chamber">
-      <text class="muted" text-key="stickfixture.resonator.chamber">Resonance chamber</text>
+      <text class="muted" text-key="stickfixture.resonator.chamber">Chamber</text>
       <row class="slots">
         <menu-slot key="input-slot" bind="input" />
         <column class="conversion">
@@ -21,10 +21,10 @@
       {% endif %}
     </column>
     <column class="controls">
-      <text class="muted" text-key="stickfixture.resonator.controls">Resonance profile</text>
+      <text class="muted" text-key="stickfixture.resonator.controls">Profile</text>
       <row class="modes">
-        <button key="patient" action="patient" label-key="stickfixture.resonator.patient" label="Gentle" checked="{{ patient }}" />
-        <button key="quick" action="quick" label-key="stickfixture.resonator.quick" label="Pulse" checked="{{ quick }}" />
+        <button key="patient" action="patient" text-key="stickfixture.resonator.patient" checked="{{ patient }}">Gentle</button>
+        <button key="quick" action="quick" text-key="stickfixture.resonator.quick" checked="{{ quick }}">Pulse</button>
       </row>
       <text-field key="note" model="name" label-key="stickfixture.resonator.note" label="Local session note" placeholder-key="stickfixture.resonator.placeholder" placeholder="Session note..." value="{{ draft }}" max-length="30" />
     </column>
