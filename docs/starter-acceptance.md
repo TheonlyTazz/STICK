@@ -13,7 +13,11 @@ python3 tools/check-starter-exports.py build/libs/stick-0.1.0-alpha.81.jar
 Use the JAR for the release you are checking. The command regenerates both
 ZIPs, builds fresh extracted copies in a temporary directory, tests a broken
 and repaired binding, and verifies that the tray inventory GameTest ran.
-It does not launch a graphical client. Add Gradle flags such as
+It does not launch a graphical client. To test continuous lint as well, pass
+`--watch-client` before the JAR path. On a local filesystem with Gradle file
+watching, this saves a bad binding, invalid CSS, and a renamed Java action in
+one watcher session, checking that diagnostics disappear after each repair.
+Add Gradle flags such as
 `--console=plain` after the JAR path if needed.
 To test the verifier itself without running Gradle, use
 `python3 -m unittest discover -s tools`.

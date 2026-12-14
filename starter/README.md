@@ -86,8 +86,12 @@ server-authoritative actions; this starter intentionally does neither.
 
 ## Check your Java wiring without running Minecraft
 
+Like [Symfony’s Twig linter](https://symfony.com/doc/current/templates.html#linting-twig-templates),
+STICK separates syntax checks from launching the application. The starter can
+also run view-state samples against your Java registrations.
+
 Start with `./gradlew lintStickSource` (PowerShell:
-`.\\gradlew.bat lintStickSource`) or the **STICK: lint templates and CSS**
+`.\gradlew.bat lintStickSource`) or the **STICK: lint templates and CSS**
 VS Code task. It jumps to errors in the template or compiled CSS, even inside
 an included partial. It also checks inactive branches without running Java
 controller actions. Use the runtime JAR from the same release as this ZIP.
@@ -109,9 +113,24 @@ generated custom data. Try Ctrl+Space inside the value of `handler=""` on
 `<stick:action>`. Reload the VS Code window if it already had the workspace
 open before the data existed. Run **STICK: check bindings** from VS Code's
 task picker to show failures from your project in the Problems panel and
-mark their lines. The task runs on demand, not on every keystroke.
-Existing IntelliJ/Twig integrations can use
-the editor-neutral report; no native IntelliJ plugin is included.
+mark their lines. The one-shot task runs when you ask for it.
+
+For feedback on saved edits, run **STICK: watch source and bindings** instead
+of the one-shot tasks. It stays open, refreshes the Problems panel on each
+build, and can clear a diagnostic when you fix the file and save. Stop it
+with **Tasks: Terminate Task**, or press Ctrl+C in a terminal:
+
+```sh
+./gradlew lintStickSource checkStickBindings --continue --continuous --console=plain
+```
+
+On Windows use `.\gradlew.bat` in place of `./gradlew`. The two checks run
+without Minecraft. Watch mode requires Gradle’s daemon and file watching.
+Give Gradle a moment to pick up saved files. The source
+check reads compiled CSS, so compile a Sass edit before expecting a CSS
+diagnostic. After changing Gradle build files or the runtime JAR selection,
+restart the watcher. Existing IntelliJ/Twig integrations can consume the
+editor-neutral report; no native IntelliJ plugin is included.
 
 Add samples for UI states you want checked. An unexercised branch is not
 proof of valid bindings; this is not static Java analysis or a full STICK

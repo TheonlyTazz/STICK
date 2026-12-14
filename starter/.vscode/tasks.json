@@ -8,7 +8,10 @@
       "windows": {
         "command": ".\\gradlew.bat"
       },
-      "args": ["lintStickSource", "--console=plain"],
+      "args": [
+        "lintStickSource",
+        "--console=plain"
+      ],
       "problemMatcher": {
         "owner": "stick-source",
         "fileLocation": "absolute",
@@ -43,6 +46,39 @@
           "column": 3,
           "severity": 4,
           "message": 5
+        }
+      }
+    },
+    {
+      "label": "STICK: watch source and bindings",
+      "type": "shell",
+      "command": "./gradlew",
+      "windows": {
+        "command": ".\\gradlew.bat"
+      },
+      "args": [
+        "lintStickSource",
+        "checkStickBindings",
+        "--continue",
+        "--continuous",
+        "--console=plain"
+      ],
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "stick-watch",
+        "fileLocation": "absolute",
+        "pattern": {
+          "regexp": "^STICK (.+\\.(?:stick|css)):(\\d+):(\\d+): (error): (.*)$",
+          "file": 1,
+          "line": 2,
+          "column": 3,
+          "severity": 4,
+          "message": 5
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "^Change detected, executing build\\.\\.\\.$",
+          "endsPattern": "^Waiting for changes to input files\\b"
         }
       }
     }

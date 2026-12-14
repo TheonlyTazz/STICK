@@ -3,11 +3,15 @@
 import argparse
 import json
 import os
+from queue import Empty, Queue
+import re
 from pathlib import Path, PurePosixPath
 import shutil
 import stat
 import subprocess
 import tempfile
+from threading import Thread
+from time import monotonic
 import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
@@ -99,6 +103,113 @@ def check_client(project, flags):
     print("Verified client starter, editor reports, and typo recovery.", flush=True)
 
 
+def watch_flags(flags):
+    # The exported task supplies its own console mode and Gradle watch needs a daemon.
+    source = iter(flags)
+    result = []
+    for arg in source:
+        if arg == "--console":
+            next(source, None)
+        elif arg not in {"--no-daemon", "--no-continue"} and not arg.startswith("--console="):
+            result.append(arg)
+    return result
+
+
+def check_client_watch(project, flags):
+    settings = json.loads((project / ".vscode/tasks.json").read_text(encoding="utf-8"))
+    task = next(task for task in settings["tasks"] if task["label"] == "STICK: watch source and bindings")
+    matcher = task["problemMatcher"]
+    background = matcher["background"]
+    require(task["isBackground"] and background["activeOnStart"], "Watcher must match its first build")
+    starts = re.compile(background["beginsPattern"])
+    ends = re.compile(background["endsPattern"])
+    problem = re.compile(matcher["pattern"]["regexp"])
+    wrapper = project / ("gradlew.bat" if os.name == "nt" else "gradlew")
+    assets = project / "src/main/resources/assets/stickstarter/stick"
+    template, css = assets / "main.stick", assets / "main.css"
+    controller = project / "src/main/java/example/stickstarter/LanternState.java"
+    original = {path: path.read_bytes() for path in (template, css, controller)}
+    marker, registration = b'handler="apply"', b'bound.put("apply",'
+    require(original[template].count(marker) == 1 and original[controller].count(registration) == 1,
+            "The client starter must have one Apply action and one registration")
+    with subprocess.Popen([str(wrapper), *watch_flags(flags), *task["args"]], cwd=project, text=True,
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as watcher:
+        lines = Queue()
+
+        def read_output():
+            try:
+                for line in watcher.stdout:
+                    lines.put(line.rstrip())
+            finally:
+                lines.put(None)
+
+        reader = Thread(target=read_output, daemon=True)
+        reader.start()
+
+        def next_build(first=False):
+            transcript = []
+            diagnostics = []
+            started = first
+            deadline = monotonic() + (240 if first else 120)
+            try:
+                while monotonic() < deadline:
+                    line = lines.get(timeout=max(0, deadline - monotonic()))
+                    if line is None:
+                        break
+                    transcript.append(line)
+                    started |= starts.search(line) is not None
+                    if match := problem.fullmatch(line):
+                        diagnostics.append((Path(match[1]), int(match[2]), match[5]))
+                    if ends.search(line):
+                        require(started, "VS Code matcher never saw the Gradle restart")
+                        return diagnostics, "\n".join(transcript)
+            except Empty:
+                pass
+            raise ValueError("Gradle watcher did not return to the waiting state:\n" + "\n".join(transcript))
+
+        def expect_clean(first=False):
+            issues, transcript = next_build(first)
+            require(not issues and "BUILD SUCCESSFUL" in transcript,
+                    "Expected a clean watch iteration:\n" + transcript)
+
+        try:
+            expect_clean(first=True)
+            template.write_bytes(original[template].replace(marker, b'handler="aplpy"'))
+            issues, transcript = next_build()
+            line = original[template][:original[template].index(marker)].count(b"\n") + 1
+            require(any(path == template and at == line and "aplpy" in message
+                        and "Did you mean 'apply'?" in message for path, at, message in issues),
+                    "Expected the watcher to report the Apply typo:\n" + transcript)
+            template.write_bytes(original[template])
+            expect_clean()
+            css.write_bytes(b"#lantern {\n" + original[css])
+            issues, transcript = next_build()
+            require(any(path == css for path, _, _ in issues)
+                    and "STICK controller bindings passed" in transcript,
+                    "Expected a linked CSS diagnostic and an independent bindings check:\n" + transcript)
+            css.write_bytes(original[css])
+            expect_clean()
+            controller.write_bytes(original[controller].replace(registration, b'bound.put("applyNow",'))
+            issues, transcript = next_build()
+            require(any(path == template and at == line and "Unknown action 'apply'" in message
+                        for path, at, message in issues),
+                    "Expected the watcher to notice the Java registration changed:\n" + transcript)
+            controller.write_bytes(original[controller])
+            expect_clean()
+        finally:
+            watcher.stdin.close()
+            try:
+                watcher.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                watcher.kill()
+                watcher.wait(timeout=10)
+            reader.join(timeout=5)
+            for path, contents in original.items():
+                if path.read_bytes() != contents:
+                    path.write_bytes(contents)
+    print("Verified saved template, CSS, and Java errors clear in one Gradle watch session.", flush=True)
+
+
 def check_menu(project, flags):
     gradle(project, flags, "build", "runGameTestServer")
     root = ET.parse(project / "build/tray-gametest.xml").getroot()
@@ -111,6 +222,8 @@ def check_menu(project, flags):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--watch-client", action="store_true",
+                        help="Also test saving edits in a live Gradle session (requires file watching)")
     parser.add_argument("runtime", type=Path, help="Built STICK runtime JAR to install in each starter")
     parser.add_argument("gradle_args", nargs=argparse.REMAINDER, help="Extra flags for every Gradle invocation")
     options = parser.parse_args()
@@ -127,6 +240,8 @@ def main():
             (project / "libs").mkdir()
             shutil.copyfile(runtime, project / "libs/stick-runtime.jar")
             check(project, flags)
+            if name == "STICK-starter" and options.watch_client:
+                check_client_watch(project, flags)
 
 
 if __name__ == "__main__":

@@ -15,6 +15,12 @@ class StarterChecks(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
 
+    def test_watch_uses_exported_console_mode_and_daemon(self):
+        self.assertEqual(["--offline", "-I", "test.gradle"], CHECKS["watch_flags"]([
+            "--no-daemon", "--offline", "--console", "rich", "-I", "test.gradle",
+            "--console=plain", "--no-continue",
+        ]))
+
     def test_validate_archive_before_extracting(self):
         path = self.root / "STICK-starter.zip"
         unpack = CHECKS["unpack"]
