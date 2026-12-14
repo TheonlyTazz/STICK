@@ -1,0 +1,11 @@
+{% component 'stickfixture:studio-button' as action %}
+<panel class="dialog">
+  <text class="kicker">PREVIEW / SIGNAL PRESET</text>
+  <text class="headline" wrap="true" max-lines="2">{{ name }}</text>
+  <text class="body" wrap="true" max-lines="2">{{ 'Draft range: ' ~ range ~ ' blocks' }}</text>
+  <text class="body" wrap="true" max-lines="2">{{ 'Saved range: ' ~ savedRange ~ ' blocks' }}</text>
+  <row class="buttons">
+    <stick:action key="inspect-close" handler="close" caption="Back" class="quiet"/>
+    <stick:action key="inspect-discard" handler="confirm" caption="Discard draft…" class="caution" :disabled="not dirty"/>
+  </row>
+</panel>

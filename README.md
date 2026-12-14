@@ -300,3 +300,5 @@ Run `npm ci` once for tooling, then `npm run styles` to compile the checked-in d
 For live template and CSS edits, run `./gradlew runClient -PstickDevResources=<directory>`. Use the layout `<directory>/stick/demo/alias.css` (and `alias.stick`, if overriding the template). STICK checks those files while the screen is open. Use the same keys to retain typed text and focus; invalid edits display a diagnostic and leave the last valid screen active. If an edit introduces a missing include, creating that file alone now retries the reload. Use **Reload theme** to request a refresh manually.
 
 See [components and structured fragments](docs/components-and-fragments.md) for declarative component tags, shared blocks, and standalone native widget fragments.
+
+Use the [native windows guide](docs/windows.md) to add movable screens, resizing, and nested modals.

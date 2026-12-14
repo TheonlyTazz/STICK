@@ -1,0 +1,14 @@
+.dialog { padding: 9px; gap: 7px; background-color: #182b44; border-radius: 6px; }
+.dialog.warning { background-color: #31243c; }
+.dialog text, .dialog button { font-family: stickfixture:interface; color: #e8f4ff; }
+.dialog .headline { font-family: stickfixture:title; font-size: 15px; }
+.dialog .kicker { color: #97e3da; }
+.dialog.warning .kicker { color: #ffb4bc; }
+.dialog .body { color: #c3cee0; }
+.dialog .buttons { gap: 6px; }
+.dialog button { height: 23px; border-width: 1px; border-color: #6985a6; border-radius: 6px; }
+.dialog .quiet { background-color: #30425f; }
+.dialog .quiet:hover { background-color: #415875; }
+.dialog .caution { background-color: #6b4058; }
+.dialog .caution:hover { background-color: #915e78; }
+.dialog button:disabled { background-color: #303e54; color: #b7c1d1; }

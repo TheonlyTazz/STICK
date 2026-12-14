@@ -21,7 +21,7 @@ import java.util.LinkedHashMap;
 @EventBusSubscriber(modid=FixtureMod.ID,value=Dist.CLIENT)
 public final class FixtureMod {
     public static final String ID="stickfixture";
-    private static boolean queued, heroQueued;
+    private static boolean queued, heroQueued, windowsQueued;
     private static String settingsTheme;
     private static final String[] KEYS={"WEST","CENTER","EAST"};
     private static final Map<String,String> SIGNALS;
@@ -40,10 +40,14 @@ public final class FixtureMod {
             .then(Commands.literal("settings").executes(c->{settingsTheme="stickfixture:settings";return 1;}))
             .then(Commands.literal("modern").executes(c->{settingsTheme="stickfixture:glass";return 1;}))
             .then(Commands.literal("palette").executes(c->{settingsTheme="stickfixture:modern";return 1;}))
+            .then(Commands.literal("windows").executes(c->{windowsQueued=true;return 1;}))
             .then(Commands.literal("hero").executes(c->{heroQueued=true;return 1;})));
     }
     @SubscribeEvent public static void tick(ClientTickEvent.Post event) {
-        if (heroQueued) {
+        if (windowsQueued) {
+            windowsQueued=false;
+            openSettings("stickfixture:glass",true);
+        } else if (heroQueued) {
             heroQueued=false;
             new StudioHero().open();
         } else if (settingsTheme!=null) {
@@ -54,16 +58,44 @@ public final class FixtureMod {
         else if(queued) {queued=false;new FixtureMod().open();}
     }
 
-    static void openSettings(String stylesheet) {
+    static void openSettings(String stylesheet) { openSettings(stylesheet,false); }
+
+    private static void openSettings(String stylesheet,boolean windowed) {
         var settings = new SignalSettings(FMLPaths.CONFIGDIR.get().resolve("stickfixture/signal-settings.txt"));
-        StickUi.open(new StickUi.Definition(Component.literal("Signal settings"),
-            stylesheet.equals("stickfixture:glass") ? "stickfixture:glass" : "stickfixture:settings",stylesheet),
-            new StickUi.Controller(settings::view,Map.of("name",settings::editName,"range",settings::editRange),
+        var definition=new StickUi.Definition(Component.literal("Signal Workbench"),
+            stylesheet.equals("stickfixture:glass") ? "stickfixture:glass" : "stickfixture:settings",stylesheet);
+        var controller=new StickUi.Controller(()->{
+            var view=new LinkedHashMap<String,Object>(settings.view());
+            view.put("windowed",windowed);
+            return view;
+        },Map.of("name",settings::editName,"range",settings::editRange),
               Map.of("save", arg->settings.apply(), "discard", arg->settings.discard(),
+                  "inspector",arg->openInspector(settings),
                   "review", arg->{
                       var field=settings.firstError();
                       if(!field.isEmpty()) StickUi.requestFocus(Minecraft.getInstance().screen,field,"context-"+field);
-                  }),Map.of(),FixtureTemplates.STUDIO));
+                  }),Map.of(),FixtureTemplates.STUDIO);
+        if(windowed) StickUi.openWindow(definition,controller,new StickUi.WindowOptions(399,280,230,108));
+        else StickUi.open(definition,controller);
+    }
+
+    private static void openInspector(SignalSettings settings) {
+        StickUi.openModal(new StickUi.Definition(Component.literal("Draft inspector"),"stickfixture:inspector","stickfixture:window-dialog"),
+            new StickUi.Controller(settings::view,Map.of(),
+                Map.of("close",arg->StickUi.close(Minecraft.getInstance().screen),
+                       "confirm",arg->openConfirmation(settings))),
+            new StickUi.WindowOptions(256,165,190,103));
+    }
+
+    private static void openConfirmation(SignalSettings settings) {
+        StickUi.openModal(new StickUi.Definition(Component.literal("Confirm discard"),"stickfixture:confirm","stickfixture:window-dialog"),
+            new StickUi.Controller(settings::view,Map.of(),
+                Map.of("cancel",arg->StickUi.close(Minecraft.getInstance().screen),
+                       "discard",arg->{
+                           settings.discard();
+                           StickUi.close(Minecraft.getInstance().screen);
+                       })),
+            new StickUi.WindowOptions(205,121,170,103));
     }
 
     private void open() {

@@ -38,5 +38,8 @@
     <stick:action key="review-settings" handler="review" caption="Review errors" class="ghost" :disabled="not hasError"/>
     <stick:action key="save-settings" handler="save" caption="Apply changes" class="primary" :disabled="not (canSave is fixture::ready)"/>
   </row>
+  {% if windowed %}
+    <stick:action key="inspect-draft" handler="inspector" caption="Inspect draft…" class="ghost"/>
+  {% endif %}
   <text class="status" wrap="true" max-lines="2" reserve-lines="1">{{ status ? status : (dirty ? 'Unsaved changes' : 'Saved settings are up to date') }}</text>
 </panel>

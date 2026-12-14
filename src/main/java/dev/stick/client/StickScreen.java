@@ -62,7 +62,8 @@ final class StickScreen extends Screen {
     private String error = "";
     private Map<String,ReloadProbe.Digest> observed = Map.of();
     private final ReloadProbe reloadProbe;
-    private boolean dirty, pending;
+    private boolean dirty, pending, frameDirty;
+    private Node lastView;
     private int ticks;
     private record Rect(int x,int y,int w,int h) {
         boolean contains(double a,double b) {return a>=x && b>=y && a<x+w && b<y+h;}
@@ -149,6 +150,11 @@ final class StickScreen extends Screen {
                 error=compact(e);
             }
         }
+        if (frameDirty && bundle!=null && lastView!=null) {
+            frameDirty=false;
+            try {rebuild(lastView,bundle.style());}
+            catch (RuntimeException e) {error=compact(e);}
+        }
         return viewValid && bundle!=null;
     }
 
@@ -165,6 +171,8 @@ final class StickScreen extends Screen {
         try {
             var rendered=candidate.templates().render(definition.template(),controller.view().get(),controller.templateExtensions());
             rebuild(rendered,candidate.style());
+            lastView=rendered;
+            frameDirty=false;
         } finally { renderingView = false; }
     }
 
@@ -611,6 +619,8 @@ final class StickScreen extends Screen {
     }
 
     @Override public void extractRenderState(GuiGraphicsExtractor graphics,int mouseX,int mouseY,float partial) {
+        // Pointer movement reflows the most recently rendered tree without re-running controller helpers.
+        if (frameDirty && !dirty) updateView();
         if (modal && parent instanceof StickScreen behind) {
             if (behind.width!=width || behind.height!=height) {
                 behind.resize(width,height);
@@ -708,7 +718,7 @@ final class StickScreen extends Screen {
             } else if(activeHere) {
                 var path=new ArrayList<StyleSheet.Element>();
                 path.add(selected);
-                for(Box at=b.parent;at!=null;at=at.parent)path.add(at.selectors);
+                for(Box at=b.parent;at!=null;at=at.parent) if(at.node!=WINDOW_VIEWPORT)path.add(at.selectors);
                 Collections.reverse(path);
                 css=state.style.resolve(path);
             }
@@ -896,7 +906,7 @@ final class StickScreen extends Screen {
                        :WindowGeometry.move(start,dx,dy,mw,mh,width,height);
         if (!next.equals(frame)) {
             frame=next;
-            invalidateView();
+            frameDirty=true;
         }
     }
 
@@ -939,7 +949,7 @@ final class StickScreen extends Screen {
         if(key==GLFW.GLFW_KEY_ESCAPE && frameGrab!=null) {
             frame=frameGrab.initial;
             frameGrab=null;
-            invalidateView();
+            frameDirty=true;
             return true;
         }
         if(frame!=null && (event.modifiers() & (GLFW.GLFW_MOD_ALT|GLFW.GLFW_MOD_CONTROL|GLFW.GLFW_MOD_SUPER))==GLFW.GLFW_MOD_ALT) {
