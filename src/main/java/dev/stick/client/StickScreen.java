@@ -35,6 +35,8 @@ final class StickScreen extends Screen {
     private final SubmitKeys submitKeys = new SubmitKeys();
     private boolean viewValid = true;
     private Map<WidgetKey,ScrollViewport> scrollWindows=Map.of();
+    private final SequencedMap<WidgetKey,BarTarget> scrollBars=new LinkedHashMap<>();
+    private BarGrab barGrab;
     private WidgetKey pendingFocus;
     private final Map<String, ItemStack> icons = new HashMap<>();
     // Width and language are fixed for most repeated measures within one rebuild.
@@ -54,6 +56,8 @@ final class StickScreen extends Screen {
     private record Box(Node node, WidgetKey key, Rect bounds, StyleSheet.Element selectors,
                        Map<String,String> css, String visualText, WrappedText wrapped, Box parent, List<Box> children) {}
     private record WrappedText(int width, int step, List<FormattedCharSequence> lines) {}
+    private record BarTarget(Rect track,Rect hit,ScrollBar geometry) {}
+    private record BarGrab(WidgetKey key,double offsetInThumb) {}
     private record PaintState(StyleSheet style, StyleSheet.InputSelectors input,
                               Set<WidgetKey> focusWithin, List<StyleSheet.Element> path) {}
 
@@ -162,6 +166,7 @@ final class StickScreen extends Screen {
         var a=node.attrs();
         WidgetTextKeys.validate(node.tag(),a,node.text(),!node.children().isEmpty());
         TextWrap.lineLimit(node.tag(),a);
+        ScrollBar.enabled(node.tag(),a);
         var key=a.get("key");
         if(key!=null && (key.isEmpty() || key.length()>160 || !explicit.add(key)))
             throw new IllegalArgumentException("Invalid or duplicate widget key: "+key);
@@ -202,6 +207,7 @@ final class StickScreen extends Screen {
         clearWidgets();
         widgets.clear();
         widgetBoxes.clear();
+        scrollBars.clear();
         root=layout;
         installWidgets(layout,style,prev,new Rect(0,0,width,height));
         var requested = pendingFocus == null ? null : widgets.get(pendingFocus);
@@ -279,6 +285,9 @@ final class StickScreen extends Screen {
         var css=style.resolve(path(path,element(child,Set.of())));
         return Math.max(1,Math.min(available,size(css,"width",available,available)));
     }
+    private static int scrollGutter(Node n,int width,int[] in) {
+        return ScrollBar.gutter(flag(n,"scrollbar"),width-in[1]-in[3]);
+    }
     private int lineStep(Map<String,String> css) {
         return Math.max(font.lineHeight,px(css.get("font-size"),0,font.lineHeight));
     }
@@ -318,7 +327,7 @@ final class StickScreen extends Screen {
             default -> 0;
         };
         int gap=px(css.get("gap"),0,2);
-        int inner=Math.max(1,w-p[1]-p[3]);
+        int inner=Math.max(1,w-p[1]-p[3]-scrollGutter(n,w,p));
         if(horizontal(n)) {
             int[] ws=widths(n,style,ps,inner,gap);
             int remaining=inner;
@@ -345,7 +354,7 @@ final class StickScreen extends Screen {
         int[] p=insets(css);
         var wrapped=flag(n,"wrap") ? wrap(n,css,w,p,caption) : null;
         var box=new Box(n,WidgetKey.of(n.attrs().get("key"),key),new Rect(x,y,w,h),selectors,css,caption,wrapped,parent,children);
-        int gx=x+p[3], gy=y+p[0], inner=Math.max(1,w-p[1]-p[3]);
+        int gx=x+p[3], gy=y+p[0], inner=Math.max(1,w-p[1]-p[3]-scrollGutter(n,w,p));
         int gap=px(css.get("gap"),0,2);
         var ns=n.children();
         if(horizontal(n)) {
@@ -396,7 +405,20 @@ final class StickScreen extends Screen {
     private void installWidgets(Box box,StyleSheet style,Map<WidgetKey,AbstractWidget> previous,Rect clip) {
         var r=box.bounds;
         var viewport=scrollWindows.get(box.key);
-        if(viewport!=null) clip=intersection(clip,new Rect(r.x,viewport.top(),r.w,viewport.height()));
+        if(viewport!=null) {
+            var in=insets(box.css);
+            int gutter=scrollGutter(box.node,r.w,in);
+            if(gutter>0) {
+                var bar=ScrollBar.of(viewport);
+                if(bar!=null) {
+                    int edge=r.x+r.w-in[1];
+                    var track=new Rect(edge-ScrollBar.TRACK_WIDTH-ScrollBar.EDGE,bar.top(),ScrollBar.TRACK_WIDTH,bar.height());
+                    var hit=intersection(clip,new Rect(edge-gutter,bar.top(),gutter,bar.height()));
+                    if(hit.w>0 && hit.h>0) scrollBars.put(box.key,new BarTarget(track,hit,bar));
+                }
+            }
+            clip=intersection(clip,new Rect(r.x,viewport.top(),contentClipWidth(box,gutter,in),viewport.height()));
+        }
         var a=box.node.attrs();
         boolean visible=clip.encloses(r);
         boolean disabled=flag(box.node,"disabled");
@@ -604,9 +626,23 @@ final class StickScreen extends Screen {
             field.extractRenderState(g,mx,my,dt);
         }
         var viewport=scrollWindows.get(b.key);
-        if(viewport!=null) g.enableScissor(r.x,viewport.top(),r.x+r.w,viewport.top()+viewport.height());
+        if(viewport!=null) {
+            var in=insets(b.css);
+            int contentWidth=contentClipWidth(b,scrollGutter(b.node,r.w,in),in);
+            g.enableScissor(r.x,viewport.top(),r.x+contentWidth,viewport.top()+viewport.height());
+        }
         for(var child:b.children) paint(g,child,mx,my,dt,state,activeAncestor||activeHere);
-        if(viewport!=null) g.disableScissor();
+        if(viewport!=null) {
+            g.disableScissor();
+            var target=scrollBars.get(b.key);
+            if(target!=null) {
+                var t=target.track;
+                var bar=target.geometry;
+                boolean active=barGrab!=null && barGrab.key.equals(b.key) || target.hit.contains(mx,my);
+                g.fill(t.x,t.y,t.x+t.w,t.y+t.h,0xff3d3b49);
+                g.fill(t.x,bar.thumbTop(),t.x+t.w,bar.thumbTop()+bar.thumbHeight(),active?0xffffd78f:0xffae9d80);
+            }
+        }
         if(state!=null && state.path!=null)state.path.removeLast();
     }
     private static ItemStack makeStack(String item) {
@@ -623,6 +659,51 @@ final class StickScreen extends Screen {
 
     private static int brightness(int argb) {
         return ((argb>>16&255)*299+(argb>>8&255)*587+(argb&255)*114)/1000;
+    }
+
+    private static int contentClipWidth(Box box,int gutter,int[] in) {
+        return gutter==0 ? box.bounds.w : box.bounds.w-in[1]-gutter;
+    }
+
+    @Override public boolean mouseClicked(MouseButtonEvent event,boolean doubleClick) {
+        if(event.button()==GLFW.GLFW_MOUSE_BUTTON_LEFT && updateView()) {
+            for(var entry:scrollBars.reversed().entrySet()) {
+                var target=entry.getValue();
+                if(!target.hit.contains(event.x(),event.y())) continue;
+                var bar=target.geometry;
+                double grab=bar.onThumb(event.y()) ? event.y()-bar.thumbTop() : bar.thumbHeight()/2.0;
+                barGrab=new BarGrab(entry.getKey(),grab);
+                if(!bar.onThumb(event.y())) moveBar(event.y());
+                return true; // Gutter clicks can never reach an action underneath.
+            }
+        }
+        return super.mouseClicked(event,doubleClick);
+    }
+
+    @Override public boolean mouseDragged(MouseButtonEvent event,double dx,double dy) {
+        if(event.button()==GLFW.GLFW_MOUSE_BUTTON_LEFT && barGrab!=null) {
+            moveBar(event.y());
+            return true;
+        }
+        return super.mouseDragged(event,dx,dy);
+    }
+
+    @Override public boolean mouseReleased(MouseButtonEvent event) {
+        if(event.button()==GLFW.GLFW_MOUSE_BUTTON_LEFT && barGrab!=null) {
+            barGrab=null;
+            return true;
+        }
+        return super.mouseReleased(event);
+    }
+
+    private void moveBar(double y) {
+        if(!Double.isFinite(y) || !updateView() || barGrab==null) return;
+        var target=scrollBars.get(barGrab.key);
+        if(target==null) return; // Filter/resize can remove the dragged list; hold capture until release.
+        int wanted=target.geometry.offsetAt(y,barGrab.offsetInThumb);
+        if(wanted==scroll.getOrDefault(barGrab.key,0)) return;
+        scroll.put(barGrab.key,wanted);
+        invalidateView();
     }
 
     @Override public boolean mouseScrolled(double x,double y,double horizontal,double vertical) {
@@ -690,6 +771,7 @@ final class StickScreen extends Screen {
 
     @Override public void removed() {
         submitKeys.reset();
+        barGrab=null;
         super.removed();
     }
 

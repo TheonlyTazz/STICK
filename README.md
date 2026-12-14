@@ -184,6 +184,10 @@ STICK wraps the resolved text at the available GUI width using Minecraft's font,
 
 Parent-dependent input styles work during painting. For example, `.controls:focus-within button` can highlight a group when one child has native focus, while `.controls:hover button` applies as the cursor crosses the group. These styles affect painting, not widget measurement or hitboxes. Horizontal rows honor each child's minimum and maximum width and share spare space between flexible children. If declared minimums cannot fit, later content is clipped to the available space.
 
+### Make scrollable lists discoverable
+
+Add `scrollbar="true"` to a `<scroll-list>` to reserve a narrow gutter. The thumb appears only when there is overflow, tracks wheel and keyboard movement, and can be dragged or repositioned by clicking the track. The gutter stays reserved when a filter leaves fewer items, so the results do not shift sideways. It is not a Tab stop; keyboard focus still moves directly among controls. Narrow lists without room for the gutter keep their original layout.
+
 ### Scoped theme tokens
 
 Set a custom property on a parent and read it from any descendant with `var()`. Tokens use case-sensitive `--names`. They follow selector specificity on the element that declares them and inherit their computed value, so a child's override does not rewrite an alias computed on its parent.
