@@ -68,9 +68,17 @@ public final class StickUi {
      * Unknown, disabled or unreachable targets are ignored. This never activates a widget.
      */
     public static boolean requestFocus(Screen screen, String authoredKey) {
+        return requestFocus(screen, authoredKey, null);
+    }
+
+    /**
+     * As above, preferring to reveal the named ancestor region as well as the control.
+     * If the region is missing, crosses a scroll viewport, or cannot fit, reveal the control alone.
+     */
+    public static boolean requestFocus(Screen screen, String authoredKey, String regionKey) {
         if (!(screen instanceof StickScreen stick)) return false;
         var client=Minecraft.getInstance();
-        return client!=null && client.isSameThread() && client.screen==screen && stick.requestFocus(authoredKey);
+        return client!=null && client.isSameThread() && client.screen==screen && stick.requestFocus(authoredKey,regionKey);
     }
 
     /** Mark an externally updated controller dirty; call on the client thread. */

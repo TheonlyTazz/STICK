@@ -4,20 +4,29 @@ public final class FocusRequestChecks {
     public static void main(String[] args) {
         var q = new FocusRequest();
         check(q.take()==null);
-        check(!q.set(null));
-        check(!q.set(""));
-        check(!q.set(" "));
-        check(!q.set("k".repeat(161)));
-        check(q.set("root/3"));
+        check(!q.set(null,null));
+        check(!q.set("",null));
+        check(!q.set(" ",null));
+        check(!q.set("k".repeat(161),null));
+        check(q.set("root/3",null));
         var result=q.take();
-        check(result.authored() && result.value().equals("root/3"));
-        check(!result.equals(WidgetKey.of(null,"root/3")));
+        check(result.widget().authored() && result.widget().value().equals("root/3"));
+        check(!result.widget().equals(WidgetKey.of(null,"root/3")) && result.region()==null);
         check(q.take()==null);
-        check(q.set("one") && q.set("two"));
-        check(!q.set(""));
-        check(q.take().value().equals("two"));
+        check(q.set("one",null) && q.set("two",null));
+        check(!q.set("",null));
+        check(q.take().widget().value().equals("two"));
         check(q.take()==null);
-        System.out.println("STICK focus request checks passed (13 assertions)");
+        check(!q.set("field",""));
+        check(!q.set("field","x".repeat(161)));
+        check(q.set("field","group"));
+        var scoped=q.take();
+        check(scoped.widget().value().equals("field") && scoped.region().authored() && scoped.region().value().equals("group"));
+        var window=new ScrollViewport(15,50,45,65);
+        check(FocusReveal.offsets(5,35,100,java.util.List.of(window))[0]==35);
+        check(FocusReveal.offsets(5,51,100,java.util.List.of(window))==null);
+        check(FocusReveal.offsets(14,12,100,java.util.List.of(window))[0]==44);
+        System.out.println("STICK focus request checks passed (20 assertions)");
     }
     private static void check(boolean ok) {
         if(!ok) throw new AssertionError("Invalid focus request behavior");

@@ -49,7 +49,10 @@ public final class FixtureMod {
             "stickfixture:settings","stickfixture:settings"),
             new StickUi.Controller(settings::view,Map.of("name",settings::editName,"range",settings::editRange),
               Map.of("save", arg->settings.apply(), "discard", arg->settings.discard(),
-                  "review", arg->StickUi.requestFocus(Minecraft.getInstance().screen,settings.firstError()))));
+                  "review", arg->{
+                      var field=settings.firstError();
+                      if(!field.isEmpty()) StickUi.requestFocus(Minecraft.getInstance().screen,field,"context-"+field);
+                  })));
     }
 
     private void open() {

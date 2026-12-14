@@ -96,8 +96,12 @@ final class StickScreen extends Screen {
         }
         var requested = focusRequest.take();
         if (updateView() && requested != null) {
-            var widget=widgets.get(requested);
-            if (widget!=null && widget.active) focusChoice(widgetBoxes.get(widget));
+            var widget=widgets.get(requested.widget());
+            if (widget!=null && widget.active) {
+                Box target=widgetBoxes.get(widget);
+                Box region=requested.region()==null ? null : focusRegion(target,requested.region());
+                if (region==null || !revealFocus(target,region)) focusChoice(target);
+            }
         }
         if (++ticks % 10 == 0 && Assets.watchEnabled() && !pending) pollReload();
     }
@@ -118,8 +122,8 @@ final class StickScreen extends Screen {
 
     void invalidateView() { dirty = true; }
 
-    boolean requestFocus(String authoredKey) {
-        if (renderingView || !focusRequest.set(authoredKey)) return false;
+    boolean requestFocus(String authoredKey,String regionKey) {
+        if (renderingView || !focusRequest.set(authoredKey,regionKey)) return false;
         invalidateView();
         return true;
     }
@@ -877,27 +881,53 @@ final class StickScreen extends Screen {
         return false;
     }
 
+    private Box focusRegion(Box target,WidgetKey key) {
+        if (target==null) return null;
+        for (Box at=target.parent; at!=null; at=at.parent) {
+            // Moving an ancestor containing another viewport does not reveal the child inside it.
+            if (scrollWindows.containsKey(at.key)) break;
+            if (at.key.equals(key)) return at.bounds.encloses(target.bounds) ? at : null;
+        }
+        return null;
+    }
+
     private boolean focusChoice(Box next) {
         if(next==null) return false;
         var widget=widgets.get(next.key);
         if(widget==null || !widget.active) return false;
         if(widget.visible) {setFocused(widget); return true;}
-        var r=next.bounds;
+        return revealFocus(next,next);
+    }
+
+    private boolean revealFocus(Box target,Box region) {
+        var widget=widgets.get(target.key);
+        if(widget==null || !widget.active) return false;
+        var r=region.bounds;
         if(r.w<=0 || r.x<0 || (long)r.x+r.w>width) return false;
         var keys=new ArrayList<WidgetKey>();
         var windows=new ArrayList<ScrollViewport>();
-        for(Box at=next.parent;at!=null;at=at.parent) {
+        for(Box at=region.parent;at!=null;at=at.parent) {
             var viewport=scrollWindows.get(at.key);
             if(viewport==null) continue;
-            if(r.x<at.bounds.x || (long)r.x+r.w>(long)at.bounds.x+at.bounds.w) return false;
+            var in=insets(at.css);
+            int gutter=scrollGutter(at.node,at.bounds.w,in);
+            int contentWidth=contentClipWidth(at,gutter,in);
+            if(r.x<at.bounds.x || (long)r.x+r.w>(long)at.bounds.x+contentWidth) return false;
             keys.add(at.key);
             windows.add(viewport);
         }
         int[] plan=FocusReveal.offsets(r.y,r.h,height,windows);
-        if(plan==null || windows.isEmpty()) return false;
+        if(plan==null) return false;
+        boolean changed=false;
+        for(int i=0;i<plan.length;i++) if(plan[i]!=windows.get(i).offset()) {changed=true;break;}
+        if(!changed) {
+            if(!widget.visible) return false;
+            setFocused(widget);
+            return true;
+        }
         // Apply only a complete plan. Never activate a widget from navigation.
         for(int i=0;i<plan.length;i++) scroll.put(keys.get(i),plan[i]);
-        pendingFocus=next.key;
+        pendingFocus=target.key;
         invalidateView();
         try {
             updateView(); // Finish before the next key event in this frame, including Enter.

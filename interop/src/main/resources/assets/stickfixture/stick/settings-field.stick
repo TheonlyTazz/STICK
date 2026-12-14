@@ -1,5 +1,5 @@
 {% inputs field, caption, value, limit, error, errorKey = null %}
-<column class="field">
+<column class="field" key="{{ 'context-' ~ field }}">
   <text class="field-label">{{ caption }}</text>
   <text-field class="input" key="{{ field }}" model="{{ field }}" label="{{ caption }}" value="{{ value }}"
     max-length="{{ limit }}" submit="save-settings" field-error="{{ error }}"

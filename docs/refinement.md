@@ -147,3 +147,7 @@ Twig themes let authors control the space around error messages; Minecraft needs
 ### Alpha.62: explicit focus after validation
 
 [Symfony UX Live Components](https://symfony.com/bundles/ux-live-component#validating-liveprops) keeps draft values and visible errors through updates. In STICK the controller can also request one native focus move after the view refreshes. The settings demo opts in with an explicit Review errors action; it does not steal focus while typing or activate the target. Offscreen fields use the same bounded reveal planner as keyboard navigation.
+
+### Alpha.63: reveal the label and error together with the field
+
+When a controller knows the authored key of the field's containing row, it can request that region as context. Like a Symfony field row, the region can contain both a label and validation message. STICK still focuses only the field. The whole region is revealed when it fits; a screen with a missing, unrelated or oversized region falls back to revealing just the control.
