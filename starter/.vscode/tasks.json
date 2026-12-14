@@ -1,0 +1,24 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "STICK: check bindings",
+      "type": "process",
+      "command": "./gradlew",
+      "windows": { "type": "shell", "command": ".\\gradlew.bat" },
+      "args": ["checkStickBindings", "--console=plain"],
+      "problemMatcher": {
+        "owner": "stick",
+        "fileLocation": "absolute",
+        "pattern": {
+          "regexp": "^STICK (.+\\.stick):(\\d+):(\\d+): (error): (.*)$",
+          "file": 1,
+          "line": 2,
+          "column": 3,
+          "severity": 4,
+          "message": 5
+        }
+      }
+    }
+  ]
+}

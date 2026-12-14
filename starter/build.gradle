@@ -3,7 +3,7 @@ plugins {
     id 'net.neoforged.moddev' version '2.0.149'
 }
 group = 'example.stickstarter'
-version = '0.1.1'
+version = '0.1.2'
 java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 
 def packaged = fileTree('libs') { include 'stick-*.jar'; exclude 'stick-interop-*', 'stick-starter-*', '*-sources.jar' }.files
@@ -34,3 +34,26 @@ tasks.named('compileJava') {
     dependsOn('verifyStickJar')
     options.encoding = 'UTF-8'
 }
+
+sourceSets {
+    bindingChecks {
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.output
+        if (stickJar != null) {
+            compileClasspath += files(stickJar)
+            runtimeClasspath += files(stickJar)
+        }
+    }
+}
+
+def bindingCheck = tasks.register('checkStickBindings', JavaExec) {
+    group = 'verification'
+    description = 'Render starter snapshots and validate their controller wiring without launching Minecraft.'
+    dependsOn tasks.named('bindingChecksClasses')
+    classpath = sourceSets.bindingChecks.runtimeClasspath
+    mainClass = 'example.stickstarter.CheckLanternBindings'
+    args layout.buildDirectory.file('stick-bindings/report.json').get().asFile,
+         layout.buildDirectory.file('stick-bindings/stick.html-data.json').get().asFile,
+         file('src/main/resources/assets')
+}
+tasks.named('check') { dependsOn bindingCheck }

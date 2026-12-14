@@ -1,12 +1,12 @@
 license="All Rights Reserved"
 [[mods]]
 modId="stickstarter"
-version="0.1.1"
+version="0.1.2"
 displayName="STICK Starter"
 [[dependencies.stickstarter]]
 modId="stick"
 type="required"
-versionRange="[0.1.0-alpha.72,)"
+versionRange="[0.1.0-alpha.73,)"
 ordering="AFTER"
 side="CLIENT"
 [[dependencies.stickstarter]]

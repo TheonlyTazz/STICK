@@ -1,0 +1,239 @@
+package dev.stick.tool;
+
+import dev.stick.template.TemplateEngine;
+import dev.stick.template.TemplateEngine.Node;
+import dev.stick.template.TemplateEngine.SourceLocation;
+import dev.stick.template.TemplateExtensions;
+
+import java.io.PrintStream;
+import java.util.*;
+import java.util.regex.Pattern;
+
+/** Offline checks against explicit controller registrations and representative view snapshots. */
+public final class BindingLint {
+    private static final Pattern NAME=Pattern.compile("[a-zA-Z0-9_][a-zA-Z0-9_.:/-]{0,63}");
+    private static final int MAX_CASES=16,MAX_NAMES=256,MAX_PROBLEMS=64;
+
+    public enum Kind {
+        ACTION("action"), INPUT("model"), WIDGET("type"), SLOT("bind");
+        private final String attribute;
+        Kind(String attribute) { this.attribute=attribute; }
+        public String attribute() { return attribute; }
+    }
+
+    /** Derive these sets from the same registration maps passed to the live controller. */
+    public record Bindings(Set<String> actions, Set<String> inputs, Set<String> widgets, Set<String> slots) {
+        public Bindings {
+            actions=bounded(actions); inputs=bounded(inputs); widgets=bounded(widgets); slots=bounded(slots);
+        }
+        private static Set<String> bounded(Set<String> names) {
+            if(names.size()>MAX_NAMES) throw new IllegalArgumentException("Too many names in a STICK binding category");
+            var out=new TreeSet<String>();
+            for(var name:names) {
+                if(name==null || !NAME.matcher(name).matches()) throw new IllegalArgumentException("Use short identifiers for checked STICK bindings");
+                out.add(name);
+            }
+            return Collections.unmodifiableSet(out);
+        }
+        public Set<String> names(Kind kind) {
+            return switch(kind) {
+                case ACTION -> actions;
+                case INPUT -> inputs;
+                case WIDGET -> widgets;
+                case SLOT -> slots;
+            };
+        }
+    }
+
+    public record Sample(String name, Map<String,?> values, TemplateExtensions helpers) {
+        public Sample(String name,Map<String,?> values) { this(name,values,TemplateExtensions.none()); }
+        public Sample {
+            if(name==null || !NAME.matcher(name).matches()) throw new IllegalArgumentException("Use a short identifier for the sample name");
+            values=Collections.unmodifiableMap(new LinkedHashMap<>(values));
+            Objects.requireNonNull(helpers);
+        }
+    }
+
+    public record Problem(String sample, String attribute, String widgetKey, String message, String suggestion,
+                          SourceLocation source, SourceLocation definition) {}
+
+    public record Report(String template, Bindings bindings, List<String> samples, List<Problem> problems, boolean truncated) {
+        public Report {
+            samples=List.copyOf(samples); problems=List.copyOf(problems);
+        }
+        public boolean ok() {return problems.isEmpty();}
+
+        /** Stable, editor-neutral JSON; it never dumps sample model data or callback implementations. */
+        public void writeJson(PrintStream out) {
+            out.print("{\"formatVersion\":1,\"template\":"+q(template)+",\"samples\":");
+            strings(out,samples);
+            out.print(",\"truncated\":"+truncated+",\"completions\":{");
+            boolean first=true;
+            for(var kind:Kind.values()) {
+                if(!first) out.print(',');
+                first=false;
+                out.print(q(kind.attribute)+":"); strings(out,bindings.names(kind));
+            }
+            out.print("},\"problems\":[");
+            first=true;
+            for(var issue:problems) {
+                if(!first) out.print(',');
+                first=false;
+                out.print("{\"sample\":"+q(issue.sample)+",\"attribute\":"+q(issue.attribute)+",\"widgetKey\":"+q(issue.widgetKey)
+                    +",\"message\":"+q(issue.message)+",\"suggestion\":"+q(issue.suggestion)+",\"source\":");
+                location(out,issue.source);
+                out.print(",\"definition\":"); location(out,issue.definition);
+                out.print('}');
+            }
+            out.println("]}");
+        }
+    }
+
+    private BindingLint() {}
+
+    /**
+     * Render and inspect the supplied sample states. This does not execute controller actions
+     * or writers, but does evaluate template expressions and explicitly supplied pure helpers.
+     */
+    public static Report check(TemplateEngine engine,String template,Bindings bindings,List<Sample> samples) {
+        Objects.requireNonNull(engine);
+        Objects.requireNonNull(bindings);
+        samples=List.copyOf(samples);
+        if(samples.isEmpty() || samples.size()>MAX_CASES) throw new IllegalArgumentException("Supply 1–16 distinct STICK screen samples");
+        var names=new LinkedHashSet<String>();
+        for(var sample:samples) {
+            if(!names.add(sample.name)) throw new IllegalArgumentException("Duplicate STICK screen sample name: "+sample.name);
+        }
+        var issues=new ArrayList<Problem>();
+        boolean truncated=false;
+        for(var sample:samples) {
+            if(issues.size()>=MAX_PROBLEMS) { truncated=true; break; }
+            try {
+                var view=engine.renderInspected(template,sample.values,sample.helpers);
+                if(!checkNode(view,view.root(),bindings,sample.name,issues)) truncated=true;
+            } catch (IllegalArgumentException ex) {
+                var position=ex instanceof TemplateEngine.TemplateException te
+                    ? te.diagnostic().map(d->new SourceLocation(d.resourceId(),d.line(),d.column())).orElse(null):null;
+                // Do not leak data- or helper-derived exception messages to generated editor files.
+                issues.add(new Problem(sample.name,null,null,"Sample could not render. Check the template and sample model.",null,position,null));
+            }
+        }
+        return new Report(template,bindings,List.copyOf(names),issues,truncated);
+    }
+
+    private static boolean checkNode(TemplateEngine.InspectedView view,Node node,Bindings bindings,
+                                     String sample,List<Problem> issues) {
+        if(issues.size()>=MAX_PROBLEMS) return false;
+        switch(node.tag()) {
+            case "button" -> checkName(view,node,bindings,sample,issues,Kind.ACTION);
+            case "text-field" -> checkName(view,node,bindings,sample,issues,Kind.INPUT);
+            case "menu-slot" -> checkName(view,node,bindings,sample,issues,Kind.SLOT);
+            case "widget" -> {
+                checkName(view,node,bindings,sample,issues,Kind.WIDGET);
+                if(node.attrs().containsKey("action")) checkName(view,node,bindings,sample,issues,Kind.ACTION);
+            }
+            default -> {}
+        }
+        for(var child:node.children()) if(!checkNode(view,child,bindings,sample,issues)) return false;
+        return issues.size()<MAX_PROBLEMS;
+    }
+
+    private static void checkName(TemplateEngine.InspectedView view,Node node,Bindings bindings,String sample,
+                                  List<Problem> issues,Kind kind) {
+        if(issues.size()>=MAX_PROBLEMS) return;
+        String found=node.attrs().get(kind.attribute);
+        var allowed=bindings.names(kind);
+        if(found!=null && allowed.contains(found)) return;
+        String checked=safe(found);
+        String msg=found==null || found.isBlank()?"Missing '"+kind.attribute+"'"
+            :checked==null?"Invalid or unregistered '"+kind.attribute+"'"
+            :"Unknown "+kind.attribute+" '"+checked+"'";
+        var def=view.sourceOf(node);
+        var invocation=view.invocationOf(node);
+        issues.add(new Problem(sample,kind.attribute,safe(node.attrs().get("key")),msg,
+            checked==null?null:nearest(checked,allowed),invocation==null?def:invocation,invocation==null?null:def));
+    }
+
+    /** Short, unique correction only; never guess between equally plausible Java names. */
+    static String nearest(String name,Set<String> aliases) {
+        int max=name.length()<5?1:2;
+        String result=null;
+        int best=max+1;
+        for(String alias:aliases) {
+            if(Math.abs(alias.length()-name.length())>max) continue;
+            int d=distance(name,alias);
+            if(d<=max && d<best) {best=d;result=alias;}
+            else if(d==best) result=null;
+        }
+        return result;
+    }
+
+    private static int distance(String a,String b) {
+        int[] old=new int[b.length()+1], previous=new int[b.length()+1], now=new int[b.length()+1];
+        for(int j=0;j<=b.length();j++) previous[j]=j;
+        for(int i=1;i<=a.length();i++) {
+            now[0]=i;
+            for(int j=1;j<=b.length();j++) {
+                now[j]=Math.min(previous[j]+1,Math.min(now[j-1]+1,previous[j-1]+(a.charAt(i-1)==b.charAt(j-1)?0:1)));
+                if(i>1 && j>1 && a.charAt(i-1)==b.charAt(j-2) && a.charAt(i-2)==b.charAt(j-1))
+                    now[j]=Math.min(now[j],old[j-2]+1);
+            }
+            int[] tmp=old; old=previous; previous=now; now=tmp;
+        }
+        return previous[b.length()];
+    }
+
+    /** Export optional VS Code HTML custom data without installing or modifying an editor. */
+    public static void writeHtmlCustomData(PrintStream out,Bindings bindings,Map<String,Map<String,Kind>> aliases) {
+        var tags=new TreeMap<String,Map<String,Kind>>();
+        tags.put("button",Map.of("action",Kind.ACTION));
+        tags.put("text-field",Map.of("model",Kind.INPUT));
+        tags.put("widget",Map.of("type",Kind.WIDGET,"action",Kind.ACTION));
+        if(!bindings.slots.isEmpty()) tags.put("menu-slot",Map.of("bind",Kind.SLOT));
+        if(aliases.size()>64) throw new IllegalArgumentException("Too many STICK completion aliases");
+        aliases.forEach((name,attrs)->{
+            if(safe(name)==null || attrs.size()>12 || attrs.keySet().stream().anyMatch(a->safe(a)==null) || tags.containsKey(name))
+                throw new IllegalArgumentException("Invalid STICK completion alias");
+            tags.put(name,Map.copyOf(attrs));
+        });
+        out.print("{\"version\":1.1,\"tags\":[");
+        boolean firstTag=true;
+        for(var tag:tags.entrySet()) {
+            if(!firstTag) out.print(',');
+            firstTag=false;
+            out.print("{\"name\":"+q(tag.getKey())+",\"attributes\":[");
+            boolean firstAttr=true;
+            for(var attr:new TreeMap<>(tag.getValue()).entrySet()) {
+                if(!firstAttr) out.print(',');
+                firstAttr=false;
+                out.print("{\"name\":"+q(attr.getKey())+",\"values\":[");
+                boolean first=true;
+                for(var value:bindings.names(attr.getValue())) {
+                    if(!first) out.print(',');
+                    first=false;
+                    out.print("{\"name\":"+q(value)+"}");
+                }
+                out.print("]}");
+            }
+            out.print("]}");
+        }
+        out.println("]}");
+    }
+
+    private static String safe(String value) {return value!=null && NAME.matcher(value).matches()?value:null;}
+    private static String q(String value) {return UiLint.json(value);}
+    private static void location(PrintStream out,SourceLocation loc) {
+        if(loc==null) out.print("null");
+        else out.print("{\"resourceId\":"+q(loc.template())+",\"line\":"+loc.line()+",\"column\":"+loc.column()+"}");
+    }
+    private static void strings(PrintStream out,Collection<String> items) {
+        out.print('[');
+        boolean first=true;
+        for(var item:items) {
+            if(!first) out.print(',');
+            first=false;
+            out.print(q(item));
+        }
+        out.print(']');
+    }
+}

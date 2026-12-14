@@ -5,7 +5,7 @@ native item icon, an editable field, and a Java action. It changes no world or
 server state.
 
 **Before starting:** Install Java 25 and make sure `java -version` reports 25.
-Have a Minecraft 26.1.2 instance with NeoForge 26.1.2.130 and the STICK Alpha.72 runtime
+Have a Minecraft 26.1.2 instance with NeoForge 26.1.2.130 and the STICK Alpha.73 runtime
 JAR. Gradle downloads its dependencies on a first build; that step can take
 longer than the rest of the walkthrough.
 
@@ -16,7 +16,7 @@ longer than the rest of the walkthrough.
    `-PstickJar=/absolute/path/to/stick.jar` at build time.
 2. Run `./gradlew build` on macOS/Linux or `.\gradlew.bat build` in Windows
    PowerShell. On Unix, use `chmod +x gradlew` if extraction lost permissions.
-3. Put `build/libs/stick-starter-0.1.1.jar` and the separate STICK runtime
+3. Put `build/libs/stick-starter-0.1.2.jar` and the separate STICK runtime
    JAR in your Minecraft instance’s `mods/` directory, then launch it.
 4. Join a world and run `/stickstarter`. Type **Violet lantern** and press
    **Enter**. The heading updates, but the item remains the vanilla lantern.
@@ -60,3 +60,29 @@ Minecraft reads only the resulting CSS.
 
 In the full STICK source, see `docs/native-menus.md` for real inventories and
 server-authoritative actions; this starter intentionally does neither.
+
+## Check your Java wiring without running Minecraft
+
+Run `./gradlew checkStickBindings` (or `.\gradlew.bat checkStickBindings`).
+It renders the empty and edited samples against the same action and input
+names used by the live Java screen. Change `handler="apply"` to
+`handler="aplpy"` in `main.stick` to see the check fail. The error gives the
+component call site, the known registration and the underlying widget
+definition. Restore `apply` to pass again.
+
+The task writes `build/stick-bindings/report.json` for diagnostics and
+`build/stick-bindings/stick.html-data.json` for VS Code completions. Open the
+**extracted starter folder** as your workspace in VS Code and run the task
+once. The included workspace settings map `.stick` to HTML and load the
+generated custom data. Try Ctrl+Space inside the value of `handler=""` on
+`<stick:action>`. Reload the VS Code window if it already had the workspace
+open before the data existed. Run **STICK: check bindings** from VS Code's
+task picker to show failures from your project in the Problems panel and
+mark their lines. The task runs on demand, not on every keystroke.
+Existing IntelliJ/Twig integrations can use
+the editor-neutral report; no native IntelliJ plugin is included.
+
+Add samples for UI states you want checked. An unexercised branch is not
+proof of valid bindings; this is not static Java analysis or a full STICK
+language server. Java callbacks are not run by the checker. The starter
+shares a plain Java state class between the check and its live controller.

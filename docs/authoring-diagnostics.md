@@ -17,7 +17,7 @@ available template APIs.
    change the existing `contracts` array.
 
    ```sh
-   java -cp build/libs/stick-0.1.0-alpha.72.jar dev.stick.tool.UiLint --contracts      starter/src/main/resources/assets src/main/resources/assets
+   java -cp build/libs/stick-0.1.0-alpha.73.jar dev.stick.tool.UiLint --contracts      starter/src/main/resources/assets src/main/resources/assets
    ```
 3. Set `-Dstick.devResources=/absolute/path/to/dev-assets` or
    `-Dstick.inspector=true` when testing a real screen. If a widget refers
@@ -38,3 +38,20 @@ native slot, compare `bind` with the screen's slot name map. A rejected
 development reload keeps the last valid view. Structural template lint is
 not an assertion that the Java names exist, or that unrendered data-dependent
 branches work. Exercise those branches with real controller snapshots.
+
+## Controller-aware check
+
+For checks that cross the Java/template boundary, use
+`dev.stick.tool.BindingLint`. Build a `Bindings` from your actual controller
+map keys and supply sample snapshots for the states you want to test.
+A report identifies the expanded widget, and for component instances it
+separates the consuming call site from the reusable widget definition.
+Short, unambiguous typos get a suggested registered name. No callback is
+run to perform the check.
+
+The [standalone starter](../starter/README.md) runs its check from Gradle
+without opening Minecraft. It also exports
+[VS Code HTML custom data](https://code.visualstudio.com/docs/languages/html#_html-custom-data)
+as an optional completion source, plus an editor-neutral JSON diagnostics
+report. This is completion data, not a syntax extension or an IDE plugin:
+Gradle reports failures; VS Code suggests names in attribute values.

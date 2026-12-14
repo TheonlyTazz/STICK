@@ -98,7 +98,7 @@ public final class TemplateEngine {
 
     /** Render with this screen's explicitly supplied, immutable Java helper registry. */
     public Node render(String id, Map<String, ?> values, TemplateExtensions extensions) {
-        return renderTree(id,values,extensions,null);
+        return renderTree(id,values,extensions,null,null);
     }
 
     /** Source of an authored opening tag. Synthetic or untracked nodes have no source. */
@@ -110,27 +110,33 @@ public final class TemplateEngine {
     public static final class InspectedView {
         private final Node root;
         private final Map<Node,SourceLocation> sources;
-        private InspectedView(Node root, Map<Node,SourceLocation> sources) {
+        private final Map<Node,SourceLocation> invocations;
+        private InspectedView(Node root, Map<Node,SourceLocation> sources, Map<Node,SourceLocation> invocations) {
             this.root=root;
             this.sources=Collections.unmodifiableMap(sources);
+            this.invocations=Collections.unmodifiableMap(invocations);
         }
         public Node root() { return root; }
         public SourceLocation sourceOf(Node node) { return sources.get(node); }
+        /** Where a component was used, without changing the source of the resulting widget. */
+        public SourceLocation invocationOf(Node node) { return invocations.get(node); }
     }
 
     /** Opt-in provenance for a developer renderer; normal rendering does not construct a node source map. */
     public InspectedView renderInspected(String id,Map<String,?> values,TemplateExtensions extensions) {
         Map<Node,SourceLocation> sources=new java.util.IdentityHashMap<>();
-        return new InspectedView(renderTree(id,values,extensions,sources),sources);
+        Map<Node,SourceLocation> invocations=new java.util.IdentityHashMap<>();
+        return new InspectedView(renderTree(id,values,extensions,sources,invocations),sources,invocations);
     }
 
     private Node renderTree(String id,Map<String,?> values,TemplateExtensions extensions,
-                            Map<Node,SourceLocation> sources) {
+                            Map<Node,SourceLocation> sources, Map<Node,SourceLocation> invocations) {
         requireId(id);
         @SuppressWarnings("unchecked")
         Map<String, Object> model = (Map<String, Object>) copy(Objects.requireNonNull(values), 0, new int[] {0, 0});
         var ctx = new RenderContext(Objects.requireNonNull(extensions));
         ctx.nodeSources=sources;
+        ctx.invocationSources=invocations;
         Document entry = documentOrNull(id);
         if (entry == null) throw new TemplateException("Missing STICK template " + id);
         requireSlotFills(entry, Set.of(), new Location(id,1,1));
@@ -694,6 +700,7 @@ public final class TemplateEngine {
         private StringBuilder output = new StringBuilder();
         private List<SourceSpan> spans = new ArrayList<>();
         private Map<Node,SourceLocation> nodeSources;
+        private Map<Node,SourceLocation> invocationSources;
         private int markupWork;
         final TemplateExtensions extensions;
         int helperCalls;
@@ -1251,7 +1258,7 @@ public final class TemplateEngine {
             if (qName.equals(COMPONENT_WRAPPER)) {
                 Map<String,String> attrs = attributes.getLength() == 1 ? componentGuards.remove(attributes.getValue("guard")) : null;
                 if (attrs == null) throw new SAXException("Invalid component expansion");
-                stack.addLast(new TreeFrame(qName,attrs,new ArrayList<>(),new StringBuilder(),null));
+                stack.addLast(new TreeFrame(qName,attrs,new ArrayList<>(),new StringBuilder(),openingSource()));
                 return;
             }
             if (qName.equals(MACRO_WRAPPER)) {
@@ -1312,10 +1319,21 @@ public final class TemplateEngine {
                 if(starts!=null) {
                     var origin=context.nodeSources.get(original);
                     if(origin!=null) context.nodeSources.put(node,origin);
+                    if(frame.source!=null) context.invocationSources.put(node,frame.source);
                 }
             } else {
                 node = new Node(frame.tag, frame.attrs, frame.children, decode(frame.text.toString().strip()));
                 if(frame.source!=null) context.nodeSources.put(node,frame.source);
+                if(starts!=null) {
+                    var parents=stack.descendingIterator();
+                    while(parents.hasNext()) {
+                        var ancestor=parents.next();
+                        if(ancestor.tag.equals(COMPONENT_WRAPPER) && ancestor.source!=null) {
+                            context.invocationSources.put(node,ancestor.source);
+                            break;
+                        }
+                    }
+                }
             }
             if (stack.isEmpty()) root = node;
             else stack.peekLast().children.add(node);
