@@ -1,12 +1,20 @@
 {% component 'stick:widgets/stone-button' as action %}
 {% component 'stick:widgets/stone-field' as field %}
 <panel id="lantern" class="stone">
+  {% if preview %}
+    <text class="stone-muted" wrap="true" max-lines="2">Dev preview: {{ sample }}</text>
+    <row class="stone-actions">
+      <stick:action key="sample-empty" handler="sample-empty" caption="Empty" />
+      <stick:action key="sample-edited" handler="sample-edited" caption="Edited" />
+      <stick:action key="sample-invalid" handler="sample-invalid" caption="Invalid" />
+    </row>
+  {% endif %}
   <row class="stone-inset">
     <item-icon item="minecraft:lantern" key="lantern-model" class="stone-icon" />
     <text class="stone-muted" wrap="true" max-lines="2">{{ caption }}</text>
   </row>
   <stick:field key="name" model="name" label="Display name" :value="draft"
-               placeholder="Type a name" submit="save" :length="24" />
+               placeholder="Type a name" :error="error" submit="save" :length="24" />
   <row class="stone-actions">
     <stick:action key="reset" handler="reset" caption="Reset" />
     <stick:action key="save" handler="apply" caption="Apply label" :primary="true" :disabled="not canSave" />

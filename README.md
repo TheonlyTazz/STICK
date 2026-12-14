@@ -16,8 +16,11 @@ Put `stick-<version>.jar` in the matching NeoForge instance's `mods` folder. Loa
 The [starter project](starter/README.md) compiles against the packaged STICK JAR.
 Build its standalone download with `./gradlew starterZip`. It uses the
 opt-in [Stone kit](docs/stone-kit.md), so you can ship the first screen without
-writing CSS. See [authoring diagnostics](docs/authoring-diagnostics.md) for
-source-located wiring errors and the offline API catalogue.
+writing CSS. From the extracted starter, `./gradlew runClient` opens a dev
+client: join a world, run `/stickstarter preview`, and switch between empty,
+edited, and invalid samples. Edit the source template while the screen is
+open. See [authoring diagnostics](docs/authoring-diagnostics.md) for the
+matching offline controller check, editor completions, and API catalogue.
 
 The standalone interop fixture also includes **`/stickresonator`** for native
 slots and server synchronization, and **`/stickinterop dossier`** for a

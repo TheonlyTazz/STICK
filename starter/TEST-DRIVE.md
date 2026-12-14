@@ -3,13 +3,14 @@
 Give the tester **STICK-starter.zip** and the runtime JAR. Ask them to follow
 README.md without a walkthrough. This is a test of the starter, not the tester.
 
-1. Unzip, build and open **/stickstarter** in an existing NeoForge 26.1.2 world.
-2. Use **Tab**, type a label, and use **Enter** to apply it. Reset the screen
-   without using the mouse. Resize to a small window at GUI Scale 2.
-3. Replace the lantern with a soul lantern and adjust one of the visible
-   labels. Build and verify the edited screen, not just a successful build.
-4. Type a deliberate wrong action name. Enable developer tracing, reproduce
-   the diagnostic, and use it to fix the mistake.
+1. Unzip and use Gradle's `runClient` to open **/stickstarter preview** in a local world.
+2. Switch between Empty, Edited and Invalid. Use **Tab**, type a valid label,
+   and press **Enter** to apply it. Resize to a small window at GUI Scale 2.
+3. With the preview open, replace the lantern with a soul lantern and adjust
+   a visible label. Save and verify the edited screen without rebuilding.
+4. Type a deliberate wrong action name. Check that the last valid screen
+   stays visible and use the in-game diagnostic to fix the mistake. Run the
+   offline wiring check too.
 
 Have them record time to first working screen separately from Java setup,
 dependency downloads and game launch. On a prepared setup, aim for a working

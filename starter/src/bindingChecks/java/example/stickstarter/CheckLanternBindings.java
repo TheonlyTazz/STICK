@@ -10,20 +10,23 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
+import java.util.ArrayList;
+import java.util.stream.Stream;
 import java.util.Map;
 import java.util.Set;
 
 public final class CheckLanternBindings {
     public static void main(String[] args) throws IOException {
-        var model=new LanternState();
-        var empty=new BindingLint.Sample("empty",model.snapshot());
-        model.inputs().get("name").accept("Violet lantern");
-        var edited=new BindingLint.Sample("edited",model.snapshot());
-        var names=new BindingLint.Bindings(model.actions().keySet(),model.inputs().keySet(),Set.of(),Set.of());
+        var engine=new TemplateEngine(CheckLanternBindings::template);
+        var ordinary=check(engine,false);
+        var preview=check(engine,true);
+        var names=preview.bindings();
         // These are the custom component props we want the HTML editor to complete.
         var aliases=Map.of("stick:action",Map.of("handler",Kind.ACTION),"stick:field",Map.of("model",Kind.INPUT));
-        var report=BindingLint.check(new TemplateEngine(CheckLanternBindings::template),"stickstarter:main",names,List.of(empty,edited));
+        var problems=Stream.concat(ordinary.problems().stream(),preview.problems().stream()).limit(64).toList();
+        var report=new BindingLint.Report(ordinary.template(),names,
+            Stream.concat(ordinary.samples().stream(),preview.samples().stream()).toList(),problems,
+            ordinary.truncated() || preview.truncated() || ordinary.problems().size()+preview.problems().size()>64);
         Path reportFile=Path.of(args[0]);
         Path editorFile=Path.of(args[1]);
         Path sourceRoot=Path.of(args[2]).toAbsolutePath().normalize();
@@ -50,6 +53,17 @@ public final class CheckLanternBindings {
         }
         if(!report.ok()) throw new IllegalStateException("Fix the controller binding above. JSON report: "+reportFile);
         System.out.println("STICK controller bindings passed ("+report.samples().size()+" sample states)");
+    }
+
+    private static BindingLint.Report check(TemplateEngine engine,boolean preview) {
+        var state=new LanternState(preview);
+        var samples=new ArrayList<BindingLint.Sample>();
+        for(var preset:LanternState.Sample.values()) {
+            state.loadSample(preset);
+            samples.add(new BindingLint.Sample(preview?"preview-"+preset.id:preset.id,state.snapshot()));
+        }
+        var names=new BindingLint.Bindings(state.actions().keySet(),state.inputs().keySet(),Set.of(),Set.of());
+        return BindingLint.check(engine,"stickstarter:main",names,samples);
     }
 
     private static PrintStream output(Path file) throws IOException {

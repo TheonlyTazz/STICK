@@ -3,7 +3,7 @@ plugins {
     id 'net.neoforged.moddev' version '2.0.149'
 }
 group = 'example.stickstarter'
-version = '0.1.2'
+version = '0.1.3'
 java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 
 def packaged = fileTree('libs') { include 'stick-*.jar'; exclude 'stick-interop-*', 'stick-starter-*', '*-sources.jar' }.files
@@ -24,11 +24,23 @@ tasks.register('verifyStickJar') {
 }
 dependencies {
     // At runtime install STICK as a separate mod; don't shade it into this JAR.
-    if (stickJar != null) compileOnly files(stickJar)
+    if (stickJar != null) {
+        compileOnly files(stickJar)
+        runtimeOnly files(stickJar) // Run as a separate mod in the development client.
+    }
 }
 neoForge {
     version = '26.1.2.130'
     mods { stickstarter { sourceSet(sourceSets.main) } }
+    runs {
+        client {
+            client()
+            gameDirectory = project.file('run-preview')
+            systemProperty 'stickstarter.preview', 'true'
+            systemProperty 'stick.devAssets', project.file('src/main/resources/assets').absolutePath
+            systemProperty 'stick.inspector', 'true'
+        }
+    }
 }
 tasks.named('compileJava') {
     dependsOn('verifyStickJar')
@@ -57,3 +69,12 @@ def bindingCheck = tasks.register('checkStickBindings', JavaExec) {
          file('src/main/resources/assets')
 }
 tasks.named('check') { dependsOn bindingCheck }
+
+def sampleCheck = tasks.register('checkLanternSamples', JavaExec) {
+    group = 'verification'
+    description = 'Check starter preview isolation, sample transitions and local form validation.'
+    dependsOn tasks.named('bindingChecksClasses')
+    classpath = sourceSets.bindingChecks.runtimeClasspath
+    mainClass = 'example.stickstarter.CheckLanternSamples'
+}
+tasks.named('check') { dependsOn sampleCheck }

@@ -55,3 +55,20 @@ without opening Minecraft. It also exports
 as an optional completion source, plus an editor-neutral JSON diagnostics
 report. This is completion data, not a syntax extension or an IDE plugin:
 Gradle reports failures; VS Code suggests names in attribute values.
+
+## Preview the same cases inside Minecraft
+
+The standalone starter's `./gradlew runClient` runs a separate NeoForge
+development client. In a local world, `/stickstarter preview` opens the real
+screen with **Empty**, **Edited** and **Invalid** sample buttons. The Java
+sample definitions are shared with `checkStickBindings`, which checks the
+normal and preview action maps separately. Switching cases resets only this
+temporary demo form.
+
+Mods with their own development run can set the JVM property
+`stick.devAssets` to an explicit standard `assets` directory. STICK then
+reads `<assets>/<namespace>/stick/<name>.stick` and `.css` before using
+packaged resources. This does not require mirroring assets into another
+folder. It takes precedence over the existing flat `stick.devResources`
+option; neither property is configured by a template, resource pack, or
+server. Both retain bounded reads and containment checks.

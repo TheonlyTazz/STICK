@@ -28,9 +28,18 @@ final class Assets {
     }
 
     /** Opt-in developer folder; it is not set by a template, resource pack or server. */
-    private static Path devRoot() {
-        var property = System.getProperty("stick.devResources", "");
-        return property.isBlank() ? null : Path.of(property).toAbsolutePath().normalize();
+    private record DevRoot(Path directory, boolean resourceLayout) {
+        Path candidate(String namespace, String name, String suffix) {
+            var scope=directory.resolve(namespace);
+            return (resourceLayout ? scope.resolve("stick") : scope).resolve(name+suffix);
+        }
+    }
+
+    private static DevRoot devRoot() {
+        var assets=System.getProperty("stick.devAssets", "");
+        if (!assets.isBlank()) return new DevRoot(Path.of(assets).toAbsolutePath().normalize(),true);
+        var property=System.getProperty("stick.devResources", "");
+        return property.isBlank() ? null : new DevRoot(Path.of(property).toAbsolutePath().normalize(),false);
     }
 
     static boolean watchEnabled() { return devRoot() != null; }
@@ -76,11 +85,11 @@ final class Assets {
         String[] parts = name.split(":",2);
         var location = Identifier.fromNamespaceAndPath(parts[0], "stick/" + parts[1] + suffix);
         try {
-            Path root = dev ? devRoot() : null;
+            var root = dev ? devRoot() : null;
             if (root != null) {
-                Path candidate = root.resolve(parts[0]).resolve(parts[1] + suffix).normalize();
+                Path candidate = root.candidate(parts[0],parts[1],suffix).normalize();
                 if (Files.exists(candidate)) {
-                    var realRoot = root.toRealPath();
+                    var realRoot = root.directory().toRealPath();
                     var realFile = candidate.toRealPath();
                     if (!realFile.startsWith(realRoot) || !Files.isRegularFile(realFile))
                         throw new IOException("Asset is outside the STICK development root");

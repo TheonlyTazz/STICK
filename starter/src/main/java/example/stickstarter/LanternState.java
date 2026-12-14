@@ -1,19 +1,53 @@
 package example.stickstarter;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.Consumer;
 
-/** Plain Java state. The live screen and offline Gradle check share these exact registration names. */
+/** Plain Java state. The live screen and offline Gradle check share these registration names. */
 final class LanternState {
+    enum Sample {
+        EMPTY("empty",""),
+        EDITED("edited","Violet lantern"),
+        INVALID("invalid","x");
+
+        final String id;
+        final String draft;
+        Sample(String id,String draft) {this.id=id;this.draft=draft;}
+    }
+
+    private final boolean preview;
     private String edited="";
     private String applied="Lantern";
+    private Sample sample=Sample.EMPTY;
     private final Map<String,Consumer<String>> inputs=Map.of("name",text->edited=text);
-    private final Map<String,Consumer<String>> actions=Map.of("apply",arg->{
-        if(!edited.isBlank()) applied=edited.trim();
-    },"reset",arg->{edited="";applied="Lantern";});
+    private final Map<String,Consumer<String>> actions;
+
+    LanternState(boolean preview) {
+        this.preview=preview;
+        var bound=new LinkedHashMap<String,Consumer<String>>();
+        bound.put("apply",arg->{if(canSave()) applied=edited.strip();});
+        bound.put("reset",arg->loadSample(Sample.EMPTY));
+        if(preview) {
+            for(var preset:Sample.values()) bound.put("sample-"+preset.id,arg->loadSample(preset));
+        }
+        actions=Map.copyOf(bound);
+    }
+
+    private boolean canSave() {
+        var trimmed=edited.strip();
+        return trimmed.codePointCount(0,trimmed.length())>=3;
+    }
+
+    void loadSample(Sample next) {
+        sample=next;
+        edited=next.draft;
+        applied="Lantern";
+    }
 
     Map<String,?> snapshot() {
-        return Map.of("draft",edited,"caption",applied,"canSave",!edited.isBlank());
+        return Map.of("draft",edited,"caption",applied,"canSave",canSave(),"preview",preview,
+            "sample",sample.id,"error",!edited.isBlank() && !canSave() ? "Use at least 3 characters." : "");
     }
     Map<String,Consumer<String>> inputs() {return inputs;}
     Map<String,Consumer<String>> actions() {return actions;}

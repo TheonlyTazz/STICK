@@ -171,3 +171,14 @@ Large wrapped headings with a resource font now reserve the authored line size a
 ### Alpha.67: reusable template APIs, not just another skin
 
 [Twig's imported macros](https://twig.symfony.com/doc/3.x/tags/macro.html) let authors centralize a component and call it with arguments. STICK now supports a bounded version: authors declare widget macros in a dedicated library, import it under a local namespace, and call it with positional or named data arguments. Libraries can use their own imports. Macro calls produce sibling widgets, not a string or arbitrary Java. Defaults are scalar literals, and lint checks call signatures even in inactive branches. There are no dynamic names, arbitrary callable values, variadics, direct `from` imports, or using macros in attributes or as chained filters.
+
+### Alpha.74: preview the same explicit contexts you check
+
+[Twig's developer API](https://twig.symfony.com/doc/3.x/api.html#rendering-templates)
+lets the caller render a template repeatedly with different explicit values.
+In STICK the standalone starter now opens those named contexts in the real
+Minecraft screen. Its offline check and preview use the same sample values,
+and check separate ordinary/preview controller maps without invoking actions.
+One command starts a development client; direct resource edits use the
+screen's existing last-good reload and stable widget keys. This is a starter
+pattern, not a simulator for server inventory operations or a Java hot-reloader.

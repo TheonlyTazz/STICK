@@ -11,16 +11,22 @@ import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 
 @EventBusSubscriber(modid="stickstarter",value=Dist.CLIENT)
 public final class StarterClient {
-    private static boolean queued;
+    private enum Open { NORMAL, PREVIEW }
+    private static Open queued;
 
     @SubscribeEvent public static void register(RegisterClientCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("stickstarter").executes(context->{queued=true;return 1;}));
+        var command=Commands.literal("stickstarter").executes(context->{queued=Open.NORMAL;return 1;});
+        if(Boolean.getBoolean("stickstarter.preview")) {
+            command.then(Commands.literal("preview").executes(context->{queued=Open.PREVIEW;return 1;}));
+        }
+        event.getDispatcher().register(command);
     }
 
     @SubscribeEvent public static void tick(ClientTickEvent.Post event) {
-        if (!queued) return;
-        queued=false;
-        var demo=new LanternState();
+        if (queued==null) return;
+        boolean preview=queued==Open.PREVIEW;
+        queued=null;
+        var demo=new LanternState(preview);
         StickUi.open(new StickUi.Definition(Component.literal("Lantern label"),"stickstarter:main","stick:themes/stone"),
             new StickUi.Controller(demo::snapshot,demo.inputs(),demo.actions()));
     }

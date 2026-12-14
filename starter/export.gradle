@@ -4,7 +4,11 @@ tasks.register('starterZip', Zip) {
     archiveFileName = 'STICK-starter.zip'
     destinationDirectory = layout.buildDirectory.dir('distributions')
     into('STICK-starter') {
-        from('starter') { exclude 'export.gradle', '.gradle/**', 'build/**', 'libs/**' }
+        from('starter') {
+            // A developer's run-preview contains local worlds, logs and options. Never distribute it.
+            include 'build.gradle', 'settings.gradle', 'README.md', 'TEST-DRIVE.md',
+                    'src/**', 'scss/**', '.vscode/settings.json', '.vscode/tasks.json'
+        }
         from('gradlew') { filePermissions { unix('rwxr-xr-x') } }
         from('gradlew.bat')
         from('gradle/wrapper') { into 'gradle/wrapper' }
