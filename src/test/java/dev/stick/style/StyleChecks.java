@@ -26,6 +26,7 @@ public final class StyleChecks {
         bounds();
         styleCache();
         customProperties();
+        focusedFieldInk();
         System.out.println("STICK style checks passed (" + cases + " assertions)");
     }
 
@@ -96,6 +97,22 @@ public final class StyleChecks {
         for(int i=0;i<65;i++)many.append("a{--token").append(i).append(":red}");
         try {StyleSheet.parse(many.toString());throw new AssertionError("unbounded token names");}
         catch(StyleSheet.StyleException expected){eq(expected.line(),1,"distinct token names cap");}
+    }
+
+    private static void focusedFieldInk() {
+        var sheet=StyleSheet.parse("""
+            .form {--field-ink:#f4efff; --active-ink:#ff6abe}
+            .form:focus-within {--field-ink:#b8c5dd}
+            text-field {color:var(--field-ink)}
+            text-field:focus {color:var(--active-ink)}
+            text-field:disabled {color:#b7acc8}
+            """);
+        var form=el("panel",null,Set.of("form"));
+        var within=el("panel",null,Set.of("form"),"focus-within");
+        eq(sheet.resolve(List.of(form,el("text-field","query",Set.of()))).get("color"),"#f4efff","unfocused field returns baseline ink");
+        eq(sheet.resolve(List.of(within,el("text-field","query",Set.of()))).get("color"),"#b8c5dd","ancestor input state can theme sibling ink");
+        eq(sheet.resolve(List.of(within,el("text-field","query",Set.of(),"focus"))).get("color"),"#ff6abe","focused field resolves its own ink");
+        eq(sheet.resolve(List.of(within,el("text-field","query",Set.of(),"disabled"))).get("color"),"#b7acc8","disabled field keeps authored readability");
     }
 
     private static void matchScratch() {

@@ -352,8 +352,6 @@ final class StickScreen extends Screen {
             f.setHint(Component.literal(a.getOrDefault("placeholder","")));
             f.setMaxLength(Math.max(1,Math.min(256,px(a.get("max-length"),0,96))));
             f.setBordered(false);
-            f.setTextColor(color(box.css,"color",ControlPalette.forWidget(false,true,false).ink()));
-            f.setTextColorUneditable(color(box.css,"color",ControlPalette.forWidget(false,true,true).ink()));
             f.setEditable(!disabled);
             f.setVisible(visible);
             f.active=!disabled;
@@ -520,7 +518,12 @@ final class StickScreen extends Screen {
             catch(RuntimeException e) {error=compact(e);}
             finally {g.disableScissor();}
         }
-        if(controls instanceof EditBox) controls.extractRenderState(g,mx,my,dt);
+        if(controls instanceof EditBox field && field.visible) {
+            // Editable glyphs use the same live cascade as the field's frame; no geometry changes.
+            field.setTextColor(c);
+            field.setTextColorUneditable(c);
+            field.extractRenderState(g,mx,my,dt);
+        }
         var viewport=scrollWindows.get(b.key);
         if(viewport!=null) g.enableScissor(r.x,viewport.top(),r.x+r.w,viewport.top()+viewport.height());
         for(var child:b.children) paint(g,child,mx,my,dt,state,activeAncestor||activeHere);

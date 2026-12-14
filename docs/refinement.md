@@ -103,3 +103,7 @@ Twig composes markup and passes model data into its fragments; a STICK styleshee
 ### Alpha.44: Template-driven layout groups
 
 Inspired by [Twig batch](https://twig.symfony.com/doc/3.x/filters/batch.html), STICK can group adjacent entries into native layout rows without a separate Java grouping model. Lists use group-local indices; maps preserve keys unless the template explicitly asks for value groups. Optional padding is bounded, and never invents keys for a preserved map. The native shelf chooser now renders two buttons per row while preserving their stable IDs.
+
+### Alpha.45: Native text fields repaint with their CSS
+
+A Twig-style template produces the structure, while the host applies input state. STICK's native edit widgets now draw their typed glyphs using the same state-aware cascade as the field's background, so a `text-field:focus` color or an inherited token updated by `:focus-within` reaches the text without changing its hit box or values.
