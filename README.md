@@ -145,6 +145,10 @@ For other mods, pass dependency asset roots with `-PstickDependencyAssets=<paths
 
 A predicate can read the current view model but writes no state. The second parameter, when used, is the source map key or zero-based source list index. Map keys and order are retained; lists are compacted. Loop counters reflect the filtered results. Use `map()` with the same arrow syntax to derive a presentation value for every entry, without changing its map key or list position. For example, `shelves | filter(s => s.blocked) | map(s => s.label) | join(", ")` produces a blocked-shelf summary. An absent mapping result becomes an explicit null; it does not remove a row. These arrows exist only inside `filter()` and `map()`, and every evaluated entry is charged to the render budget.
 
+### Sort display data
+
+`values | sort` orders scalar values, and `shelves | sort_by(shelf => shelf.label)` orders records by a derived key. Unlike Twig's sort comparator, STICK evaluates the key once per row. An optional second arrow parameter receives the source map key or zero-based list index. Keys must all be text (case-sensitive lexicographic order) or all be numbers (numeric order). Null or missing keys sort last. Ties keep their original order, map keys stay attached to their values, and lists receive new positional indexes. Sorting accepts up to 512 entries and never changes the source model. For locale-aware ordering, sort in your Java controller instead.
+
 ### Group entries into layout rows
 
 `items | batch(3)` yields consecutive groups of up to three items. Use a nested loop inside a `<row>` and give interactive controls their own stable model keys. Sizes are whole numbers from 1 to 64. Lists use local indexes; ordered maps preserve their keys by default. To pad a short final row, pass a fill value, including explicit `null`. For maps that need padding, use `batch(3, null, false)` to return groups of values without inventing map keys.

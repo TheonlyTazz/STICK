@@ -1178,6 +1178,13 @@ public final class TemplateEngine {
                     boolean mapping=name.text.equals("map");
                     Location source=advanceSource(loc,input,0,name.offset);
                     e=scope->transformCollection(base.evaluate(scope),arrow,mapping,scope,source);
+                } else if (name.text.equals("sort") || name.text.equals("sort_by")) {
+                    CollectionArrow projection=null;
+                    if(name.text.equals("sort_by")) projection=collectionArrow();
+                    else if(accept("(")) need(")");
+                    var key=projection;
+                    var source=advanceSource(loc,input,0,name.offset);
+                    e=scope->sortCollection(base.evaluate(scope),key,scope,source);
                 } else if (name.text.equals("merge")) {
                     need("(");
                     Expression right = conditional();
@@ -1504,6 +1511,61 @@ public final class TemplateEngine {
             if(key!=null) bindings.put(key,index);
             return body.evaluate(child);
         }
+    }
+
+    private record SortItem(String mapKey,Object value,Object order) {}
+
+    /** Evaluate a bounded key once per row rather than calling template code in the comparator. */
+    private static Object sortCollection(Object input,CollectionArrow projection,Scope scope,Location source) {
+        if(!(input instanceof List<?> || input instanceof Map<?,?>))
+            throw source.fail("Sorting expects a list or a map");
+        boolean isMap=input instanceof Map<?,?>;
+        var entries=isMap ? ((Map<?,?>)input).entrySet().iterator() : null;
+        var list=isMap ? null : (List<?>)input;
+        int count=isMap ? ((Map<?,?>)input).size() : list.size();
+        if(count>512) throw source.fail("Sorting accepts at most 512 entries");
+        if(count==0) return input;
+        var context=scope.context;
+        context.deriveCollection(count,source);
+        var parameters=projection==null ? null : new HashMap<String,Object>();
+        var child=projection==null ? null : new Scope(parameters,scope,context);
+        var rows=new ArrayList<SortItem>(count);
+        Class<?> keyType=null;
+        for(int i=0;i<count;i++) {
+            var entry=isMap ? entries.next() : null;
+            String name=entry==null ? null : (String)entry.getKey();
+            Object value=entry==null ? list.get(i) : entry.getValue();
+            Object index=projection==null || projection.key==null ? null : isMap ? name : BigDecimal.valueOf(i);
+            Object key=projection==null ? value : projection.evaluate(parameters,child,value,index,source);
+            if(nil(key)) key=null;
+            if(key!=null) {
+                if(!(key instanceof String || key instanceof BigDecimal) || keyType!=null && key.getClass()!=keyType)
+                    throw source.fail("Sort keys must be all numbers or all text (nulls go last)");
+                keyType=key.getClass();
+            }
+            rows.add(new SortItem(name,value,key));
+        }
+        rows.sort((a,b)->{
+            context.step(source);
+            Object left=a.order,right=b.order;
+            if(left==null) return right==null ? 0 : 1;
+            if(right==null) return -1;
+            if(left instanceof String text) {
+                // Charge a conservative character-work bound before comparing long common prefixes.
+                String other=(String)right;
+                context.deriveText(Math.min(text.length(),other.length()),source);
+                return text.compareTo(other);
+            }
+            return ((BigDecimal)left).compareTo((BigDecimal)right);
+        });
+        if(isMap) {
+            var ordered=new LinkedHashMap<String,Object>();
+            for(var row:rows) ordered.put(row.mapKey,row.value);
+            return Collections.unmodifiableSequencedMap(ordered);
+        }
+        var ordered=new ArrayList<>(count);
+        for(var row:rows) ordered.add(row.value);
+        return Collections.unmodifiableList(ordered);
     }
 
     private static Object transformCollection(Object input,CollectionArrow arrow,boolean mapping,Scope scope,Location source) {

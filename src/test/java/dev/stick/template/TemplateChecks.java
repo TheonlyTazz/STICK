@@ -43,6 +43,7 @@ public final class TemplateChecks {
         filterCollections();
         mapCollections();
         batchCollections();
+        sortCollections();
         whitespaceControl();
         interpolationIsData();
         resourceValidation();
@@ -386,6 +387,29 @@ public final class TemplateChecks {
         rejects("different names",()->expressionText("[1] | map((x,x) => x)",model));
         var input=java.util.Collections.nCopies(300,1);
         rejects("derived collection limit",()->expressionText("values | map(x => values | map(y => y)) | length",Map.of("values",input)));
+    }
+
+    private static void sortCollections() {
+        var model=Map.<String,Object>of();
+        equal("-4, 1, 2, 10",expressionText("[10,2,-4,1] | sort | join(', ')",model));
+        equal("10, 2, apple",expressionText("['2','apple','10'] | sort() | join(', ')",model));
+        equal("left,right,late",expressionText("{late:10,left:1,right:1} | sort | keys | join(',')",model));
+        equal("a,b,c",expressionText("{c:{rank:3},a:{rank:1},b:{rank:2}} | sort_by(row => row.rank) | keys | join(',')",model));
+        equal("a,b,z",expressionText("{z:1,b:2,a:3} | sort_by((value,key) => key) | keys | join(',')",model));
+        equal("a,b,c",expressionText("['a','b','c'] | sort_by((value,index) => index) | join(',')",model));
+        equal("b,a,c",expressionText("{a:{},b:{rank:1},c:{rank:null}} | sort_by(row => row.rank) | keys | join(',')",model));
+        equal("true",expressionText("([null,1,null] | sort)[1] === null",model));
+        equal("0",expressionText("[] | sort | length",model));
+        equal("0,1",expressionText("[2,1] | sort | keys | join(',')",model));
+        equal("1",expressionText("({row:1} | sort).row",model));
+        rejects("Sorting expects",()->expressionText("'wood' | sort",model));
+        rejects("Sort keys must",()->expressionText("[1,'1'] | sort",model));
+        rejects("Sort keys must",()->expressionText("[true] | sort",model));
+        rejects("Sort keys must",()->expressionText("[[1],[2]] | sort",model));
+        rejects("at most 512",()->expressionText("rows | sort",Map.of("rows",java.util.Collections.nCopies(513,1))));
+        equal("512",expressionText("rows | sort | length",Map.of("rows",java.util.Collections.nCopies(512,1))));
+        rejects("derived text limit",()->expressionText("rows | sort | sort | length",
+                Map.of("rows",java.util.Collections.nCopies(512,"z".repeat(300)))));
     }
 
     private static void batchCollections() {
