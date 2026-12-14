@@ -776,6 +776,7 @@ final class StickScreen extends Screen {
             else drawOutline(g,new Rect(r.x+1,r.y+1,r.w-2,r.h-2),1,ring);
         }
         int c=color(css,"color",palette.ink());
+        boolean shadow=!"none".equals(css.get("text-shadow"));
         if(b.wrapped!=null) {
             var wrapped=b.wrapped;
             int[] in=insets(b.css);
@@ -783,7 +784,7 @@ final class StickScreen extends Screen {
             if(count>0) {
                 int x=r.x+in[3], y=r.y+in[0];
                 g.enableScissor(x,y,x+wrapped.width,r.y+r.h-in[2]);
-                for(int i=0;i<count;i++) g.text(font,wrapped.lines.get(i),x,y+wrapped.glyphOffset+i*wrapped.step,c,true);
+                for(int i=0;i<count;i++) g.text(font,wrapped.lines.get(i),x,y+wrapped.glyphOffset+i*wrapped.step,c,shadow);
                 g.disableScissor();
             }
         } else if(tag.equals("text") || tag.equals("button") && b.children.isEmpty()) {
@@ -797,8 +798,8 @@ final class StickScreen extends Screen {
                 g.text(font,content,sx,sy,c,false);
             } else {
                 String content=font.plainSubstrByWidth(b.visualText,max);
-                if(tag.equals("button")) g.text(font,content,r.x+(r.w-font.width(content))/2,sy,c,brightness(c)>100);
-                else g.text(font,content,r.x+in[3],sy,c,true);
+                if(tag.equals("button")) g.text(font,content,r.x+(r.w-font.width(content))/2,sy,c,shadow&&brightness(c)>100);
+                else g.text(font,content,r.x+in[3],sy,c,shadow);
             }
         } else if(tag.equals("item-icon")) {
             var stack=icons.computeIfAbsent(a.getOrDefault("item",""),StickScreen::makeStack);

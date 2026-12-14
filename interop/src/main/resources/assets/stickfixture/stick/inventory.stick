@@ -3,8 +3,8 @@
   <row class="preset">
     <item-icon class="preset-icon" item="minecraft:compass" />
     <column class="preset-info">
-      <text class="preset-label">Saved preset</text>
-      <text class="saved-name" wrap="true" max-lines="2">{{ savedName ~ ' / ' ~ savedRange ~ ' blocks' }}</text>
+      <text class="preset-label">{{ 'Saved · ' ~ savedRange ~ ' blocks' }}</text>
+      <text class="saved-name" wrap="true" max-lines="2">{{ savedName }}</text>
     </column>
     <text class="{{ hasError ? 'state invalid' : (dirty ? 'state pending' : 'state saved') }}" wrap="true" max-lines="2">{{ hasError ? 'Check input' : (dirty ? 'Draft' : 'Saved') }}</text>
   </row>
@@ -16,7 +16,7 @@
       <text class="error" wrap="true" max-lines="2" reserve-lines="1">{{ nameError }}</text>
     </column>
     <column class="range-field">
-      <text>Reach (blocks)</text>
+      <text>Reach</text>
       <text-field class="slot-input" key="range" model="range" label="Reach (blocks)" value="{{ range }}" max-length="2"
                   field-error="{{ rangeError }}" submit="save-settings" />
       <text class="error" wrap="true" max-lines="2" reserve-lines="1">{{ rangeError ? 'Enter 1–64.' : '' }}</text>

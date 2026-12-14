@@ -80,7 +80,7 @@ public final class FixtureMod {
                       if(!field.isEmpty()) StickUi.requestFocus(Minecraft.getInstance().screen,field,"context-"+field);
                   }),Map.of(),FixtureTemplates.STUDIO);
         if(windowed) StickUi.openWindow(definition,controller,inventory
-            ? StickUi.WindowOptions.inventory(266,140,214,105) : new StickUi.WindowOptions(399,300,260,108));
+            ? StickUi.WindowOptions.inventory(266,132,214,105) : new StickUi.WindowOptions(399,300,260,108));
         else StickUi.open(definition,controller);
     }
 

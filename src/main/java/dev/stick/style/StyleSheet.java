@@ -304,6 +304,9 @@ public final class StyleSheet {
                 if (!value.matches("[a-z0-9_][a-z0-9_-]{0,47}:[a-z0-9_][a-z0-9_/-]{0,119}") || value.contains("//") || value.endsWith("/"))
                     throw new IllegalArgumentException("expected a namespaced Minecraft font id");
             }
+            case "text-shadow" -> {
+                if (!value.equals("none")) throw new IllegalArgumentException("expected text-shadow: none");
+            }
             case "border-width", "gap", "font-size" -> length(value, false, false);
             case "padding" -> {
                 String[] parts = value.split("\\s+");
@@ -341,7 +344,7 @@ public final class StyleSheet {
         return switch(key) {
             case "border" -> List.of(new Declaration("border-width",null,expression,key),
                     new Declaration("border-color",null,expression,key));
-            case "color","background-color","border-color","backdrop-color","border-width","border-radius","font-family","motion-color","motion-period","background-motion","gap","font-size","padding",
+            case "color","background-color","border-color","backdrop-color","border-width","border-radius","font-family","text-shadow","motion-color","motion-period","background-motion","gap","font-size","padding",
                     "opacity","align-items","justify-content" -> List.of(new Declaration(key,null,expression,key));
             default -> {
                 if(!SIZE.contains(key)) throw new IllegalArgumentException("unsupported property");

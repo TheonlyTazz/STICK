@@ -96,7 +96,8 @@ public final class SignalSettingsChecks {
         eq("save",widget(inventory,"save-settings").attrs().get("action"));
         eq(disabled,widget(inventory,"save-settings").attrs().get("disabled"));
         eq("inspector",widget(inventory,"inspect-draft").attrs().get("action"));
-        eq(true,contains(inventory,savedName+" / "+form.view().get("savedRange")+" blocks"));
+        eq(true,contains(inventory,savedName));
+        eq(true,contains(inventory,"Saved · "+form.view().get("savedRange")+" blocks"));
         eq(true,contains(inventory,switch(badge) {case "CHECK INPUT" -> "Check input"; case "DRAFT" -> "Draft"; default -> "Saved";}));
         eq("confirm",widget(engine.render("stickfixture:inventory-inspector",form.view()),"inspect-discard").attrs().get("action"));
         eq("cancel",widget(engine.render("stickfixture:inventory-confirm",form.view()),"keep-draft").attrs().get("action"));

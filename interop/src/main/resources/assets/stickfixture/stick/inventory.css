@@ -1,5 +1,5 @@
 .inventory { padding: 5px 6px; gap: 5px; background-color: #c6c6c6; backdrop-color: #14141232; }
-.inventory text, .inventory button { color: #292929; }
+.inventory text, .inventory button { color: #292929; text-shadow: none; }
 .inventory .preset {
   padding: 4px; gap: 6px; align-items: center;
   background-color: #d7d4ca; border: 1px solid #939087;

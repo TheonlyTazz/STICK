@@ -29,7 +29,7 @@ This is an in-game modal stack, not a set of independent desktop windows or conc
 
 ```java
 StickUi.openWindow(screenDefinition, controller,
-    StickUi.WindowOptions.inventory(266, 140, 214, 105));
+    StickUi.WindowOptions.inventory(266, 132, 214, 105));
 ```
 
-This opt-in preset uses a 15-pixel title bar, a shorter resize footer, and a light pixel bevel drawn in-game. It only changes window chrome; give the screen its own styling and layout. The existing glass preset remains the default for existing callers. In the fixture, `/stickinterop windows` now opens the compact inventory workbench; `/stickinterop windows glass` opens the previous glass layout for comparison.
+This opt-in preset uses a 15-pixel title bar, a shorter resize footer, and a light pixel bevel drawn in-game. It only changes window chrome; give the screen its own styling and layout. For clean pixel lettering on light panels, add `text-shadow: none` to text rules. The existing glass preset remains the default for existing callers. In the fixture, `/stickinterop windows` now opens the compact inventory workbench; `/stickinterop windows glass` opens the previous glass layout for comparison.
