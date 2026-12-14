@@ -1,0 +1,13 @@
+$brass: #e7bd77;
+#lantern {
+  width: 184px;
+  padding: 8px;
+  gap: 5px;
+  background-color: #29231d;
+  border-color: $brass;
+  border-width: 1px;
+  row { gap: 5px; }
+  item-icon { width: 16px; height: 16px; }
+  .title { color: $brass; }
+  button:focus { border-color: $brass; }
+}

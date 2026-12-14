@@ -1,0 +1,59 @@
+# Native container menus in STICK
+
+Use `StickUi.open` for client-only UI. For a server-owned machine or inventory,
+register the regular NeoForge `MenuType` and open it with a `MenuProvider`.
+On the client, register a `StickContainerScreen<YourMenu>` subclass with the
+NeoForge menu-screen event. Pass the fixed logical panel width and height and
+a name-to-native-index map, such as `Map.of("input", 0, "output", 1, ...)`.
+
+```xml
+<row class="recipe">
+  <menu-slot key="ore" bind="input" />
+  <widget key="progress" type="example:progress" />
+  <menu-slot key="result" bind="output" />
+</row>
+```
+
+- **Server authority stays in your menu.** Minecraft manages pick-up,
+  shift-click, drag splitting, carried stacks, slot highlights and tooltips,
+  packet synchronization and closing. The template supplies logical
+  coordinates, never item contents or permissions. Do not assign new
+  server slot indices on resize or skin changes. Validate button targets,
+  player identity, access to the block/entity, distance and current state
+  in the server menu. The Resonator is a per-player temporary command demo;
+  it has no world block or saved machine state.
+- **Every existing slot must have one stable binding.** Bind up to 256 slots
+  exactly once. Each socket needs a visible 18×18 GUI-pixel rectangle. A
+  native slot cannot be scroll-clipped or hidden by a template. Overlap with
+  another slot or with an input control is rejected. Decorative
+  `item-icon` widgets and the recipe card are not real slots.
+- **Live editing.** Styles and the parsed layout apply together once checked.
+  Invalid or incomplete socket layouts keep the last mounted layout on an
+  otherwise unchanged viewport. A viewport too small to contain the entire
+  machine disables its layout rather than exposing clipping-dependent
+  hitboxes. Layout updates wait until a native drag ends. Templates cannot
+  open nested STICK modal windows over container menus in this alpha.
+- **State and render budgets.** Use server `DataSlot`s for bounded numbers and
+  `StickUi.refresh(screen)` for meaningful controller transitions.
+  High-frequency meter painting can read already synchronized data directly
+  without rebuilding the template on every progress tick.
+- **Inspector.** With `-Dstick.inspector=true` or the explicit dev asset folder
+  enabled, F8 toggles the read-only inspector. Hover to find the native slot,
+  its authored template line and bounds. Ctrl+left-click pins a snapshot
+  without dispatching a click to the slot. F10 cycles resolved styles.
+- **Scope.** Currently one fixed panel size per screen; this is not a custom
+  inventory protocol, menu virtualization or general-purpose item transport.
+  Re-test exact click coordinates and slot behavior if you change the panel's
+  frame or GUI scale.
+
+## Reproduce the sample
+
+Install both STICK and the optional interop fixture on the integrated or
+dedicated server and client. In survival, get amethyst shards and run
+`/stickresonator`. Transfer four shards into the input, then pick up or
+shift-click the crafted block after the meter completes. Toggle Gentle/Pulse
+and check the live profile. The note stays client-local and is not a server
+setting. Close the screen to return any unspent input and unclaimed output.
+
+Run `./gradlew build runGameTestServer` for geometry, stylesheet/template,
+and GameTest coverage. The fixture is never bundled in the main STICK JAR.

@@ -1,0 +1,23 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.149'
+}
+group = 'example.stickstarter'
+version = '0.1.0'
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+
+def stickJar = file(providers.gradleProperty('stickJar').getOrElse('libs/stick-0.1.0-alpha.71.jar'))
+dependencies {
+    // At runtime install STICK as a separate mod; don't shade it into this JAR.
+    compileOnly files(stickJar)
+}
+neoForge {
+    version = '26.1.2.130'
+    mods { stickstarter { sourceSet(sourceSets.main) } }
+}
+tasks.named('compileJava') {
+    doFirst {
+        if (!stickJar.isFile()) throw new GradleException('Copy the STICK JAR into starter/libs or set -PstickJar=/path/to/STICK.jar')
+    }
+    options.encoding = 'UTF-8'
+}

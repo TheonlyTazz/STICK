@@ -21,7 +21,7 @@ neoForge {
         gameTestServer {
             type = 'gameTestServer'
             systemProperty 'neoforge.enabledGameTestNamespaces', 'stick,stickfixture'
-            programArguments.addAll('--tests', 'stick:*,stickfixture:*', '--report', project.layout.buildDirectory.file('stick-gametest.xml').get().asFile.absolutePath)
+            programArguments.addAll('--tests', 'stick*:*', '--report', project.layout.buildDirectory.file('stick-gametest.xml').get().asFile.absolutePath)
         }
     }
     mods { stick { sourceSet(sourceSets.main) } }

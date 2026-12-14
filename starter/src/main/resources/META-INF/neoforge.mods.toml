@@ -1,0 +1,17 @@
+license="All Rights Reserved"
+[[mods]]
+modId="stickstarter"
+version="0.1.0"
+displayName="STICK Starter"
+[[dependencies.stickstarter]]
+modId="stick"
+type="required"
+versionRange="[0.1.0-alpha.71,)"
+ordering="AFTER"
+side="CLIENT"
+[[dependencies.stickstarter]]
+modId="minecraft"
+type="required"
+versionRange="[26.1.2]"
+ordering="NONE"
+side="BOTH"

@@ -1,0 +1,21 @@
+#lantern {
+  width: 184px;
+  padding: 8px;
+  gap: 5px;
+  background-color: #29231d;
+  border-color: #e7bd77;
+  border-width: 1px;
+}
+#lantern row {
+  gap: 5px;
+}
+#lantern item-icon {
+  width: 16px;
+  height: 16px;
+}
+#lantern .title {
+  color: #e7bd77;
+}
+#lantern button:focus {
+  border-color: #e7bd77;
+}

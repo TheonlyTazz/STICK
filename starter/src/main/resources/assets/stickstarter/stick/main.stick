@@ -1,0 +1,8 @@
+<screen id="lantern">
+  <row>
+    <item-icon item="minecraft:lantern" />
+    <text class="title">{{ caption }}</text>
+  </row>
+  <text-field key="name" model="name" value="{{ draft }}" label="Lantern label" placeholder="Type a name" submit="save" max-length="24" />
+  <button key="save" action="apply" disabled="{{ draft == '' }}">Apply label</button>
+</screen>

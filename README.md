@@ -11,7 +11,12 @@ Put `stick-<version>.jar` in the matching NeoForge instance's `mods` folder. Loa
 1. Place `<path>.stick` and compiled `<path>.css` under `assets/<modid>/stick/`. Reference the assets as `modid:<path>` without file extensions.
 2. In client code, call `StickUi.open(Definition, Controller)`. The definition selects a template and stylesheet. The controller supplies a snapshot of safe Java values, allowlisted writable model names, and named actions. Supply the fourth controller map to register custom renderers under namespaced IDs.
 3. Put keys on interactive controls to preserve their native input instance across rerenders. Set a text field's `model` to a registered writer and bind its `value` to the corresponding snapshot property. Use `StickUi.refresh(screen)` on the client thread if external state changes.
-4. Arbitrary visual overlays and inventory/container behavior are outside this first version. Revalidate privileged actions on the server in a downstream mod; hiding a button does not enforce permissions.
+4. For a real inventory or machine, mount the same template engine on a native menu with [`StickContainerScreen`](docs/native-menus.md). The server still owns slot rules and privileged actions. Hiding a button never enforces permissions.
+
+The [starter project](starter/README.md) compiles against the packaged STICK JAR.
+The standalone interop fixture also includes **`/stickresonator`** for native
+slots and server synchronization, and **`/stickinterop dossier`** for a
+[searchable item showcase](docs/ARTIFACT_DOSSIER.md).
 
 ```twig
 {% extends "example:settings" %}
