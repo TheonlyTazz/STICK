@@ -2254,6 +2254,20 @@ public final class TemplateEngine {
                     var source = advanceSource(loc, input, 0, name.offset);
                     e = scope -> reduceCollection(base.evaluate(scope), accumulator, item, key, body,
                                                   initial, scope, source);
+                } else if (name.text.equals("trim")) {
+                    Expression characters = null, side = null;
+                    if (accept("(") && !accept(")")) {
+                        characters = conditional();
+                        if (accept(",")) side = conditional();
+                        need(")");
+                    }
+                    var mask = characters;
+                    var direction = side;
+                    var source = advanceSource(loc, input, 0, name.offset);
+                    e = scope -> trim(base.evaluate(scope),
+                            mask == null ? null : mask.evaluate(scope),
+                            direction == null ? "both" : direction.evaluate(scope),
+                            scope.context, source);
                 } else if (name.text.equals("round")) {
                     Expression precision = null, method = null;
                     if (accept("(") && !accept(")")) {
@@ -2345,7 +2359,7 @@ public final class TemplateEngine {
                         return join(values, between, closing, s.context, loc);
                     };
                 } else {
-                    if (!List.of("upper", "lower", "trim", "length", "keys", "first", "last", "reverse").contains(name.text))
+                    if (!List.of("upper", "lower", "length", "keys", "first", "last", "reverse").contains(name.text))
                         throw error(name.offset, "Unknown template filter '" + name.text + "'");
                     // Optional empty parentheses are accepted for non-argument filters.
                     if (accept("(")) need(")");
@@ -3293,6 +3307,40 @@ public final class TemplateEngine {
         };
     }
 
+    private static String trim(Object data, Object mask, Object side, RenderContext ctx, Location loc) {
+        String input = string(data == Missing.VALUE ? null : data, loc);
+        if (input.length() > 4096) throw loc.fail("Text exceeds the filter input limit");
+        if (!(side instanceof String direction) || !List.of("both", "left", "right").contains(direction))
+            throw loc.fail("'trim' side must be 'both', 'left', or 'right'");
+        String characters = null;
+        if (mask != null) {
+            if (!(mask instanceof String text) || text.length() > 64)
+                throw loc.fail("'trim' character set must be null or text of at most 64 UTF-16 units");
+            characters = text;
+        }
+        ctx.deriveText(input.length(), loc);
+        int start = 0, end = input.length();
+        if (!direction.equals("right")) {
+            while (start < end) {
+                int cp = input.codePointAt(start);
+                if (!shouldTrim(cp, characters)) break;
+                start += Character.charCount(cp);
+            }
+        }
+        if (!direction.equals("left")) {
+            while (end > start) {
+                int cp = input.codePointBefore(end);
+                if (!shouldTrim(cp, characters)) break;
+                end -= Character.charCount(cp);
+            }
+        }
+        return input.substring(start, end);
+    }
+
+    private static boolean shouldTrim(int codePoint, String characters) {
+        return characters == null ? Character.isWhitespace(codePoint) : characters.indexOf(codePoint) >= 0;
+    }
+
     private static Object unaryFilter(String name, Object data, RenderContext ctx, Location loc) {
         if (name.equals("keys")) return keys(data, ctx, loc);
         if (name.equals("first") || name.equals("last")) return endpoint(name, data, ctx, loc);
@@ -3316,7 +3364,6 @@ public final class TemplateEngine {
         return switch (name) {
             case "upper" -> s.toUpperCase(Locale.ROOT);
             case "lower" -> s.toLowerCase(Locale.ROOT);
-            case "trim" -> s.strip();
             default -> throw new IllegalStateException("Unknown filter");
         };
     }

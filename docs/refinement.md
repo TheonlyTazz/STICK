@@ -259,3 +259,12 @@ Precision defaults to zero and ranges from -12 (round to multiples of a trillion
 to 12. `common` rounds ties away from zero, `ceil` rounds toward positive infinity,
 and `floor` toward negative infinity. Invalid input is reported at the filter.
 Use `format_number` for locale-specific display and fixed trailing zeroes.
+
+## Alpha.94: Selective label trimming
+
+Compared with [Twig 3.x trim](https://twig.symfony.com/doc/3.x/filters/trim.html),
+STICK now accepts a literal character set and a side. For example,
+`label | trim('🧱- ', 'right')` removes trailing decoration without touching
+the start or the interior. Plain `trim` retains Java whitespace behavior;
+explicit null selects that same default when picking a side. No PHP byte
+masks, ranges, or regex are interpreted. Mask length and total work are bounded.

@@ -220,6 +220,13 @@ through 12 is supported; available modes are `common` (ties away from zero),
 `ceil`, and `floor`. Use `format_number` instead when you need localized text
 with a fixed number of digits.
 
+Use [`trim`](https://twig.symfony.com/doc/3.x/filters/trim.html) to clean up
+display labels. `label | trim` removes Java whitespace from both ends;
+`label | trim('🧱- ', 'right')` strips a literal set of characters from the
+right edge only. Use `null` as the first argument to keep whitespace rules
+with a custom side (`left`, `right`, or `both`). The mask is a set of Unicode
+code points, not a regex or a range. It never removes characters in the middle.
+
 Use [`split`](https://twig.symfony.com/doc/3.x/filters/split.html) to turn controller text
 into display rows: `tags | split(',') | map(tag => tag | trim) | filter(tag => tag is not empty)`.
 The separator is literal text, not a regular expression. Without a limit, empty

@@ -43,6 +43,7 @@ public final class TemplateChecks {
         collectionPredicates();
         extrema();
         decimalRounding();
+        selectiveTrimming();
         containmentExpressions();
         strictComparisons();
         textEdgeComparisons();
@@ -865,6 +866,31 @@ public final class TemplateChecks {
         var absent = Collections.nCopies(300, Map.of());
         rejects("evaluation limit", () -> expressionText("rows | map(row => rows | column('absent')) | length",
                 Map.of("rows", absent)));
+    }
+
+    private static void selectiveTrimming() {
+        var labels = Map.of("label", "  🧱-Beacon-🧱  ", "mask", " 🧱-", "side", "right");
+        equal("[🧱-Beacon-🧱]", expressionText("'[' ~ (label|trim) ~ ']'", labels));
+        equal("Beacon", expressionText("label|trim(mask)", labels));
+        equal("[Beacon-🧱  ]", expressionText("'[' ~ (label|trim(mask,'left')) ~ ']'", labels));
+        equal("[  🧱-Beacon]", expressionText("'[' ~ (label|trim(mask,side)) ~ ']'", labels));
+        equal("[  🧱-Beacon-🧱]", expressionText("'[' ~ (label|trim(null,'right')) ~ ']'", labels));
+        equal("[  🧱-Beacon-🧱  ]", expressionText("'[' ~ (label|trim('')) ~ ']'", labels));
+        equal("a.b", expressionText("'...a.b.'|trim('.')", labels));
+        equal("middle", expressionText("'az-middle-za'|trim('a-z')", labels));
+        equal("🚀inner🧱text", expressionText("'🧱🚀inner🧱text🧱'|trim('🧱')", labels));
+        equal("", expressionText("'🧱🧱'|trim('🧱')", labels));
+        equal("", expressionText("missing|trim()", labels));
+        equal("42", expressionText("42|trim()", labels));
+        equal("<button/>", expressionText("'...<button/>...'|trim('.')", labels));
+        rejects("'trim' side", () -> expressionText("label|trim(mask,'top')", labels));
+        rejects("'trim' side", () -> expressionText("label|trim(mask,false)", labels));
+        rejects("'trim' character set", () -> expressionText("label|trim(false)", labels));
+        rejects("'trim' character set", () -> expressionText("label|trim(mask)", Map.of("label","hi","mask",".".repeat(65))));
+        rejects("Text exceeds the filter input limit",
+                () -> expressionText("label|trim", Map.of("label"," ".repeat(4097))));
+        var diagnostic = new TemplateEngine(id -> "<panel>\n  <text>{{ label | trim(false) }}</text>\n</panel>");
+        rejects("stick:trim:2:20", () -> diagnostic.render("stick:trim", labels));
     }
 
     private static void splitText() {
