@@ -317,7 +317,7 @@ final class StickScreen extends Screen {
             for(Node child:ns) {int ch=measure(child,style,ps,inner,h,depth+1);heights.add(ch);total+=ch+gap;}
             total=Math.max(0,total-gap);
             if(n.tag().equals("scroll-list") || parent==null && h>height-16) {
-                int viewH=n.tag().equals("scroll-list")?h:height-16;
+                int viewH=parent==null ? Math.min(h,Math.max(0,height-16)) : h;
                 int max=Math.max(0,total-viewH+p[0]+p[2]);
                 var window = new ScrollViewport(y, viewH, scroll.getOrDefault(box.key,0), max);
                 windows.put(box.key,window);
@@ -338,7 +338,8 @@ final class StickScreen extends Screen {
 
     private void installWidgets(Box box,StyleSheet style,Map<WidgetKey,AbstractWidget> previous,Rect clip) {
         var r=box.bounds;
-        if(box.node.tag().equals("scroll-list")) clip=intersection(clip,r);
+        var viewport=scrollWindows.get(box.key);
+        if(viewport!=null) clip=intersection(clip,new Rect(r.x,viewport.top(),r.w,viewport.height()));
         var a=box.node.attrs();
         boolean visible=clip.encloses(r);
         boolean disabled=flag(box.node,"disabled");
@@ -520,9 +521,10 @@ final class StickScreen extends Screen {
             finally {g.disableScissor();}
         }
         if(controls instanceof EditBox) controls.extractRenderState(g,mx,my,dt);
-        if(tag.equals("scroll-list")) g.enableScissor(r.x,r.y,r.x+r.w,r.y+r.h);
+        var viewport=scrollWindows.get(b.key);
+        if(viewport!=null) g.enableScissor(r.x,viewport.top(),r.x+r.w,viewport.top()+viewport.height());
         for(var child:b.children) paint(g,child,mx,my,dt,state,activeAncestor||activeHere);
-        if(tag.equals("scroll-list")) g.disableScissor();
+        if(viewport!=null) g.disableScissor();
         if(state!=null && state.path!=null)state.path.removeLast();
     }
     private static ItemStack makeStack(String item) {
@@ -573,6 +575,9 @@ final class StickScreen extends Screen {
                     && getFocused() instanceof EditBox field && submitField(field,fresh,event))
                 return true;
         }
+        if(key==GLFW.GLFW_KEY_TAB
+                && (event.modifiers() & (GLFW.GLFW_MOD_CONTROL|GLFW.GLFW_MOD_ALT|GLFW.GLFW_MOD_SUPER))==0
+                && updateView() && moveTab((event.modifiers() & GLFW.GLFW_MOD_SHIFT)!=0)) return true;
         boolean navigation=key==GLFW.GLFW_KEY_UP||key==GLFW.GLFW_KEY_DOWN||key==GLFW.GLFW_KEY_HOME||key==GLFW.GLFW_KEY_END;
         if(navigation && getFocused() instanceof ActionButton action && root!=null && moveInsideList(action,key)) return true;
         return super.keyPressed(event);
@@ -614,28 +619,66 @@ final class StickScreen extends Screen {
         if(list==null)return false;
         var choices=new ArrayList<Box>();
         collectActions(list,list,choices);
-        int start=choices.indexOf(active);
-        if(start<0)return false;
-        int idx=switch(key){
-            case GLFW.GLFW_KEY_HOME -> 0;
-            case GLFW.GLFW_KEY_END -> choices.size()-1;
-            case GLFW.GLFW_KEY_UP -> Math.max(0,start-1);
-            default -> Math.min(choices.size()-1,start+1);
-        };
-        if(idx==start)return true;
-        var next=choices.get(idx);
-        int afterY=next.bounds.y;
-        for(Box at=next.parent;at!=null;at=at.parent) {
-            var window=scrollWindows.get(at.key);
-            if(window==null)continue;
-            int target=window.reveal(afterY,next.bounds.h);
-            if(target==window.offset())continue;
-            scroll.put(at.key,target);
-            afterY -= target-window.offset();
+        int start=0;
+        while(start<choices.size() && choices.get(start)!=active) start++;
+        if(start==choices.size())return false;
+        switch(key) {
+            case GLFW.GLFW_KEY_HOME -> {
+                for(int i=0;i<start;i++) if(focusChoice(choices.get(i))) break;
+            }
+            case GLFW.GLFW_KEY_END -> {
+                for(int i=choices.size()-1;i>start;i--) if(focusChoice(choices.get(i))) break;
+            }
+            case GLFW.GLFW_KEY_UP -> {
+                for(int i=start-1;i>=0;i--) if(focusChoice(choices.get(i))) break;
+            }
+            default -> {
+                for(int i=start+1;i<choices.size();i++) if(focusChoice(choices.get(i))) break;
+            }
         }
+        return true;
+    }
+
+    private boolean moveTab(boolean backwards) {
+        // Widget insertion is the authored preorder, including expanded partials and loops.
+        var order=new ArrayList<>(widgets.values());
+        var focused=getFocused();
+        int start=order.indexOf(focused);
+        int size=order.size(), direction=backwards?-1:1;
+        if(start<0 && backwards) start=0;
+        for(int i=1;i<=size;i++) {
+            var next=order.get(Math.floorMod(start+direction*i,size));
+            if(next.active && focusChoice(widgetBoxes.get(next))) return true;
+        }
+        return false;
+    }
+
+    private boolean focusChoice(Box next) {
+        var widget=widgets.get(next.key);
+        if(widget.visible) {setFocused(widget); return true;}
+        var r=next.bounds;
+        if(r.w<=0 || r.x<0 || (long)r.x+r.w>width) return false;
+        var keys=new ArrayList<WidgetKey>();
+        var windows=new ArrayList<ScrollViewport>();
+        for(Box at=next.parent;at!=null;at=at.parent) {
+            var viewport=scrollWindows.get(at.key);
+            if(viewport==null) continue;
+            if(r.x<at.bounds.x || (long)r.x+r.w>(long)at.bounds.x+at.bounds.w) return false;
+            keys.add(at.key);
+            windows.add(viewport);
+        }
+        int[] plan=FocusReveal.offsets(r.y,r.h,height,windows);
+        if(plan==null || windows.isEmpty()) return false;
+        // Apply only a complete plan. Never activate a widget from navigation.
+        for(int i=0;i<plan.length;i++) scroll.put(keys.get(i),plan[i]);
         pendingFocus=next.key;
         invalidateView();
-        return true;
+        try {
+            updateView(); // Finish before the next key event in this frame, including Enter.
+            return getFocused()==widget && widget.visible && widget.active;
+        } finally {
+            pendingFocus=null;
+        }
     }
 
     private void collectActions(Box at,Box list,List<Box> out) {

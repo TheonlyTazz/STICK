@@ -14,11 +14,63 @@ public final class ScrollChecks {
         eq(0,middle.step(Integer.MIN_VALUE),"negative step does not overflow");
         eq(220,new ScrollViewport(40,100,400,220).offset(),"shorter content clamps retained scroll");
         eq(0,new ScrollViewport(40,0,50,0).reveal(80,40),"empty viewport stays at origin");
+        focusReveal();
         identities();
         rows();
         referenceRows();
-        System.out.println("STICK scroll and widget identity checks passed (24 targeted assertions; 512 row reference cases)");
+        referenceFocus();
+        System.out.println("STICK scroll and widget identity checks passed (33 targeted assertions; 512 row and 1,024 nested focus reference cases)");
     }
+    private static void focusReveal() {
+        var outer = new ScrollViewport(8,100,10,160);
+        var inner = new ScrollViewport(80,60,30,130);
+        row(new int[]{30,10}, FocusReveal.offsets(84,20,116,java.util.List.of(inner,outer)));
+        row(new int[]{100,42}, FocusReveal.offsets(190,20,116,java.util.List.of(inner,outer)));
+        row(new int[]{0,10}, FocusReveal.offsets(40,20,116,java.util.List.of(
+                new ScrollViewport(55,60,15,80),outer)));
+        row(new int[]{22}, FocusReveal.offsets(112,8,116,java.util.List.of(outer)));
+        row(new int[]{69,0},FocusReveal.offsets(127,20,116,java.util.List.of(
+                inner,new ScrollViewport(8,100,0,0))));
+        check(FocusReveal.offsets(100,61,116,java.util.List.of(inner,outer))==null, "oversize inner child skipped");
+        check(FocusReveal.offsets(190,20,116,java.util.List.of(
+                new ScrollViewport(80,60,30,50),outer))==null,"outer cannot fix a clipped inner entry");
+        check(FocusReveal.offsets(125,10,116,java.util.List.of())==null,"cannot focus past physical screen");
+        check(FocusReveal.offsets(Integer.MAX_VALUE,10,116,java.util.List.of(outer))==null,"coordinates do not wrap");
+    }
+
+    private static void referenceFocus() {
+        var random=new java.util.Random(402612L);
+        for(int i=0;i<1024;i++) {
+            int screen=1+random.nextInt(20), top=random.nextInt(36)-12, height=1+random.nextInt(12);
+            var windows=new java.util.ArrayList<ScrollViewport>();
+            for(int j=random.nextInt(4);j>0;j--)
+                windows.add(new ScrollViewport(random.nextInt(24)-8,random.nextInt(21),
+                        random.nextInt(6),random.nextInt(7)));
+            var offsets=FocusReveal.offsets(top,height,screen,windows);
+            check((offsets!=null)==reachable(top,height,screen,windows,0),"nested focus matches exhaustive offsets");
+            if(offsets==null) continue;
+            int y=top;
+            for(int j=0;j<offsets.length;j++) {
+                var w=windows.get(j);
+                check(offsets[j]>=0 && offsets[j]<=w.maxOffset(),"offset within bounds");
+                y+=w.offset()-offsets[j];
+                check(y>=w.top() && y+height<=w.top()+w.height(),"control fits viewport");
+            }
+            check(y>=0 && y+height<=screen,"control fits physical screen");
+        }
+    }
+
+    private static boolean reachable(int y,int height,int screen,java.util.List<ScrollViewport> windows,int i) {
+        if(i==windows.size())return y>=0 && y+height<=screen;
+        var w=windows.get(i);
+        for(int offset=0;offset<=w.maxOffset();offset++) {
+            int next=y+w.offset()-offset;
+            if(next>=w.top() && next+height<=w.top()+w.height() && reachable(next,height,screen,windows,i+1))
+                return true;
+        }
+        return false;
+    }
+
     private static void rows() {
         var flex = new int[]{-1,-1,-1};
         var zeros = new int[]{0,0,0};

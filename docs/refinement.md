@@ -83,3 +83,7 @@ Alpha.23 adds bounded list literals and Twig-style `cycle(list, position)`. Nati
 2. **Template diagnostics:** move from best-effort SAX token mapping to structured diagnostics accessible to developer tooling.
 3. **Template list ergonomics:** compare Twig’s endpoint filters and fallbacks while retaining STICK’s missing/null distinctions.
 4. **Library adoption:** integrate the measured API with an external mod such as BEER, preserving the mod’s own authority and runtime data.
+
+### Alpha.40: Focus follows the control, not the current viewport
+
+[Twig partials](https://twig.symfony.com/doc/3.x/tags/include.html) compose markup; the host handles keyboard traversal. STICK follows authored control order after fragment and loop expansion. Tab and Shift+Tab reveal reachable controls in nested lists and short screens before moving focus. A control that cannot be fully exposed, or is disabled, is skipped. Existing list arrows and Home/End share the reveal logic. This changes neither which actions a template can request nor the requirement that a submit button be visible and enabled when activated.
