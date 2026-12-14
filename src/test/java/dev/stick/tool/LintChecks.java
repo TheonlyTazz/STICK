@@ -93,7 +93,7 @@ public final class LintChecks {
             {# banner #}
             {% macro badge(name, role = 'private-role', ...rest) %}<text>{{ name }}</text>{% endmacro %}
             """);
-        Files.writeString(assets.resolve("host.stick"),"{% component 'sample:card' as registered %}<panel/>");
+        Files.writeString(assets.resolve("host.stick"),"{% component 'other:base' as registered %}<panel/>");
         var roots=java.util.List.of(root,dep);
         out.reset();
         if(UiLint.contractsJson(roots,new PrintStream(out))!=0) throw new AssertionError(out);
@@ -106,7 +106,7 @@ public final class LintChecks {
                 || !report.contains("{\"name\":\"body\",\"required\":true,\"line\":4,\"column\":3},{\"name\":\"footer\",\"required\":false,\"line\":5,\"column\":3}")
                 || !report.contains("\"macros\":[{\"resourceId\":\"other:macro\",\"name\":\"badge\",\"line\":2,")
                 || !report.contains("\"variadic\":\"rest\",\"parameters\":[{\"name\":\"name\",\"required\":true},{\"name\":\"role\",\"required\":false}]")
-                || !report.contains("\"componentImports\":[{\"resourceId\":\"sample:host\",\"alias\":\"registered\",\"target\":\"sample:card\",\"line\":1,")
+                || !report.contains("\"componentImports\":[{\"resourceId\":\"sample:host\",\"alias\":\"registered\",\"target\":\"other:base\",\"line\":1,")
                 || report.contains("private-role"))
             throw new AssertionError(report);
         out.reset();
