@@ -77,6 +77,11 @@ public class StickContainerScreen<M extends AbstractContainerMenu> extends Abstr
         surface.prepareMenu();
     }
 
+    @Override public void extractRenderState(GuiGraphicsExtractor graphics,int mouseX,int mouseY,float partial) {
+        super.extractRenderState(graphics,mouseX,mouseY,partial);
+        surface.paintMenuInspector(graphics,mouseX,mouseY);
+    }
+
     @Override public void extractContents(GuiGraphicsExtractor graphics,int mouseX,int mouseY,float partial) {
         surface.extractRenderState(graphics,mouseX,mouseY,partial);
         if(layoutReady) super.extractContents(graphics,mouseX,mouseY,partial);

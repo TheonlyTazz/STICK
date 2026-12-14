@@ -1,8 +1,6 @@
 package dev.stickfixture;
 
 import dev.stick.client.StickUi;
-import dev.stickfixture.machine.ResonatorFixture;
-import net.neoforged.bus.api.IEventBus;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.commands.Commands;
@@ -10,7 +8,6 @@ import net.minecraft.network.chat.Component;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 import net.neoforged.fml.loading.FMLPaths;
@@ -19,7 +16,6 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 
 /** An independent mod, not part of the STICK production JAR. */
-@Mod(FixtureMod.ID)
 @EventBusSubscriber(modid=FixtureMod.ID,value=Dist.CLIENT)
 public final class FixtureMod {
     public static final String ID="stickfixture";
@@ -35,7 +31,6 @@ public final class FixtureMod {
         signals.put("EAST", "East");
         SIGNALS = Collections.unmodifiableMap(signals);
     }
-    public FixtureMod(IEventBus bus) {ResonatorFixture.register(bus);}
     private FixtureMod() {}
     private String selected="CENTER";
     private int activations;

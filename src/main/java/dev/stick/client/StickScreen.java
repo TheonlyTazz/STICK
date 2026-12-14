@@ -76,6 +76,7 @@ final class StickScreen extends Screen {
     private Node lastView;
     private InspectedView inspectionSources;
     private final StickInspector inspector=new StickInspector();
+    private InspectPaint menuInspection;
     private int ticks;
     private record Rect(int x,int y,int w,int h) {
         boolean contains(double a,double b) {return a>=x && b>=y && a<x+w && b<y+h;}
@@ -731,7 +732,12 @@ final class StickScreen extends Screen {
             graphics.disableScissor();
         }
         if(!error.isBlank()) paintDiagnostic(graphics);
-        if(inspection!=null) inspector.paint(graphics,font,width,height,mouseX,mouseY,inspection.targets);
+        if(menuHost!=null) menuInspection=inspection;
+        else if(inspection!=null) inspector.paint(graphics,font,width,height,mouseX,mouseY,inspection.targets);
+    }
+
+    void paintMenuInspector(GuiGraphicsExtractor graphics,int mouseX,int mouseY) {
+        if(menuInspection!=null) inspector.paint(graphics,font,width,height,mouseX,mouseY,menuInspection.targets);
     }
 
     private void paintWindow(GuiGraphicsExtractor graphics,int mx,int my) {
@@ -910,7 +916,8 @@ final class StickScreen extends Screen {
             receiver=receiver.parent;
             control=widgets.get(receiver.key);
         }
-        String input=control==null?"Display only":!control.active?"Disabled"
+        String input=b.node.tag().equals("menu-slot")?"Native inventory slot: "+b.node.attrs().get("bind")
+            :control==null?"Display only":!control.active?"Disabled"
             :!control.visible?"Hidden from input by clipping":"Input enabled";
         if(control!=null && receiver!=b) input+=" via "+receiver.node.tag();
         inspection.targets.add(new StickInspector.Target(label,source==null?definition.template():source.toString(),
