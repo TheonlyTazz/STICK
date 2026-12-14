@@ -273,7 +273,8 @@ final class StickScreen extends Screen {
         try {
             validateWidget(node,count,explicit);
         } catch(IllegalArgumentException error) {
-            throw WidgetDiagnostics.at(definition.template(),node,traced==null?null:traced.sourceOf(node),error);
+            throw WidgetDiagnostics.at(definition.template(),node,traced==null?null:traced.sourceOf(node),
+                traced==null?null:traced.invocationOf(node),error);
         }
         for(var child:node.children()) validate(child,count,explicit,traced);
     }
@@ -700,6 +701,7 @@ final class StickScreen extends Screen {
         return new Rect(x,y,Math.max(0,Math.min(a.x+a.w,b.x+b.w)-x),Math.max(0,Math.min(a.y+a.h,b.y+b.h)-y));
     }
     private static String compact(Throwable error) {
+        if(error instanceof WidgetDiagnostics.ComponentBindingError binding) return binding.banner();
         String s=Objects.toString(error.getMessage(),error.getClass().getSimpleName()).replaceAll("[\\r\\n]+"," ");
         return s.substring(0,Math.min(s.length(),260));
     }
@@ -790,8 +792,12 @@ final class StickScreen extends Screen {
     private void paintDiagnostic(GuiGraphicsExtractor graphics) {
         int pad=8, boxWidth=Math.min(440,Math.max(1,width-2*pad)), x=(width-boxWidth)/2;
         String title=root==null?"STICK · Screen could not load":"STICK · Showing the last valid screen";
-        var body=font.split(Component.literal(error),Math.max(1,boxWidth-18));
-        int lines=Math.min(body.size(),4);
+        var body=new ArrayList<FormattedCharSequence>();
+        for(String paragraph:error.split("\\n",3)) {
+            body.addAll(font.split(Component.literal(paragraph),Math.max(1,boxWidth-18)));
+        }
+        int limit=error.indexOf('\n')>=0?7:4;
+        int lines=Math.min(body.size(),Math.min(limit,Math.max(1,(height-28)/(font.lineHeight+2))));
         int h=22+lines*(font.lineHeight+2);
         int y=Math.max(2,height-h-5);
         graphics.fill(x,y,x+boxWidth,y+h,0xf2291826);

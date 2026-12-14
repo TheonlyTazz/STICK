@@ -182,3 +182,13 @@ and check separate ordinary/preview controller maps without invoking actions.
 One command starts a development client; direct resource edits use the
 screen's existing last-good reload and stable widget keys. This is a starter
 pattern, not a simulator for server inventory operations or a Java hot-reloader.
+
+### Alpha.75: a live error shows where you called the component
+
+[Twig's debugging guidance](https://twig.symfony.com/doc/3.x/advanced.html)
+preserves a node's original source and line when reporting an error. For STICK,
+a reusable native component also has a use site, which can be where the mod
+author selected an invalid Java handler. The opt-in runtime banner now shows
+both locations for binding errors, matching the offline checker. Structural
+errors remain definition-first. The banner wraps the locations separately and
+limits displayed lines to the viewport.

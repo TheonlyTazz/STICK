@@ -15,14 +15,41 @@ final class WidgetDiagnostics {
         if(name!=null && registered.contains(name)) return;
         String invalid=name==null || name.isBlank()?"Missing '"+attr+"'"
             :IDENTIFIER.matcher(name).matches()?"Unknown "+attr+" '"+name+"'":"Invalid or unregistered '"+attr+"'";
-        throw new IllegalArgumentException(invalid + ". Use a name registered in " + registry + ".");
+        throw new InvalidBinding(invalid + ". Use a name registered in " + registry + ".");
     }
 
-    static IllegalArgumentException at(String entry,Node node,SourceLocation source,IllegalArgumentException cause) {
+    private static final class InvalidBinding extends IllegalArgumentException {
+        private InvalidBinding(String message) { super(message); }
+    }
+
+    /** Keep the editable call site first, but don't blame callers for component layout errors. */
+    static IllegalArgumentException at(String entry,Node node,SourceLocation source,SourceLocation invocation,
+                                       IllegalArgumentException cause) {
         String tag=IDENTIFIER.matcher(node.tag()).matches()?node.tag():"widget";
         String key=node.attrs().get("key");
         String desc="<"+tag+">";
         if(key!=null && IDENTIFIER.matcher(key).matches()) desc+=" ["+key+"]";
-        return new IllegalArgumentException((source==null?entry:source.toString())+" "+desc+": "+cause.getMessage(),cause);
+        boolean called=cause instanceof InvalidBinding && invocation!=null && !invocation.equals(source);
+        String primary=called?invocation.toString():source==null?entry:source.toString();
+        String detail=desc+": "+cause.getMessage();
+        if(called && source!=null) return new ComponentBindingError(primary,detail,source,cause);
+        return new IllegalArgumentException(primary+" "+detail,cause);
+    }
+
+    /** Separate authored locations from the detail so the in-game banner can wrap each legibly. */
+    static final class ComponentBindingError extends IllegalArgumentException {
+        private final String location,detail;
+        private final SourceLocation definition;
+
+        private ComponentBindingError(String location,String detail,SourceLocation definition,IllegalArgumentException cause) {
+            super(location+" "+detail+" (defined at "+definition+")",cause);
+            this.location=location;
+            this.detail=detail;
+            this.definition=definition;
+        }
+
+        String banner() {
+            return "Used at: "+location+"\n"+detail+"\nDefined: "+definition;
+        }
     }
 }

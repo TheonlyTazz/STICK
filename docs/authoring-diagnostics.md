@@ -72,3 +72,17 @@ packaged resources. This does not require mirroring assets into another
 folder. It takes precedence over the existing flat `stick.devResources`
 option; neither property is configured by a template, resource pack, or
 server. Both retain bounded reads and containment checks.
+
+### Component binding errors in the live preview
+
+When a component expands into a control with a missing or unknown Java binding,
+the developer banner shows **Used at** (the component call in your screen or
+partial) and **Defined** (the native widget inside the component). This uses
+the same traced locations as the offline binding check. For starter practice,
+change `handler="apply"` to `handler="aplpy"` while the preview is open.
+Look at the call site in `stickstarter:main`, then correct the typo. The last
+valid screen and its draft stay in place while you edit.
+
+Errors about widget structure still point to the widget definition, where you
+can fix its layout. A normal screen without developer tracing reports the
+entry template as before. No new template syntax or toolchain is required.
