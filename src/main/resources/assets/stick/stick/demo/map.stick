@@ -9,10 +9,14 @@
             key="map" arg="{{ selected.id }}" selected="{{ selected.id }}" />
     {% include "stick:demo/map-detail" with {shelf: selected} %}
   </row>
-  <scroll-list class="choices" key="shelves">
-    {% for shelf in shelves %}
+  {% set onlyBlocked = blockedOnly ?? false %}
+  {% set displayShelves = onlyBlocked ? (shelves | filter(shelf => shelf.blocked)) : shelves %}
+  <scroll-list class="choices" key="{{ onlyBlocked ? 'shelves-blocked' : 'shelves' }}">
+    {% for shelf in displayShelves %}
       <button class="choice" key="{{ shelf.id }}" selected="{{ shelf.id == selected.id }}"
               action="selectShelf" arg="{{ shelf.id }}">{{ shelf.label }}</button>
+    {% else %}
+      <text class="muted">No blocked shelves</text>
     {% endfor %}
   </scroll-list>
 {% endblock %}
@@ -20,6 +24,8 @@
   <row class="footer">
     {% include "stick:demo/status-label" with {caption: '{count} active' | replace({'{count}': activeCount}), tone: 'good'} %}
     {% include "stick:demo/status-label" with {caption: '{count} blocked' | replace({'{count}': blockedCount}), tone: 'warn'} %}
+    <button key="blocked-only" action="toggleBlocked" label="Show only blocked shelves"
+            checked="{{ blockedOnly ?? false }}">{{ blockedOnly ? 'Blocked only: on' : 'Blocked only: off' }}</button>
     <button class="primary" key="reset" action="reset">Reset</button>
   </row>
 {% endblock %}

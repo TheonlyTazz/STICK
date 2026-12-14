@@ -1173,6 +1173,10 @@ public final class TemplateEngine {
                         Object value = base.evaluate(s);
                         return nil(value) ? fallback.evaluate(s) : value;
                     };
+                } else if (name.text.equals("filter")) {
+                    var arrow=filterArrow();
+                    Location source=advanceSource(loc,input,0,name.offset);
+                    e=scope->filterCollection(base.evaluate(scope),arrow,scope,source);
                 } else if (name.text.equals("merge")) {
                     need("(");
                     Expression right = conditional();
@@ -1213,6 +1217,31 @@ public final class TemplateEngine {
                 }
             }
             return e;
+        }
+
+        private FilterArrow filterArrow() {
+            need("(");
+            boolean pair=accept("(");
+            var value=arrowParameter();
+            String key=null;
+            if(pair) {
+                need(",");
+                key=arrowParameter();
+                if(key.equals(value)) throw error(head().offset,"Filter parameters must have different names");
+                need(")");
+            }
+            need("=>");
+            var predicate=conditional();
+            need(")");
+            return new FilterArrow(value,key,predicate);
+        }
+
+        private String arrowParameter() {
+            var name=head();
+            if(name.kind!=ExprKind.WORD || RESERVED_BINDINGS.contains(name.text))
+                throw error(name.offset,"Expected a non-reserved filter parameter");
+            index++;
+            return name.text;
         }
 
         private Expression postfix() {
@@ -1387,6 +1416,9 @@ public final class TemplateEngine {
                 } else if (ch == '?' && i < text.length() && text.charAt(i) == '?') {
                     i++;
                     out.add(new ExprToken(ExprKind.SYMBOL, "??", null, start));
+                } else if (ch=='=' && i<text.length() && text.charAt(i)=='>') {
+                    i++;
+                    out.add(new ExprToken(ExprKind.SYMBOL,"=>",null,start));
                 } else if ("()[]{}:,.!=<>|?".indexOf(ch) >= 0) {
                     if ("!=<>".indexOf(ch) >= 0 && i < text.length() && text.charAt(i) == '=') {
                         i++;
@@ -1401,6 +1433,43 @@ public final class TemplateEngine {
         }
 
         private static boolean digit(char c) { return c >= '0' && c <= '9'; }
+    }
+
+    /** Arrow syntax is local to filter(): no generic callable values or host methods. */
+    private record FilterArrow(String value,String key,Expression predicate) {
+        boolean matches(Map<String,Object> bindings,Scope child,Object item,Object index,Location source) {
+            child.context.step(source);
+            bindings.put(value,item);
+            if(key!=null) bindings.put(key,index);
+            return truth(predicate.evaluate(child));
+        }
+    }
+
+    private static Object filterCollection(Object input,FilterArrow arrow,Scope scope,Location source) {
+        var parameters=new HashMap<String,Object>();
+        var child=new Scope(parameters,scope,scope.context);
+        if(input instanceof List<?> list) {
+            var kept=new ArrayList<>();
+            for(int i=0;i<list.size();i++) {
+                Object item=list.get(i);
+                if(!arrow.matches(parameters,child,item,arrow.key==null?null:BigDecimal.valueOf(i),source)) continue;
+                scope.context.deriveCollection(1,source);
+                kept.add(item);
+            }
+            return Collections.unmodifiableList(kept);
+        }
+        if(input instanceof Map<?,?> map) {
+            var kept=new LinkedHashMap<String,Object>();
+            for(var entry:map.entrySet()) {
+                String key=(String)entry.getKey(); // All model and engine maps have text keys.
+                Object item=entry.getValue();
+                if(!arrow.matches(parameters,child,item,key,source)) continue;
+                scope.context.deriveCollection(1,source);
+                kept.put(key,item);
+            }
+            return Collections.unmodifiableSequencedMap(kept);
+        }
+        throw source.fail("'filter' expects a list or a map");
     }
 
     private static boolean textEdge(Object input, Object edge, boolean prefix) {

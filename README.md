@@ -113,7 +113,7 @@ Expression errors point to the offending token, including multiline expressions 
 
 The optional `StickUi.InteractiveWidget` interface lets a registered Java renderer translate a bounded, local pointer position into one data argument for the screen's named action. Return null for clicks that have no target. Keyboard activation retains the template's default argument, and authors can provide accessible equivalent controls alongside the custom widget.
 
-Run **`/stick map`** for the shelf-map demo. You can click any shelf or select it through native keyboard controls in the accompanying list. This demo uses sample data. It showcases the STICK API and does not read or modify BEER or world state.
+Run **`/stick map`** for the shelf-map demo. You can click any shelf or select it through native keyboard controls in the accompanying list. The Blocked only toggle filters the list without changing the map or the selected shelf. This demo uses sample data. It showcases the STICK API and does not read or modify BEER or world state.
 
 ## Build and test
 
@@ -132,6 +132,18 @@ GameTest writes `build/stick-gametest.xml`. The client smoke test is separate: o
 Run `./gradlew interopJar lintStickInterop`. Install the separate `stick-interop-fixture-0.1.3.jar` alongside STICK, then use **`/stickinterop`**. The fixture supplies its own stylesheet, template, controller and custom widget from an independent mod JAR. Its template extends STICK's workbench across namespaces. The standalone fixture is not bundled inside the STICK runtime.
 
 For other mods, pass dependency asset roots with `-PstickDependencyAssets=<paths>`, joined by your platform's path separator. The lint task resolves cross-namespace references from those roots and rejects duplicate resource IDs.
+
+### Filter a collection before drawing it
+
+```twig
+{% for id, shelf in shelves | filter((shelf, id) => shelf.active and id in visibleIds) %}
+  <button key="{{ id }}" action="selectShelf" arg="{{ id }}">{{ shelf.label }}</button>
+{% else %}
+  <text>No active shelves</text>
+{% endfor %}
+```
+
+A predicate can read the current view model but writes no state. The second parameter, when used, is the source map key or zero-based source list index. Map keys and order are retained; lists are compacted. Loop counters reflect the filtered results. Only `filter()` accepts these local arrows, and every evaluated entry is charged to the render budget.
 
 ## SCSS and live edits
 

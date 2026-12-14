@@ -91,3 +91,7 @@ Alpha.23 adds bounded list literals and Twig-style `cycle(list, position)`. Nati
 ### Alpha.41: Scoped design tokens
 
 Twig composes markup and passes model data into its fragments; a STICK stylesheet can now share visual defaults without passing theme values through every fragment. In the [CSS custom property model](https://www.w3.org/TR/css-variables/), a local `--token` inherits down to its descendants, can be shadowed in a subtree, and is read as a whole value by `var(--token, fallback)`. STICK applies that model only to its existing native properties. No CSS runtime, new sizing units, script, or general value concatenation is introduced.
+
+### Alpha.42: Filter collection rows before rendering
+
+[Twig's collection filter](https://twig.symfony.com/doc/3.x/filters/filter.html) uses a local arrow predicate. STICK now accepts the same value or value/key shape inside `filter()` for lists and maps. It exposes no general function values or Java calls. Maps keep their keys and presentation order, while list results are compacted to a normal zero-based list. For stable list widgets, keep a controller-owned ID on each entry; do not key a row by the post-filter index.

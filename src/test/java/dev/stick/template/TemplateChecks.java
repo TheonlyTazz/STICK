@@ -40,6 +40,7 @@ public final class TemplateChecks {
         slicedCollections();
         joinedText();
         replaceText();
+        filterCollections();
         whitespaceControl();
         interpolationIsData();
         resourceValidation();
@@ -341,6 +342,29 @@ public final class TemplateChecks {
         equal("fallback", expressionText("empty | last ?? 'fallback'", model));
         rejects("'first' expects text", () -> expressionText("true | first", model));
         rejects("'last' expects text", () -> expressionText("22 | last", model));
+    }
+
+    private static void filterCollections() {
+        var model=Map.<String,Object>of("min",4,"item","outer");
+        equal("5, 6",expressionText("[1,4,5,6] | filter(item => item > min) | join(', ')",model));
+        equal("5",expressionText("([1,4,5,6] | filter((item, index) => index >= 2))[0]",model));
+        equal("0, 1",expressionText("[4,5,6,7] | filter((item,index) => index >= 2) | keys | join(', ')",model));
+        equal("second, third",expressionText("{first:2, second:7, third:8} | filter((v,k) => v > min and k != 'first') | keys | join(', ')",model));
+        equal("true",expressionText("([null,false,1] | filter(n => n is same as(null)))[0] is same as(null)",model));
+        equal("nil",expressionText("{nil:null, no:false} | filter(v => v is same as(null)) | keys | join",model));
+        equal("outer",expressionText("([3] | filter(item => item > 1) | length) ? item : 'empty'",model));
+        equal("2, 3",expressionText("[1,2,3] | filter(x => ([2,3] | filter(y => y == x)) is not empty) | join(', ')",model));
+        equal("<enchanted & rare>",expressionText("['<enchanted & rare>','common'] | filter(v => v starts with '<') | first",model));
+        equal("0",expressionText("[] | filter(x => 1 | slice(0)) | length",model));
+        equal("true",expressionText("{} | filter(x => true) is iterable",model));
+        rejects("'filter' expects a list or a map",()->expressionText("'shelf' | filter(x => true)",model));
+        rejects("non-reserved filter parameter",()->expressionText("[1] | filter(loop => true)",model));
+        rejects("different names",()->expressionText("[1] | filter((x,x) => true)",model));
+        rejects("Expected '=>'",()->expressionText("[1] | filter(x = x)",model));
+        rejects("Unexpected expression token '=>'",()->expressionText("item => item",model));
+        var input=java.util.Collections.nCopies(300,1);
+        rejects("evaluation limit",()->expressionText("values | filter(x => (values | filter(y => false)) is not empty) | length",Map.of("values",input)));
+        rejects("derived collection limit",()->expressionText("values | filter(x => (values | filter(y => true)) is not empty) | length",Map.of("values",input)));
     }
 
     private static void replaceText() {

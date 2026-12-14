@@ -36,6 +36,15 @@ public final class DemoResourceChecks {
         var active=engine.render("stick:demo/map",Map.of("selected",west,"shelves",List.of(east,west),"activeCount",1,"blockedCount",1));
         assertValue(tone(active,"ACTIVE").equals("good"),"changing shelf updates the status tone");
         assertValue(find(active,"west").attrs().get("selected").equals("true"),"shelf list stays in sync");
+        var filtered=engine.render("stick:demo/map",Map.of("selected",west,"shelves",List.of(east,west),
+                "activeCount",1,"blockedCount",1,"blockedOnly",true));
+        assertValue(find(filtered,"shelves-blocked")!=null && find(filtered,"shelves")==null,"filter resets scroll identity");
+        assertValue(find(filtered,"west")==null && find(filtered,"east").attrs().get("arg").equals("east"),"display filter preserves stable action keys");
+        assertValue(find(filtered,"map").attrs().get("selected").equals("west"),"filtered list never changes selection by itself");
+        assertValue(find(filtered,"blocked-only").attrs().get("checked").equals("true"),"toggle announces its checked state");
+        var noBlocked=engine.render("stick:demo/map",Map.of("selected",west,"shelves",List.of(west),
+                "activeCount",1,"blockedCount",0,"blockedOnly",true));
+        assertValue(contains(noBlocked,"No blocked shelves"),"blocked-only filter has an empty state");
         data.put("query","slab");data.put("matches",List.of(entry));data.put("matchesCount",51);
         data.put("page",Map.of("first",49,"last",51,"pages",5,"previous",true,"next",false,"revision",9));
         var lastPage=engine.render("stick:demo/alias",data);
@@ -53,7 +62,7 @@ public final class DemoResourceChecks {
         assertValue(find(idsOff,"toggle-ids").attrs().get("checked").equals("false"),"controller can uncheck the native toggle");
         assertValue(find(idsOff,"toggle-ids").text().equals("IDs: off") && !contains(idsOff,"minecraft:enchanted_golden_apple"),"IDs disappear, not the item");
         assertValue(find(idsOff,"minecraft:enchanted_golden_apple")!=null,"toggle preserves row key and position");
-        System.out.println("STICK: 24 bundled demo asset checks passed");
+        System.out.println("STICK: 29 bundled demo asset checks passed");
     }
     private static String read(String id,String suffix){
         var parts=id.split(":");

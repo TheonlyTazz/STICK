@@ -13,13 +13,15 @@ final class ShelfMapDemo {
     private static final List<Map<String,Object>> MODEL=ShelfMapLayout.SHELVES.stream()
         .map(row->Map.<String,Object>of("id",row.id(),"label",row.label(),"blocked",row.blocked())).toList();
     private String selected=DEFAULT;
+    private boolean blockedOnly;
 
     static void open() {
         var demo=new ShelfMapDemo();
         StickUi.open(new StickUi.Definition(Component.literal("STICK | Shelf map"),
                 "stick:demo/map","stick:demo/map"),
             new StickUi.Controller(demo::view,Map.of(),
-                Map.of("selectShelf",demo::select,"reset",ignored->demo.selected=DEFAULT),
+                Map.of("selectShelf",demo::select,"reset",ignored->demo.selected=DEFAULT,
+                        "toggleBlocked",ignored->demo.blockedOnly=!demo.blockedOnly),
                 Map.of("stick:shelf-map",new MapWidget())));
     }
 
@@ -28,7 +30,7 @@ final class ShelfMapDemo {
     }
     private Map<String,?> view() {
         var current=MODEL.stream().filter(s->s.get("id").equals(selected)).findFirst().orElseThrow();
-        return Map.of("shelves",MODEL,"selected",current,"activeCount",5,"blockedCount",1);
+        return Map.of("shelves",MODEL,"selected",current,"activeCount",5,"blockedCount",1,"blockedOnly",blockedOnly);
     }
 
     private static final class MapWidget implements StickUi.InteractiveWidget {

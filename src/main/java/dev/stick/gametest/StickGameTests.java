@@ -132,6 +132,13 @@ public final class StickGameTests {
         test.assertValueEqual(restricted.stream().map(n -> n.attrs().get("disabled")).toList(),
                 List.of("true", "false"), "The controller's allowed registry IDs control which choices can be activated");
 
+        var filtered = engine.render("stick:keyed", Map.of(
+                "choices", choices, "shown", List.of("minecraft:amethyst_block", "minecraft:diamond")));
+        var filteredRows = filtered.children().stream().filter(n -> n.tag().equals("button")).toList();
+        test.assertValueEqual(filteredRows.stream().map(n -> n.attrs().get("key")).toList(),
+                List.of("minecraft:amethyst_block"), "Template filtering retains the registry key and cannot invent an entry");
+        test.assertValueEqual(filteredRows.getFirst().attrs().get("label"), "1 of 1", "Loop counters describe the filtered result");
+
         choices.remove("minecraft:bookshelf");
         var remaining = child(engine.render("stick:keyed", Map.of("choices", choices)), "button");
         test.assertValueEqual(remaining.attrs().get("key"), "minecraft:amethyst_block",
