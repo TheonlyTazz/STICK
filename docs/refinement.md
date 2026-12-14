@@ -268,3 +268,14 @@ STICK now accepts a literal character set and a side. For example,
 the start or the interior. Plain `trim` retains Java whitespace behavior;
 explicit null selects that same default when picking a side. No PHP byte
 masks, ranges, or regex are interpreted. Mask length and total work are bounded.
+
+
+### Alpha.98: check native slot structure across includes
+
+[Twig includes](https://twig.symfony.com/doc/3.x/tags/include.html) let a caller
+compose a parent layout with markup in a different template. STICK's menu
+check therefore walks the rendered sample tree: moving an included inventory
+row into a scrolling region reports that container once, even with 36 slots.
+Disabling a native slot reports its own authored location before launch. The client uses the same rules.
+This does not simulate viewport sizes or slot overlap; Minecraft still checks
+geometry at runtime.

@@ -7,7 +7,7 @@ For an automated release check, build the runtime JAR and run the following
 from the STICK root with Python 3 (use `py -3` on Windows if needed):
 
 ```sh
-python3 tools/check-starter-exports.py build/libs/stick-0.1.0-alpha.97.jar
+python3 tools/check-starter-exports.py build/libs/stick-0.1.0-alpha.98.jar
 ```
 
 Use the JAR for the release you are checking. The command regenerates both

@@ -1,5 +1,6 @@
 package dev.stick.tool;
 
+import dev.stick.validation.NativeSlotStructure;
 import dev.stick.validation.RangeSpec;
 
 import dev.stick.template.TemplateEngine;
@@ -101,7 +102,7 @@ public final class BindingLint {
         return check(engine,template,bindings,samples,false);
     }
 
-    /** In every supplied native menu state, each registered slot must render exactly once. */
+    /** In every supplied native menu state, slots must render once, unscrolled and not disabled. */
     public static Report checkMenu(TemplateEngine engine,String template,Bindings bindings,List<Sample> samples) {
         return check(engine,template,bindings,samples,true);
     }
@@ -122,10 +123,10 @@ public final class BindingLint {
             if(issues.size()>=MAX_PROBLEMS) { truncated=true; break; }
             try {
                 var view=engine.renderInspected(template,sample.values,sample.helpers);
-                Set<String> usedSlots=requireExactSlots?new HashSet<>():null;
-                if(!checkNode(view,view.root(),bindings,sample.name,issues,usedSlots)) truncated=true;
-                if(requireExactSlots && issues.size()<MAX_PROBLEMS) {
-                    var missing=bindings.slots.stream().filter(name->!usedSlots.contains(name)).toList();
+                MenuSample menu=requireExactSlots?new MenuSample():null;
+                if(!checkNode(view,view.root(),bindings,sample.name,issues,menu,null)) truncated=true;
+                if(menu!=null && issues.size()<MAX_PROBLEMS) {
+                    var missing=bindings.slots.stream().filter(name->!menu.usedSlots.contains(name)).toList();
                     if(!missing.isEmpty()) {
                         var preview=String.join(", ",missing.subList(0,Math.min(6,missing.size())));
                         String more=missing.size()>6?" (+"+(missing.size()-6)+" more)":"";
@@ -143,8 +144,13 @@ public final class BindingLint {
         return new Report(template,bindings,List.copyOf(names),issues,truncated);
     }
 
+    private static final class MenuSample {
+        final Set<String> usedSlots=new HashSet<>();
+        final Set<Node> reportedScrolls=Collections.newSetFromMap(new IdentityHashMap<>());
+    }
+
     private static boolean checkNode(TemplateEngine.InspectedView view,Node node,Bindings bindings,
-                                     String sample,List<Problem> issues,Set<String> usedSlots) {
+                                     String sample,List<Problem> issues,MenuSample menu,Node scroll) {
         if(issues.size()>=MAX_PROBLEMS) return false;
         switch(node.tag()) {
             case "button" -> checkName(view,node,bindings,sample,issues,Kind.ACTION);
@@ -162,9 +168,19 @@ public final class BindingLint {
             case "menu-slot" -> {
                 checkName(view,node,bindings,sample,issues,Kind.SLOT);
                 String name=node.attrs().get("bind");
-                if(usedSlots!=null && name!=null && bindings.slots.contains(name)
-                    && !usedSlots.add(name) && issues.size()<MAX_PROBLEMS) {
+                if(menu!=null && name!=null && bindings.slots.contains(name)
+                    && !menu.usedSlots.add(name) && issues.size()<MAX_PROBLEMS) {
                     reportProblem(view,node,sample,issues,"bind","Native slot '"+name+"' is rendered more than once",null);
+                }
+                if(menu!=null && issues.size()<MAX_PROBLEMS) {
+                    var problem=NativeSlotStructure.inspect(scroll!=null,node.attrs().get("disabled"));
+                    if(problem==NativeSlotStructure.Problem.SCROLLING) {
+                        // One actionable warning at the outermost container, not one per repeated slot.
+                        if(menu.reportedScrolls.add(scroll))
+                            issues.add(new Problem(sample,problem.attribute(),safe(scroll.attrs().get("key")),
+                                problem.description(),null,view.sourceOf(scroll),view.sourceOf(node)));
+                    } else if(problem!=null)
+                        reportProblem(view,node,sample,issues,problem.attribute(),problem.description(),null);
                 }
             }
             case "widget" -> {
@@ -173,7 +189,9 @@ public final class BindingLint {
             }
             default -> {}
         }
-        for(var child:node.children()) if(!checkNode(view,child,bindings,sample,issues,usedSlots)) return false;
+        Node outerScroll=scroll==null && node.tag().equals("scroll-list")?node:scroll;
+        for(var child:node.children())
+            if(!checkNode(view,child,bindings,sample,issues,menu,outerScroll)) return false;
         return issues.size()<MAX_PROBLEMS;
     }
 

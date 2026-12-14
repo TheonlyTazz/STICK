@@ -24,7 +24,9 @@ a name-to-native-index map, such as `Map.of("input", 0, "output", 1, ...)`.
   it has no world block or saved machine state.
 - **Every existing slot must have one stable binding.** Bind up to 256 slots
   exactly once. Each socket needs a visible 18×18 GUI-pixel rectangle. A
-  native slot cannot be scroll-clipped or hidden by a template. Overlap with
+  native slot cannot be placed inside a scrolling list or disabled by a
+  template. The server menu decides whether an item can be inserted or taken.
+  Overlap with
   another slot or with an input control is rejected. Decorative
   `item-icon` widgets and the recipe card are not real slots.
 - **Live editing.** Styles and the parsed layout apply together once checked.
@@ -50,7 +52,9 @@ a name-to-native-index map, such as `Map.of("input", 0, "output", 1, ...)`.
 
 The [Amethyst Tray](../menu-starter/README.md) is a standalone starter
 for a single server-owned slot, the player's inventory, and safe return
-on close. Build it with `./gradlew menuStarterZip`. It is independent of
+on close. Its pre-launch binding check catches native slots inside scroll
+regions (including included rows) and disabled slots. Actual pixel clipping
+and overlap are still checked in Minecraft. Build it with `./gradlew menuStarterZip`. It is independent of
 the client-only starter and the more involved Resonator below.
 
 ## Reproduce the sample

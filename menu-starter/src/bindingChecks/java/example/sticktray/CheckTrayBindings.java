@@ -2,6 +2,7 @@ package example.sticktray;
 
 import dev.stick.template.TemplateEngine;
 import dev.stick.tool.BindingLint;
+import dev.stick.validation.NativeSlotStructure;
 
 import java.io.IOException;
 import java.io.PrintStream;
@@ -33,7 +34,9 @@ public final class CheckTrayBindings {
             if(out.checkError()) throw new IOException("Could not write STICK editor data: "+editorFile);
         }
         for(var issue:report.problems()) {
-            var loc=issue.definition()!=null?issue.definition():issue.source();
+            boolean scroll=NativeSlotStructure.Problem.SCROLLING.attribute().equals(issue.attribute());
+            var loc=!scroll && issue.definition()!=null?issue.definition():issue.source();
+            if(loc==null) loc=issue.definition();
             String where=report.template();
             var source=loc==null?null:find(roots,loc.template());
             if(source!=null) where="STICK "+source+":"+loc.line()+":"+loc.column()+": error";

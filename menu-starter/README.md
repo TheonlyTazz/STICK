@@ -42,7 +42,10 @@ whether Java created a matching native slot for each socket.
 For that next layer, run `./gradlew checkStickMenuBindings`. It renders the tray
 sample with the same Java slot table the client uses, without launching or
 compiling Minecraft. It reports unknown, repeated, and omitted names; a typo
-such as `bind="tary"` suggests `tray` and points to the template. The report
+such as `bind="tary"` suggests `tray` and points to the template. It also
+rejects a slot nested inside a `scroll-list`, even inside an included row,
+or disabled by the template. Keep native slots fixed and put only labels or
+other ordinary UI controls in the scrolling region. The report
 lives at `build/stick-bindings/menu-report.json`. Both checks run with
 `./gradlew check`. If you add conditional layouts, supply a sample for each
 one in `CheckTrayBindings.java`. Still use `runClient` to verify placement and

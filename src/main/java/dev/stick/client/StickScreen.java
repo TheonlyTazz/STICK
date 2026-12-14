@@ -1,5 +1,6 @@
 package dev.stick.client;
 
+import dev.stick.validation.NativeSlotStructure;
 import dev.stick.validation.RangeSpec;
 
 import dev.stick.style.StyleSheet;
@@ -277,15 +278,20 @@ final class StickScreen extends Screen {
         error="";
     }
 
-    private void validate(Node node,int[] count,Set<String> explicit,
+    private void validate(Node node,int[] count,Set<String> explicit,boolean inScroll,
                           dev.stick.template.TemplateEngine.InspectedView traced) {
         try {
             validateWidget(node,count,explicit);
+            if (node.tag().equals("menu-slot")) {
+                var problem=NativeSlotStructure.inspect(inScroll,node.attrs().get("disabled"));
+                if (problem!=null) throw new IllegalArgumentException(problem.description());
+            }
         } catch(IllegalArgumentException error) {
             throw WidgetDiagnostics.at(definition.template(),node,traced==null?null:traced.sourceOf(node),
                 traced==null?null:traced.invocationOf(node),error);
         }
-        for(var child:node.children()) validate(child,count,explicit,traced);
+        boolean scrollDescendant=inScroll || node.tag().equals("scroll-list");
+        for(var child:node.children()) validate(child,count,explicit,scrollDescendant,traced);
     }
 
     private void validateWidget(Node node,int[] count,Set<String> explicit) {
@@ -320,7 +326,7 @@ final class StickScreen extends Screen {
     }
 
     private void rebuild(Node node, StyleSheet style, dev.stick.template.TemplateEngine.InspectedView traced) {
-        validate(node,new int[]{0},new HashSet<>(),traced);
+        validate(node,new int[]{0},new HashSet<>(),false,traced);
         int avail=Math.max(1,width-16);
         var css=style.resolve(List.of(element(node,Set.of())));
         int w=Math.min(avail,Math.max(1,size(css,"width",avail,Math.min(352,avail))));
@@ -343,7 +349,7 @@ final class StickScreen extends Screen {
         if(menuHost!=null) {
             var sockets=new ArrayList<MenuPlacements.Socket>();
             var controls=new ArrayList<MenuPlacements.Area>();
-            collectMenuGeometry(layout,false,sockets,controls);
+            collectMenuGeometry(layout,sockets,controls);
             var r=layout.bounds;
             nativeLayout=MenuPlacements.prepare(menuHost.slotNames(),new MenuPlacements.Area(r.x,r.y,r.w,r.h),sockets,controls);
         }
@@ -374,18 +380,17 @@ final class StickScreen extends Screen {
         if(nativeLayout!=null) menuHost.commitPlacements(nativeLayout);
     }
 
-    private static void collectMenuGeometry(Box box,boolean inScroll,List<MenuPlacements.Socket> sockets,
+    private static void collectMenuGeometry(Box box,List<MenuPlacements.Socket> sockets,
                                             List<MenuPlacements.Area> controls) {
         var r=box.bounds;
         var area=new MenuPlacements.Area(r.x,r.y,r.w,r.h);
         String tag=box.node.tag();
         if(tag.equals("menu-slot")) {
-            if(inScroll || flag(box.node,"disabled")) throw new IllegalArgumentException("A native slot cannot scroll or be disabled by a template");
             sockets.add(new MenuPlacements.Socket(box.node.attrs().get("bind"),area));
         } else if(tag.equals("text-field") || tag.equals("range-field") || tag.equals("button") || tag.equals("widget") && box.node.attrs().containsKey("action")) {
             controls.add(area);
         }
-        for(var child:box.children) collectMenuGeometry(child,inScroll||tag.equals("scroll-list"),sockets,controls);
+        for(var child:box.children) collectMenuGeometry(child,sockets,controls);
     }
 
     private Box placeInWindow(Node node,StyleSheet style,Map<WidgetKey,ScrollViewport> windows) {

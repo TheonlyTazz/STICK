@@ -140,6 +140,8 @@ def check_menu_watch(project, flags):
     check_watch(project, flags, "STICK: watch source and native menu bindings", [
         (template, b'bind="tray"', b'bind="tary"', template, b'bind="tray"',
          ("tary", "Did you mean 'tray'?"), None),
+        (template, b'bind="tray"', b'bind="tray" disabled="true"', template, b'bind="tray"',
+         ("cannot be disabled by the template", "server menu"), None),
         (css, None, b"slot {\n", css, None, (), "STICK native menu bindings passed"),
         (contract, b'names.put("tray",', b'names.put("trays",', template, b'bind="tray"',
          ("'tray'", "Did you mean 'trays'?"), None),
@@ -281,6 +283,21 @@ def check_menu_bindings(project, flags):
                 "Expected a source-linked tray correction and missing-slot report:\n" + failure.stdout)
         require(not (project / "build/classes/java/main").exists(),
                 "The menu binding Gradle task unexpectedly compiled Minecraft Java")
+        # The 36 included player slots still bind correctly; only their nesting is wrong.
+        start, close = b'<column class="inventory">', b"</column>"
+        require(original.count(start) == original.count(close) == 1, "Expected a distinct inventory region")
+        template.write_bytes(original.replace(start, b'<scroll-list class="inventory">')
+                             .replace(close, b"</scroll-list>"))
+        failure = gradle(project, flags, "checkStickMenuBindings", capture=True)
+        issues = json.loads(report_file.read_text(encoding="utf-8"))["problems"]
+        region_line = original[:original.index(start)].count(b"\n") + 1
+        require(failure.returncode != 0 and len(issues) == 1
+                and "inside a scroll-list" in issues[0]["message"]
+                and issues[0]["source"]["line"] == region_line
+                and issues[0]["definition"]["resourceId"] == "sticktray:slot-row"
+                and any(line.startswith(f"STICK {template}:{region_line}:") and "scroll-list" in line
+                        for line in failure.stdout.splitlines()),
+                "Expected one linked issue at the invalid region with its included row recorded:\n" + failure.stdout)
     finally:
         template.write_bytes(original)
     gradle(project, flags, "checkStickMenuBindings")
@@ -289,7 +306,7 @@ def check_menu_bindings(project, flags):
             "Expected all 37 slot registrations to pass after repair")
     require(menu_editor_values(project) == {"tray", *(f"p-{i}" for i in range(36))},
             "Expected the editor to suggest precisely the Java menu slot names")
-    print("Verified native menu binding typo, source link, recovery, and 37 editor suggestions.", flush=True)
+    print("Verified native menu typo, scroll ancestry, source links, recovery, and 37 editor suggestions.", flush=True)
 
 
 def menu_editor_values(project):

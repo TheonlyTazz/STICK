@@ -70,6 +70,7 @@ public final class BindingLintChecks {
         } catch(IllegalArgumentException ex) {check(ex.getMessage().contains("Duplicate"));}
         rangeContracts();
         menuContracts();
+        menuStructure();
         System.out.println("STICK binding check: "+checks+" checks passed");
     }
     private static void menuContracts() {
@@ -100,6 +101,42 @@ public final class BindingLintChecks {
         check(problems.get(2).sample().equals("typo") && problems.get(2).message().endsWith("tray"));
         check(problems.get(3).sample().equals("missing") && problems.get(3).message().endsWith("tray"));
         check(problems.get(3).source().template().equals("spec:menu"));
+    }
+
+    private static void menuStructure() {
+        var templates=new TemplateEngine(id->switch(id) {
+            case "spec:layout" -> """
+                <screen>
+                  {% if compact %}
+                    <scroll-list key="outer"><column>{% include 'spec:socket' with {disabled: lock} only %}</column></scroll-list>
+                  {% else %}
+                    <row>{% include 'spec:socket' with {disabled: lock} only %}</row>
+                  {% endif %}
+                  <scroll-list><text>Help can still scroll</text></scroll-list>
+                  <menu-slot key="p" bind="p-0" />
+                </screen>
+                """;
+            case "spec:socket" -> "{% inputs disabled %}<menu-slot key=\"tray\" bind=\"tray\" disabled=\"{{ disabled }}\" />";
+            default -> null;
+        });
+        var schema=new BindingLint.Bindings(Set.of(),Set.of(),Set.of(),Set.of("tray","p-0"));
+        var normal=new BindingLint.Sample("normal",Map.of("compact",false,"lock",false));
+        var scrolled=new BindingLint.Sample("compact",Map.of("compact",true,"lock",false));
+        var disabled=new BindingLint.Sample("locked",Map.of("compact",false,"lock","TRUE"));
+        var both=new BindingLint.Sample("both",Map.of("compact",true,"lock",true));
+        var report=BindingLint.checkMenu(templates,"spec:layout",schema,List.of(normal,scrolled,disabled,both));
+        check(!report.ok() && !report.truncated());
+        check(report.problems().stream().map(BindingLint.Problem::sample).toList().equals(List.of("compact","locked","both")));
+        check(report.problems().stream().map(BindingLint.Problem::attribute).toList().equals(List.of("scroll-list","disabled","scroll-list")));
+        check(report.problems().stream().map(BindingLint.Problem::widgetKey).toList().equals(List.of("outer","tray","outer")));
+        check(report.problems().stream().allMatch(p->p.suggestion()==null));
+        check(report.problems().get(0).source().equals(new TemplateEngine.SourceLocation("spec:layout",3,5)));
+        check(report.problems().stream().allMatch(p->p.source()!=null &&
+            ("spec:socket".equals(p.source().template()) || p.definition()!=null && "spec:socket".equals(p.definition().template()))));
+        check(report.problems().get(0).message().contains("outside the scrolling region"));
+        check(report.problems().get(1).message().contains("server menu"));
+        check(BindingLint.checkMenu(templates,"spec:layout",schema,List.of(normal)).ok());
+        check(BindingLint.check(templates,"spec:layout",schema,List.of(normal,scrolled,disabled,both)).ok());
     }
 
     private static void rangeContracts() {
