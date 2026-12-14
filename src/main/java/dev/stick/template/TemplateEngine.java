@@ -2447,6 +2447,19 @@ public final class TemplateEngine {
                     case "true" -> ignored -> true;
                     case "false" -> ignored -> false;
                     case "null", "none" -> ignored -> null;
+                    case "min", "max" -> {
+                        if (!accept("(")) yield scope -> scope.get(t.text);
+                        var args = new ArrayList<Expression>();
+                        do {
+                            if (args.size() == 64) throw error(head().offset, "min/max accept at most 64 arguments");
+                            args.add(conditional());
+                        } while (accept(","));
+                        need(")");
+                        var source = advanceSource(loc, input, 0, t.offset);
+                        var operands = List.copyOf(args);
+                        boolean greatest = t.text.equals("max");
+                        yield scope -> extremum(operands, greatest, scope, source);
+                    }
                     case "cycle" -> {
                         if (!accept("(")) yield scope -> scope.get("cycle");
                         Expression values = conditional();
@@ -2673,6 +2686,40 @@ public final class TemplateEngine {
             if(key!=null) bindings.put(key,index);
             return body.evaluate(child);
         }
+    }
+
+    private static Object extremum(List<Expression> args, boolean greatest, Scope scope, Location source) {
+        var ctx = scope.context;
+        Object best = Missing.VALUE;
+        if (args.size() == 1) {
+            Object value = args.getFirst().evaluate(scope);
+            Iterable<?> values;
+            if (value instanceof List<?> list) values = list;
+            else if (value instanceof Map<?,?> map) values = map.values();
+            else return betterExtremum(best, value, greatest, ctx, source);
+            for (Object candidate : values) best = betterExtremum(best, candidate, greatest, ctx, source);
+        } else {
+            for (Expression arg : args) best = betterExtremum(best, arg.evaluate(scope), greatest, ctx, source);
+        }
+        return best;
+    }
+
+    private static Object betterExtremum(Object best, Object candidate, boolean greatest,
+                                         RenderContext ctx, Location source) {
+        ctx.step(source);
+        if (!(candidate instanceof String || candidate instanceof BigDecimal)
+                || best != Missing.VALUE && best.getClass() != candidate.getClass())
+            throw source.fail("min/max expect all numbers or all text");
+        if (best == Missing.VALUE) return candidate;
+        int order;
+        if (candidate instanceof String text) {
+            String other = (String) best;
+            ctx.deriveText(Math.min(text.length(), other.length()), source);
+            order = text.compareTo(other);
+        } else {
+            order = ((BigDecimal) candidate).compareTo((BigDecimal) best);
+        }
+        return (greatest ? order > 0 : order < 0) ? candidate : best;
     }
 
     private record SortItem(String mapKey,Object value,Object order) {}

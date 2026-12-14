@@ -41,6 +41,7 @@ public final class TemplateChecks {
         conditionalValues();
         collectionTests();
         collectionPredicates();
+        extrema();
         containmentExpressions();
         strictComparisons();
         textEdgeComparisons();
@@ -733,6 +734,23 @@ public final class TemplateChecks {
             "nil is defined }}/{{ missing is defined }}/{{ missing is not defined and missing is empty", ctx));
         rejects("Unknown template test 'sequence'", () -> new TemplateEngine(id -> "<t>{{ data is sequence }}</t>").validate("stick:wrong"));
         rejects("Expected a template test", () -> new TemplateEngine(id -> "<t>{{ data is 'empty' }}</t>").validate("stick:wrong"));
+    }
+
+    private static void extrema() {
+        var input = Map.<String,Object>of("min", 5, "rows", List.of(3, -2.75, 4));
+        equal("-4/3", expressionText("min(2, 0, -4) }}/{{ max(1, 3, 0)", input));
+        equal("-2.75/4", expressionText("min(rows) }}/{{ max(rows)", input));
+        equal("alpha/zulu", expressionText("min({z: 'zulu', a: 'alpha'}) }}/{{ max('zulu', 'alpha')", input));
+        equal("4/5", expressionText("max(4) }}/{{ min", input));
+        equal("empty/false", expressionText("min([]) ?? 'empty' }}/{{ max({}) is defined", input));
+        equal("10/0", expressionText("max(0, min(10, 14)) }}/{{ max(0, min(10, -2))", input));
+        rejects("expect all numbers or all text", () -> expressionText("max([1, '2'])", input));
+        rejects("expect all numbers or all text", () -> expressionText("min([null])", input));
+        rejects("expect all numbers or all text", () -> expressionText("min([1], 2)", input));
+        rejects("Expected an expression value", () -> expressionText("max()", input));
+        rejects("at most 64 arguments", () -> expressionText("min(" + "0,".repeat(64) + "0)", input));
+        var diagnostic = new TemplateEngine(id -> "<panel>\n  <text>{{ max(1, '2') }}</text>\n</panel>");
+        rejects("stick:extrema:2:12", () -> diagnostic.render("stick:extrema", input));
     }
 
     private static void collectionPredicates() {

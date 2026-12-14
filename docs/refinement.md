@@ -243,3 +243,10 @@ claim WCAG conformance for Minecraft or the mod.
 ### Collection predicates
 
 Inspired by [Twig's iterable operators](https://twig.symfony.com/doc/3.x/templates.html#iterable-operators), `has some` and `has every` let templates ask about collection state without building intermediate filtered lists. The shelf map uses `has some` to decide whether its blocked-shelf badge should warn. Predicate variables are scoped to the arrow, and each visited row consumes the existing evaluation budget.
+
+
+## Alpha.92: Lowest and highest display values
+
+[Like Twig](https://twig.symfony.com/doc/3.x/functions/min.html), STICK can obtain the minimum
+or maximum from arguments, a list, or map values. Unlike Twig, STICK does not coerce mixed types.
+These are data-only display helpers; they do not sort the input or replace server-side validation.

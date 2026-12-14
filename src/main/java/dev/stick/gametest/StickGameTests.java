@@ -77,6 +77,14 @@ public final class StickGameTests {
         Identifier registryId = BuiltInRegistries.ITEM.getKey(stack.getItem());
         test.assertTrue(stack.is(Items.BOOKSHELF), "The world bookshelf must resolve to its real vanilla item");
 
+        var storage = new SimpleContainer(2);
+        storage.setItem(0, stack.copyWithCount(64));
+        storage.setItem(1, new ItemStack(Items.AMETHYST_SHARD, 7));
+        var bounds = new TemplateEngine(id -> "<text>{{ min(counts) }}–{{ max(counts) }}</text>");
+        test.assertValueEqual(bounds.render("stick:stack_bounds", Map.of(
+                "counts", List.of(storage.getItem(0).getCount(), storage.getItem(1).getCount()))).text(),
+                "7–64", "Stack count bounds come from the server's actual container data");
+
         Node tree = engine(test).render(FIXTURE, view(stack));
         Node icon = child(tree, "item-icon");
         test.assertValueEqual(icon.attrs().get("item"), registryId.toString(),

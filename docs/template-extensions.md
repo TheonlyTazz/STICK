@@ -47,6 +47,12 @@ return contracts on every relevant branch.
   The arrow body is a full expression; group the entire predicate before combining it with
   another test: `(rows has some row => row.ready) and canEdit`.
 
+- `min(values)` and `max(values)` read a list or the values of a map in one pass. They also
+  accept up to 64 separate scalar arguments. Each call accepts either numbers or text in
+  case-sensitive lexical order, with no mixing or null values. Empty collections return Missing:
+  `max(samples) ?? 0`. Use `max(0, min(100, percent))` to constrain a display value; enforce
+  gameplay bounds separately in the controller or server.
+
 - `rows | find(row => row.ready)`: first matching value in iteration order, or Missing when none
   match. The optional key/index parameter is `find((row, key) => ...)`; list indices are zero-based.
   A matching null is different from Missing when tested with `is defined`.
