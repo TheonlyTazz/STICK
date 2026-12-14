@@ -10,6 +10,7 @@ java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 neoForge {
     version = neo_version
     runs {
+        server { server() }
         client {
             client()
             if (project.hasProperty('stickDevResources')) {
@@ -18,8 +19,8 @@ neoForge {
         }
         gameTestServer {
             type = 'gameTestServer'
-            systemProperty 'neoforge.enabledGameTestNamespaces', 'stick'
-            programArguments.addAll('--tests', 'stick:*', '--report', project.layout.buildDirectory.file('stick-gametest.xml').get().asFile.absolutePath)
+            systemProperty 'neoforge.enabledGameTestNamespaces', 'stick,stickfixture'
+            programArguments.addAll('--tests', 'stick:*,stickfixture:*', '--report', project.layout.buildDirectory.file('stick-gametest.xml').get().asFile.absolutePath)
         }
     }
     mods { stick { sourceSet(sourceSets.main) } }
@@ -94,6 +95,9 @@ sourceSets {
         java.srcDir('interop/src/main/java')
         resources.srcDir('interop/src/main/resources')
     }
+}
+neoForge.mods {
+    stickfixture { sourceSet(sourceSets.interop) }
 }
 sourceSets.interop.compileClasspath += sourceSets.main.compileClasspath + files(tasks.named('jar'))
 tasks.named('compileInteropJava') { dependsOn(tasks.named('jar')) }

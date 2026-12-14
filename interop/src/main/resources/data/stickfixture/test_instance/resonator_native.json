@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:function",
+  "function": "stickfixture:resonator_native",
+  "environment": "minecraft:default",
+  "structure": "minecraft:empty",
+  "max_ticks": 40,
+  "required": true
+}

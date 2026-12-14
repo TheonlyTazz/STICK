@@ -55,7 +55,7 @@ public final class ResonatorScreen extends StickContainerScreen<ResonatorMenu> {
     }
 
     @SubscribeEvent public static void screens(RegisterMenuScreensEvent event) {
-        event.register(ResonatorFixture.MENU.get(),ResonatorScreen::new);
+        event.<ResonatorMenu,ResonatorScreen>register(ResonatorFixture.MENU.get(),ResonatorScreen::new);
     }
 
     @Override protected void containerTick() {
