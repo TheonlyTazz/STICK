@@ -133,6 +133,8 @@ On a text field, `field-error="{{ fieldError }}"` exposes `:invalid` while the m
 
 For live status or validation text, set `wrap="true" max-lines="2" reserve-lines="2"` on the text widget. It keeps two lines of space even when empty and draws only actual content. The reserve must fit within the line cap; the active font and UI scale determine the height. An explicit CSS height still takes precedence.
 
+Java controllers may call `StickUi.requestFocus(screen, "authored-key")` from an explicit action. It queues a one-shot request on the current client screen, resolves after the view updates, and can reveal a reachable control within authored scroll lists. It is not a template attribute and never activates the widget. If the key is absent or the target is disabled or cannot be revealed, the request expires. The optional settings demo uses a **Review errors** button rather than moving focus as the player types.
+
 ### Template and style contracts
 
 - Templates support includes, inheritance/blocks, escaped interpolation, conditionals, loops with stable row keys, property/index lookup, and a small set of explicit filters. Values cannot create markup or invoke Java. The engine rejects external XML declarations and imposes size, depth, and evaluation limits.
@@ -159,7 +161,7 @@ GameTest writes `build/stick-gametest.xml`. The client smoke test is separate: o
 
 ## Test a separate consuming mod
 
-Run `./gradlew interopJar lintStickInterop`. Install the separate `stick-interop-fixture-0.1.10.jar` alongside STICK, then use **`/stickinterop`**. The fixture supplies its own stylesheet, template, controller and custom widget from an independent mod JAR. Its template extends STICK's workbench across namespaces. The standalone fixture is not bundled inside the STICK runtime. Use **`/stickinterop settings`** for the separate Java controller example: live field errors, draft versus saved values, keyboard Apply, Discard, and local persistence.
+Run `./gradlew interopJar lintStickInterop`. Install the separate `stick-interop-fixture-0.1.11.jar` alongside STICK, then use **`/stickinterop`**. The fixture supplies its own stylesheet, template, controller and custom widget from an independent mod JAR. Its template extends STICK's workbench across namespaces. The standalone fixture is not bundled inside the STICK runtime. Use **`/stickinterop settings`** for the separate Java controller example: live field errors, draft versus saved values, keyboard Apply, Discard, and local persistence.
 
 To discover what fragments a dependency exports, run `java -cp stick.jar dev.stick.tool.UiLint --contracts your/assets dependency/assets`. It emits one deterministic JSON report containing normal lint diagnostics and the valid fragment contracts. Each contract lists its source position, input names and which are required, plus the names, requirements and positions of slots. It does not expose default contents or controller data. Duplicate or invalid components are not advertised. Existing `--json` output is unchanged.
 

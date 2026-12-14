@@ -42,6 +42,8 @@ final class StickScreen extends Screen {
     private final SequencedMap<WidgetKey,BarTarget> scrollBars=new LinkedHashMap<>();
     private BarGrab barGrab;
     private WidgetKey pendingFocus;
+    private final FocusRequest focusRequest=new FocusRequest();
+    private boolean renderingView;
     private final Map<String, ItemStack> icons = new HashMap<>();
     // Width and language are fixed for most repeated measures within one rebuild.
     private final Map<Node,WrappedText> wrapping = new IdentityHashMap<>();
@@ -92,7 +94,11 @@ final class StickScreen extends Screen {
             layoutLanguage=language;
             invalidateView();
         }
-        updateView();
+        var requested = focusRequest.take();
+        if (updateView() && requested != null) {
+            var widget=widgets.get(requested);
+            if (widget!=null && widget.active) focusChoice(widgetBoxes.get(widget));
+        }
         if (++ticks % 10 == 0 && Assets.watchEnabled() && !pending) pollReload();
     }
 
@@ -100,7 +106,7 @@ final class StickScreen extends Screen {
         if (dirty && bundle != null) {
             dirty=false;
             try {
-                rebuild(bundle.templates().render(definition.template(),controller.view().get()),bundle.style());
+                renderView(bundle);
                 viewValid=true;
             } catch (RuntimeException e) {
                 viewValid=false;
@@ -111,6 +117,20 @@ final class StickScreen extends Screen {
     }
 
     void invalidateView() { dirty = true; }
+
+    boolean requestFocus(String authoredKey) {
+        if (renderingView || !focusRequest.set(authoredKey)) return false;
+        invalidateView();
+        return true;
+    }
+
+    private void renderView(Assets.Bundle candidate) {
+        renderingView = true;
+        try {
+            var rendered=candidate.templates().render(definition.template(),controller.view().get());
+            rebuild(rendered,candidate.style());
+        } finally { renderingView = false; }
+    }
 
     private void pollReload() {
         pending = true;
@@ -153,8 +173,7 @@ final class StickScreen extends Screen {
     }
 
     private void install(Assets.Bundle candidate) {
-        Node rendered=candidate.templates().render(definition.template(),controller.view().get());
-        rebuild(rendered,candidate.style());
+        renderView(candidate);
         bundle=candidate;
         viewValid=true;
         reloadProbe.accepted();
@@ -800,6 +819,7 @@ final class StickScreen extends Screen {
 
     @Override public void removed() {
         submitKeys.reset();
+        focusRequest.take();
         barGrab=null;
         super.removed();
     }
@@ -858,7 +878,9 @@ final class StickScreen extends Screen {
     }
 
     private boolean focusChoice(Box next) {
+        if(next==null) return false;
         var widget=widgets.get(next.key);
+        if(widget==null || !widget.active) return false;
         if(widget.visible) {setFocused(widget); return true;}
         var r=next.bounds;
         if(r.w<=0 || r.x<0 || (long)r.x+r.w>width) return false;

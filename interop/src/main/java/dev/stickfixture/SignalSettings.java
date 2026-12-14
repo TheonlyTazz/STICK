@@ -51,9 +51,11 @@ final class SignalSettings {
     private boolean dirty() { return !name.equals(savedName) || !range.equals(savedRange); }
     private boolean canSave() { return readable && dirty() && validName(name) && validRange(range); }
 
+    String firstError() { return !validName(name) ? "name" : !validRange(range) ? "range" : ""; }
+
     Map<String,?> view() {
         return Map.of("name", name, "range", range, "savedName", savedName, "savedRange", savedRange,
-            "dirty", dirty(), "canSave", canSave(), "status", status,
+            "dirty", dirty(), "canSave", canSave(), "status", status, "hasError", !firstError().isEmpty(),
             "nameError", validName(name) ? "" : "Use 3 to 20 letters, digits, spaces or hyphens.",
             "rangeError", validRange(range) ? "" : "Enter a whole number from 1 to 64.");
     }

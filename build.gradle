@@ -46,6 +46,7 @@ tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
  'ScrollChecks':'dev.stick.client.ScrollChecks',
  'ScrollBarChecks':'dev.stick.client.ScrollBarChecks',
  'PageFocusChecks':'dev.stick.client.PageFocusChecks',
+ 'FocusRequestChecks':'dev.stick.client.FocusRequestChecks',
  'SubmitChecks':'dev.stick.client.SubmitChecks',
  'WidgetTextChecks':'dev.stick.client.WidgetTextChecks',
  'TranslationAuditChecks':'dev.stick.tool.TranslationAuditChecks',
@@ -64,7 +65,7 @@ tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
 // These are dependency-free executable checks, not JUnit classes.
 tasks.test {
     failOnNoDiscoveredTests = false
-    dependsOn('runTemplateChecks', 'runStyleChecks', 'runAliasChecks', 'runCatalogPagerChecks', 'runDemoResourceChecks', 'runScrollChecks', 'runScrollBarChecks', 'runPageFocusChecks', 'runSubmitChecks', 'runWidgetTextChecks', 'runTranslationAuditChecks', 'runTextWrapChecks', 'runMapWidgetChecks', 'runLintChecks', 'runReloadProbeChecks')
+    dependsOn('runTemplateChecks', 'runStyleChecks', 'runAliasChecks', 'runCatalogPagerChecks', 'runDemoResourceChecks', 'runScrollChecks', 'runScrollBarChecks', 'runPageFocusChecks', 'runFocusRequestChecks', 'runSubmitChecks', 'runWidgetTextChecks', 'runTranslationAuditChecks', 'runTextWrapChecks', 'runMapWidgetChecks', 'runLintChecks', 'runReloadProbeChecks')
 }
 
 
@@ -96,7 +97,7 @@ def interopJar = tasks.register('interopJar', Jar) {
     description = 'Build a standalone mod that exercises public STICK widgets, templates and actions.'
     from(sourceSets.interop.output)
     archiveBaseName = 'stick-interop-fixture'
-    archiveVersion = '0.1.10'
+    archiveVersion = '0.1.11'
 }
 tasks.check.configure { dependsOn(interopJar) }
 

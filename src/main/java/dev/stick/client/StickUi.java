@@ -62,6 +62,17 @@ public final class StickUi {
         client.setScreen(screen(definition, controller, client.screen));
     }
 
+    /**
+     * Queue one focus/reveal by authored widget key after the current view updates.
+     * Call on the client thread, typically from an explicit action. True means queued, not focused.
+     * Unknown, disabled or unreachable targets are ignored. This never activates a widget.
+     */
+    public static boolean requestFocus(Screen screen, String authoredKey) {
+        if (!(screen instanceof StickScreen stick)) return false;
+        var client=Minecraft.getInstance();
+        return client!=null && client.isSameThread() && client.screen==screen && stick.requestFocus(authoredKey);
+    }
+
     /** Mark an externally updated controller dirty; call on the client thread. */
     public static void refresh(Screen screen) {
         if (screen instanceof StickScreen stick) stick.invalidateView();

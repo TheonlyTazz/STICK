@@ -143,3 +143,7 @@ Bounded positional string arguments let languages reorder values without changin
 ### Alpha.61: stop controls shifting under a player's cursor
 
 Twig themes let authors control the space around error messages; Minecraft needs stable geometry too. A wrapped STICK text region may reserve lines even when empty, independently of how many lines are drawn. The independent settings form reserves two lines for each inline error, so typing an invalid value no longer moves the main panel, sibling fields, or Apply and Discard. No placeholder glyph or artificial hidden widget is necessary.
+
+### Alpha.62: explicit focus after validation
+
+[Symfony UX Live Components](https://symfony.com/bundles/ux-live-component#validating-liveprops) keeps draft values and visible errors through updates. In STICK the controller can also request one native focus move after the view refreshes. The settings demo opts in with an explicit Review errors action; it does not steal focus while typing or activate the target. Offscreen fields use the same bounded reveal planner as keyboard navigation.

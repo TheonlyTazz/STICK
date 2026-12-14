@@ -15,3 +15,5 @@ text-field:invalid { border-color: #e9a293; }
 .input:focus, .primary:focus, .secondary:focus { border-color: #fff0bd; }
 text-field:invalid:focus { border-color: #ffbea8; }
 .primary:disabled, .secondary:disabled { background-color: #263545; border-color: #486277; color: #a7b9cd; }
+
+.settings-body { height: 118px; gap: 8px; }

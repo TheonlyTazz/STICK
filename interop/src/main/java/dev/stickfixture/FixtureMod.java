@@ -1,6 +1,7 @@
 package dev.stickfixture;
 
 import dev.stick.client.StickUi;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
@@ -47,7 +48,8 @@ public final class FixtureMod {
         StickUi.open(new StickUi.Definition(Component.literal("Signal settings"),
             "stickfixture:settings","stickfixture:settings"),
             new StickUi.Controller(settings::view,Map.of("name",settings::editName,"range",settings::editRange),
-              Map.of("save", arg->settings.apply(), "discard", arg->settings.discard())));
+              Map.of("save", arg->settings.apply(), "discard", arg->settings.discard(),
+                  "review", arg->StickUi.requestFocus(Minecraft.getInstance().screen,settings.firstError()))));
     }
 
     private void open() {

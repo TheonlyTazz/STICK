@@ -19,6 +19,9 @@ public final class SignalSettingsChecks {
             eq(false,form.view().get("canSave"));
             eq(true,((String)form.view().get("nameError")).contains("3 to 20"));
             eq(true,((String)form.view().get("rangeError")).contains("1 to 64"));
+            eq("name",form.firstError());
+            form.editName("Valid Label");
+            eq("range",form.firstError());
             form.apply();
             eq(false,Files.exists(p));
             form.discard();
@@ -56,7 +59,7 @@ public final class SignalSettingsChecks {
             eq("Unwritten draft",failed.view().get("name"));
             eq("North Lantern",failed.view().get("savedName"));
             eq(true,((String)failed.view().get("status")).contains("Could not save"));
-            System.out.println("STICK independent form checks passed (24 assertions)");
+            System.out.println("STICK independent form checks passed (26 assertions)");
         } finally {
             try(var walk=Files.walk(root)) {
                 for(var path:walk.sorted(Comparator.reverseOrder()).toList()) Files.delete(path);
