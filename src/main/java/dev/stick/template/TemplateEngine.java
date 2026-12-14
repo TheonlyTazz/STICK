@@ -568,7 +568,7 @@ public final class TemplateEngine {
                 null, new Diagnostic(id, line, column, reason));
         }
     }
-    private sealed interface Chunk permits Raw, Value, If, Loop, Include, Block, SetValue, ParentContent, WithScope, Compose, Slot, MacroCall, ComponentCall, Capture, Mount, DynamicMacro {
+    private sealed interface Chunk permits Raw, Value, If, Loop, Include, Block, SetValue, SetMap, ParentContent, WithScope, Compose, Slot, MacroCall, ComponentCall, Capture, Mount, DynamicMacro {
         Location loc();
     }
     private record Raw(Location loc, String value) implements Chunk {}
@@ -585,6 +585,8 @@ public final class TemplateEngine {
     private record WidgetFragment(List<Node> nodes,int count,int depth,int chars) {}
     private record WithScope(Location loc, Expression values, boolean only, List<Chunk> body) implements Chunk {}
     private record SetValue(Location loc, String name, Expression value) implements Chunk {}
+    private record MapBinding(String key, String target) {}
+    private record SetMap(Location loc, List<MapBinding> bindings, Expression value) implements Chunk {}
     private record Block(Location loc, String name, List<Chunk> body) implements Chunk {}
     private record ParentContent(Location loc) implements Chunk {}
     private record BlockCursor(List<Block> chain, int index) {}
@@ -967,6 +969,19 @@ public final class TemplateEngine {
                         }
                         Object assigned=assignment.value.evaluate(scope);
                         locals.put(assignment.name, assigned == Missing.VALUE ? null : assigned);
+                    }
+                    case SetMap assignment -> {
+                        if (!(assignment.value.evaluate(scope) instanceof Map<?, ?> map))
+                            throw loc.fail("Map assignment expects a map");
+                        if (locals == null) {
+                            locals = new LinkedHashMap<>();
+                            scope = new Scope(locals, inherited, ctx);
+                        }
+                        for (var field : assignment.bindings) {
+                            ctx.step(loc);
+                            // An absent key becomes a defined null, like a simple set from a missing value.
+                            locals.put(field.target, map.get(field.key));
+                        }
                     }
                     case Capture capture -> {
                         if (locals==null) { locals=new LinkedHashMap<>(); scope=new Scope(locals,inherited,ctx); }
@@ -1611,6 +1626,11 @@ public final class TemplateEngine {
                                 body.add(new WithScope(t.loc, values, only, inner));
                             }
                             case "set" -> {
+                                if (args.startsWith("{")) {
+                                    body.add(new ExpressionParser(args,t.argumentLoc(0)).mapAssignment(t.loc));
+                                    break;
+                                }
+
                                 Matcher m = SET.matcher(args);
                                 if (!m.matches() || RESERVED_BINDINGS.contains(m.group(1)))
                                     throw t.loc.fail("Expected: set name = expression");
@@ -2012,6 +2032,37 @@ public final class TemplateEngine {
                 if(head().kind!=ExprKind.END) need(",");
             }
             return new MacroArgs(List.copyOf(positional),Collections.unmodifiableMap(named));
+        }
+
+        SetMap mapAssignment(Location directive) {
+            need("{");
+            var bindings = new ArrayList<MapBinding>();
+            var targets = new HashSet<String>();
+            do {
+                ExprToken key = head();
+                if (bindings.size() >= 16) throw error(key.offset, "Map assignment supports at most 16 targets");
+                if (key.kind != ExprKind.WORD && key.kind != ExprKind.TEXT)
+                    throw error(key.offset, "Expected a map key in assignment");
+                index++;
+                ExprToken target = key;
+                if (accept(":")) {
+                    target = head();
+                    if (target.kind != ExprKind.WORD)
+                        throw error(target.offset, "Expected a binding name after ':'");
+                    index++;
+                } else if (key.kind == ExprKind.TEXT) {
+                    throw error(key.offset, "A quoted map key needs an explicit binding name");
+                }
+                if (RESERVED_BINDINGS.contains(target.text))
+                    throw error(target.offset, "Map assignment target must be a non-reserved name");
+                if (!targets.add(target.text))
+                    throw error(target.offset, "Duplicate map assignment target '" + target.text + "'");
+                String field = key.kind == ExprKind.TEXT ? (String) key.value : key.text;
+                bindings.add(new MapBinding(field, target.text));
+            } while (accept(","));
+            need("}");
+            need("=");
+            return new SetMap(directive, List.copyOf(bindings), parse());
         }
 
         Expression parse() {

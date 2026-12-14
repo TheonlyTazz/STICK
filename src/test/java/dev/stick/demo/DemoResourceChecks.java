@@ -32,6 +32,8 @@ public final class DemoResourceChecks {
         assertValue(find(blocked,"map").attrs().get("selected").equals("east"),"custom map remains selected by its stable key");
         assertValue(tone(blocked,"SELECTED SHELF").equals("muted"),"status label uses its default tone");
         assertValue(tone(blocked,"BLOCKED").equals("warn"),"shared label renders blocked status");
+        assertValue(contains(blocked,"East center") && contains(blocked,"Amethyst Block"),
+                "detail fragment reads selected map fields and renders blocked content");
         assertValue(tone(blocked,"1 active").equals("good") && tone(blocked,"1 blocked").equals("warn"),"footer uses the same component");
         var active=engine.render("stick:demo/map",Map.of("selected",west,"shelves",List.of(west,east),"activeCount",1,"blockedCount",1));
         assertValue(tone(active,"ACTIVE").equals("good"),"changing shelf updates the status tone");

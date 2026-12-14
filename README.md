@@ -107,6 +107,16 @@ Use `{% include 'example:optional/details' ignore missing with data only %}` for
 
 A fragment can use `{% set picked = item.id == selectedId %}` to name a derived value. Simple assignments are local to the current STICK render sequence, so loop iterations, branches, includes, and block bodies cannot write back into the caller. Map literals can use named or quoted keys. All values remain escaped or bound as data.
 
+You can unpack named fields of a controller map in one assignment:
+`{% set {label: shelfTitle, blocked, 'registry-id': itemId} = selectedShelf %}`.
+Like [Twig's map destructuring](https://twig.symfony.com/doc/3.x/templates.html#object-destructuring),
+bare keys become local names and `key: name` renames a field. In STICK this
+works only in a `set` tag and only with data maps, not objects or methods.
+The map is evaluated once. Absent keys become defined nulls, matching ordinary
+`set`. Use `selectedShelf ?? {}` for an optional map. Up to 16 distinct
+names are allowed; nested patterns, defaults inside the pattern, and
+assignment expressions are not supported.
+
 An overriding block may use [`{{ parent() }}`](https://twig.symfony.com/doc/3.x/functions/parent.html) as a standalone insertion to preserve its inherited contents and add to them. It follows the nearest block in the inheritance chain, not necessarily the root layout. Normal model data still renders as text or typed attributes, never as new markup. The shelf map uses this to add its instructions without duplicating the base workbench heading.
 
 For inline labels you can trim adjacent **literal** whitespace with Twig-style delimiters: `{{- value -}}` trims spaces and line breaks; `{{~ value ~}}` trims only spaces and tabs. Both modifiers also work on statement and comment delimiters. They never trim whitespace inside a value supplied by the view model.

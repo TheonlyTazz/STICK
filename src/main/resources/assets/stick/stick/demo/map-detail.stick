@@ -1,9 +1,10 @@
 {% inputs shelf %}
+{% set {label: shelfTitle, blocked} = shelf ?? {} %}
 <column class="details">
   {% include "stick:demo/status-label" with {caption: 'SELECTED SHELF'} %}
-  <text class="title">{{ shelf.label ?? 'No shelf' }}</text>
-  {% include "stick:demo/status-label" with {caption: shelf.blocked ? 'BLOCKED' : 'ACTIVE', tone: shelf.blocked ? 'warn' : 'good'} %}
-  {% if shelf.blocked %}
+  <text class="title">{{ shelfTitle ?? 'No shelf' }}</text>
+  {% include "stick:demo/status-label" with {caption: blocked ? 'BLOCKED' : 'ACTIVE', tone: blocked ? 'warn' : 'good'} %}
+  {% if blocked %}
     <text>Amethyst Block</text>
     <text class="muted">822, 172, 1321</text>
   {% else %}

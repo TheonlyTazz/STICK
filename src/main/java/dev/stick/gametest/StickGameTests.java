@@ -58,9 +58,9 @@ public final class StickGameTests {
         var engine = new TemplateEngine(id -> """
             <panel>{% set ids = packed | split(';') %}
               {% set rows = ids | map(item => {itemId: item}) %}
-              {% set result = rows | column('itemId') | find(item => item is workbench::gem) %}
+              {% set {itemId: result, title} = {itemId: rows | column('itemId') | find(item => item is workbench::gem)} %}
               <item-icon item="{{ workbench::selection(result) }}" />
-              <text>{{ result | workbench::caption }}</text>
+              <text>{{ title ?? (result | workbench::caption) }}</text>
             </panel>
             """);
         var rendered = engine.render("stick:helpers", Map.of("packed", String.join(";", ids)), helpers);

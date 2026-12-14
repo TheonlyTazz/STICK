@@ -24,6 +24,7 @@ public final class TemplateChecks {
         cycleValues();
         withBlocks();
         scopedComposition();
+        scopedMapAssignments();
         declaredFragmentInputs();
         namedSlotComposition();
         requiredSlotContracts();
@@ -1233,6 +1234,47 @@ public final class TemplateChecks {
         rejects("Duplicate map key", () -> new TemplateEngine(id -> "<t>{{ {a: 1, 'a': 2}.a }}</t>").render("stick:map",Map.of()));
         rejects("set name", () -> new TemplateEngine(id -> "<t>{% set loop = 1 %}</t>").render("stick:set",Map.of()));
         rejects("set name", () -> new TemplateEngine(id -> "<t>{% set bad = %}</t>").render("stick:set",Map.of()));
+    }
+
+    private static void scopedMapAssignments() {
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        var helpers = TemplateExtensions.builder().function("fixture::shelf", 0, args -> {
+            calls.incrementAndGet();
+            return Map.of("title", "<Shelf>", "blocked", false, "item-id", "minecraft:bookshelf");
+        }).build();
+        var engine = new TemplateEngine(id -> """
+                <panel>{% set {title: name, blocked, 'item-id': id, missing: extra} = fixture::shelf() %}
+                  <button key="{{ id }}" disabled="{{ blocked }}">{{ name }}</button>
+                  {% if true %}{% set {title: name} = {title: 'Local'} %}<text>{{ name }}</text>{% endif %}
+                  <text>{{ name }} / {{ extra is same as(null) }} / {{ extra is defined }}</text>
+                </panel>
+                """);
+        var root = engine.render("stick:map-set", Map.of("name", "Parent", "extra", "Parent extra"), helpers);
+        equal(1, calls.get());
+        equal("minecraft:bookshelf", root.children().get(0).attrs().get("key"));
+        equal("false", root.children().get(0).attrs().get("disabled"));
+        equal("<Shelf>", root.children().get(0).text());
+        equal("Local", root.children().get(1).text());
+        equal("<Shelf> / true / true", root.children().get(2).text());
+        var swap = new TemplateEngine(id -> "<t>{% set {right: left, left: right} = {left: left,right: right} %}{{ left }}/{{ right }}</t>");
+        equal("B/A", swap.render("stick:swap", Map.of("left", "A", "right", "B")).text());
+        var fallback = new TemplateEngine(id -> "<t>{% set {title} = view ?? {} %}{{ title ?? 'Untitled' }}</t>");
+        equal("Untitled", fallback.render("stick:map-set", Map.of()).text());
+        var zeros = new TemplateEngine(id -> "<t>{% set {zero, blank} = {zero: 0, blank: ''} %}{{ zero }}/{{ blank is same as('') }}</t>");
+        equal("0/true", zeros.render("stick:map-set", Map.of()).text());
+        rejects("Map assignment expects a map", () -> new TemplateEngine(id ->
+                "<text>{% set {a} = ['nope'] %}</text>").render("stick:map-set", Map.of()));
+        rejects("stick:map-set:3:8: Duplicate map assignment target 'local'", () -> new TemplateEngine(id ->
+                "<text>\n{% set {a: local,\n    b: local} = input %}\n</text>").validate("stick:map-set"));
+        rejects("non-reserved name", () -> new TemplateEngine(id ->
+                "<text>{% set {a: loop} = {} %}</text>").validate("stick:map-set"));
+        rejects("explicit binding name", () -> new TemplateEngine(id ->
+                "<text>{% set {'item-id'} = {} %}</text>").validate("stick:map-set"));
+        rejects("Expected a map key", () -> new TemplateEngine(id ->
+                "<text>{% set {} = {} %}</text>").validate("stick:map-set"));
+        var many = String.join(",", java.util.stream.IntStream.range(0, 17).mapToObj(i -> "key" + i).toList());
+        rejects("at most 16 targets", () -> new TemplateEngine(id ->
+                "<text>{% set {" + many + "} = {} %}</text>").validate("stick:map-set"));
     }
 
     private static void conditionalValues() {
