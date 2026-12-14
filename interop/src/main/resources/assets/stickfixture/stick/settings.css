@@ -14,3 +14,4 @@
 .secondary { background-color: #2b465a; border: 1px solid #67839a; }
 .input:focus, .primary:focus, .secondary:focus { border-color: #fff0bd; }
 .invalid:focus { border-color: #ffbea8; }
+.primary:disabled, .secondary:disabled { background-color: #263545; border-color: #486277; color: #a7b9cd; }

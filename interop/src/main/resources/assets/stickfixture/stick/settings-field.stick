@@ -2,6 +2,6 @@
 <column class="field">
   <text class="field-label">{{ caption }}</text>
   <text-field class="{{ error ? 'invalid' : 'input' }}" key="{{ field }}" model="{{ field }}"
-    label="{{ error ? error : caption }}" value="{{ value }}" max-length="{{ limit }}" submit="save-settings" />
+    label="{{ error ? (caption ~ ': ' ~ error) : caption }}" value="{{ value }}" max-length="{{ limit }}" submit="save-settings" />
   {% if error %}<text class="error" wrap="true" max-lines="2">{{ error }}</text>{% endif %}
 </column>

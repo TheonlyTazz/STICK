@@ -1312,7 +1312,7 @@ public final class TemplateEngine {
         }
 
         private Expression comparison() {
-            Expression left = filter();
+            Expression left = concat();
             if (accept("is")) {
                 boolean invert = accept("not");
                 ExprToken test = head();
@@ -1339,26 +1339,46 @@ public final class TemplateEngine {
                 boolean prefix = accept("starts");
                 if (!prefix) need("ends");
                 need("with");
-                Expression right = filter();
+                Expression right = concat();
                 return scope -> textEdge(left.evaluate(scope), right.evaluate(scope), prefix);
             }
             if (accept("in")) {
-                Expression right = filter();
+                Expression right = concat();
                 return scope -> contains(left.evaluate(scope), right.evaluate(scope), scope.context, loc);
             }
             if (accept("not")) {
                 need("in");
-                Expression right = filter();
+                Expression right = concat();
                 return scope -> !contains(left.evaluate(scope), right.evaluate(scope), scope.context, loc);
             }
             String operator = head().text;
             if (head().kind != ExprKind.SYMBOL
                 || !List.of("==", "!=", "===", "!==", "<", ">", "<=", ">=").contains(operator)) return left;
             index++;
-            Expression right = filter();
+            Expression right = concat();
             if (operator.equals("===") || operator.equals("!=="))
                 return s -> sameValue(left.evaluate(s), right.evaluate(s)) == operator.equals("===");
             return s -> compare(left.evaluate(s), right.evaluate(s), operator, loc);
+        }
+
+        private Expression concat() {
+            Expression first = filter();
+            if (head().kind != ExprKind.SYMBOL || !head().text.equals("~")) return first;
+            Location operation = advanceSource(loc, input, 0, head().offset);
+            var pieces = new ArrayList<Expression>();
+            pieces.add(first);
+            while (accept("~")) pieces.add(filter());
+            List<Expression> parts = List.copyOf(pieces);
+            return scope -> {
+                var out = new StringBuilder();
+                for (Expression part : parts) {
+                    scope.context.step(operation);
+                    String text = string(part.evaluate(scope), operation);
+                    scope.context.deriveText(text.length(),operation);
+                    out.append(text);
+                }
+                return out.toString();
+            };
         }
 
         private Expression filter() {
@@ -1643,7 +1663,7 @@ public final class TemplateEngine {
                 } else if (ch=='=' && i<text.length() && text.charAt(i)=='>') {
                     i++;
                     out.add(new ExprToken(ExprKind.SYMBOL,"=>",null,start));
-                } else if ("()[]{}:,.!=<>|?".indexOf(ch) >= 0) {
+                } else if ("()[]{}:,.!=<>|?~".indexOf(ch) >= 0) {
                     if ("!=<>".indexOf(ch) >= 0 && i < text.length() && text.charAt(i) == '=') {
                         i++;
                         if ((ch == '!' || ch == '=') && i < text.length() && text.charAt(i) == '=') i++;

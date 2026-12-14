@@ -1,13 +1,13 @@
 license="All Rights Reserved"
 [[mods]]
 modId="stickfixture"
-version="0.1.7"
+version="0.1.8"
 displayName="STICK Interop Fixture"
 description="A separate development-only mod that exercises STICK's public client API."
 [[dependencies.stickfixture]]
 modId="stick"
 type="required"
-versionRange="[0.1.0-alpha.58,)"
+versionRange="[0.1.0-alpha.59,)"
 ordering="AFTER"
 side="BOTH"
 [[dependencies.stickfixture]]

@@ -41,6 +41,7 @@ public final class TemplateChecks {
         endpointFilters();
         slicedCollections();
         joinedText();
+        concatenatedText();
         replaceText();
         filterCollections();
         mapCollections();
@@ -211,6 +212,35 @@ public final class TemplateChecks {
             assets.put("stick:syntax","{% inputs %}<panel>"+syntax+"{% endslot %}</panel>");
             rejects("slot name [required]",()->engine.validate("stick:syntax"));
         }
+    }
+
+
+    private static void concatenatedText() {
+        var engine=new TemplateEngine(id->"""
+            <panel>
+              <text>{{ 'Signal ' ~ subject | upper ~ ' / ' ~ 12.50 ~ ' / ' ~ false }}</text>
+              <text>{{ 'A' ~ missing ~ null ~ 'B' }}</text>
+              <text>{{ ('a' ~ subject) | upper }}</text>
+              <text>{{ 'A' ~ 1 == 'A1' ? 'Match' : 'Mismatch' }}</text>
+              <button label="{{ '<' ~ subject ~ '>' }}" />
+              <text>trim {{~ 'X' ~ 'Y' ~}} tail</text>
+              <text>{{ false ? ('x' ~ []) : 'Safe' }}</text>
+            </panel>
+            """);
+        var children=engine.render("stick:concat",Map.of("subject","west")).children();
+        equal("Signal WEST / 12.5 / false",children.get(0).text());
+        equal("AB",children.get(1).text());
+        equal("AWEST",children.get(2).text());
+        equal("Match",children.get(3).text());
+        equal("<west>",children.get(4).attrs().get("label"));
+        equal("trimXYtail",children.get(5).text());
+        equal("Safe",children.get(6).text());
+        rejects("Interpolation expects",()->new TemplateEngine(id->"<panel>{{ 'x' ~ [] }}</panel>").render("stick:concat",Map.of()));
+        rejects("Interpolation expects",()->new TemplateEngine(id->"<panel>{{ {} ~ 'x' }}</panel>").render("stick:concat",Map.of()));
+        var injection=new TemplateEngine(id->"<panel label=\"{{ '<' ~ value ~ '>' }}\" />");
+        equal("<a\"/><button/> >",injection.render("stick:concat",Map.of("value","a\"/><button/> ")).attrs().get("label"));
+        var budget=new TemplateEngine(id->"<panel>{% for n in values %}{% set unused = payload ~ payload %}{% endfor %}</panel>");
+        rejects("derived text limit",()->budget.render("stick:concat",Map.of("values",Collections.nCopies(32,0),"payload","p".repeat(8192))));
     }
 
     private static void expressions() {

@@ -131,3 +131,7 @@ Bounded positional string arguments let languages reorder values without changin
 ### Alpha.58: independent settings form
 
 [Symfony UX Live Components](https://symfony.com/bundles/ux-live-component#validating-liveprops) rerenders field errors while keeping a draft separate from committed data. The separate STICK fixture demonstrates the same UX with native Minecraft controls, isolated field fragments and a Java controller. There is no network, PHP, reflection or arbitrary action execution. Open `/stickinterop settings`; edit a signal name and range, Apply with click or Enter, use Discard to restore the saved values, or close to abandon the draft. Only valid explicit Apply writes the fixture's own local config.
+
+### Alpha.59: compose text without becoming executable markup
+
+[Twig's text concatenation operator](https://twig.symfony.com/doc/3.x/templates.html#other-operators) gives authors a short way to assemble captions and labels. STICK accepts it for scalar values, preserves normal escaping and caps derived text across the full render. The separate settings fixture can keep the field name in the native widget's accessibility label, followed by its current validation error, without handing Java code to the template.

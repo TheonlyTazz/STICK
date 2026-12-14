@@ -11,7 +11,7 @@
   </row>
   <column class="saved">
     <text class="eyebrow">SAVED SETTINGS</text>
-    <text>{{ savedName }} / {{ savedRange }} blocks</text>
+    <text>{{ savedName ~ ' / ' ~ savedRange ~ ' blocks' }}</text>
   </column>
 {% endblock %}
 {% block footer %}
