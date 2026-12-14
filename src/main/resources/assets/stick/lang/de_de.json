@@ -1,0 +1,14 @@
+{
+  "stick.demo.alias.title": "Kurzcode hinzufügen",
+  "stick.demo.alias.help": "Vergib einen Kurzcode. Enter im Alias-Feld speichert.",
+  "stick.demo.alias.alias": "Alias",
+  "stick.demo.alias.search": "Gegenstand suchen",
+  "stick.demo.alias.search_hint": "Suchen …",
+  "stick.demo.alias.preview": "Wähle einen Gegenstand für die Vorschau.",
+  "stick.demo.alias.empty": "Keine Treffer. Versuche einen anderen Namen.",
+  "stick.demo.alias.reload": "Theme neu laden",
+  "stick.demo.alias.save": "Alias speichern",
+  "stick.demo.alias.ids_label": "Registry-IDs anzeigen",
+  "stick.demo.alias.ids_on": "IDs: an",
+  "stick.demo.alias.ids_off": "IDs: aus"
+}

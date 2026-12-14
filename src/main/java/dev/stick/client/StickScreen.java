@@ -12,6 +12,7 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import org.lwjgl.glfw.GLFW;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
@@ -37,6 +38,7 @@ final class StickScreen extends Screen {
     private final Map<String, ItemStack> icons = new HashMap<>();
     private Assets.Bundle bundle;
     private Box root;
+    private Language layoutLanguage;
     private String error = "";
     private Map<String,ReloadProbe.Digest> observed = Map.of();
     private final ReloadProbe reloadProbe;
@@ -47,7 +49,7 @@ final class StickScreen extends Screen {
         boolean encloses(Rect r) {return r.x>=x && r.y>=y && r.x+r.w<=x+w && r.y+r.h<=y+h;}
     }
     private record Box(Node node, WidgetKey key, Rect bounds, StyleSheet.Element selectors,
-                       Map<String,String> css, Box parent, List<Box> children) {}
+                       Map<String,String> css, String visualText, Box parent, List<Box> children) {}
     private record PaintState(StyleSheet style, StyleSheet.InputSelectors input,
                               Set<WidgetKey> focusWithin, List<StyleSheet.Element> path) {}
 
@@ -73,6 +75,11 @@ final class StickScreen extends Screen {
     }
 
     @Override public void tick() {
+        var language=Language.getInstance();
+        if(layoutLanguage!=language) {
+            layoutLanguage=language;
+            invalidateView();
+        }
         updateView();
         if (++ticks % 10 == 0 && Assets.watchEnabled() && !pending) pollReload();
     }
@@ -149,6 +156,7 @@ final class StickScreen extends Screen {
         if (LEAVES.contains(node.tag()) && !node.children().isEmpty())
             throw new IllegalArgumentException(node.tag()+" cannot contain other widgets");
         var a=node.attrs();
+        WidgetTextKeys.validate(node.tag(),a,node.text(),!node.children().isEmpty());
         var key=a.get("key");
         if(key!=null && (key.isEmpty() || key.length()>160 || !explicit.add(key)))
             throw new IllegalArgumentException("Invalid or duplicate widget key: "+key);
@@ -177,6 +185,7 @@ final class StickScreen extends Screen {
         int x=(width-w)/2, y=Math.max(8,(height-h)/2);
         var windows = new HashMap<WidgetKey,ScrollViewport>();
         var layout=place(node,style,List.of(),null,"root",x,y,w,h,0,windows);
+        layoutLanguage=Language.getInstance();
         scrollWindows=Map.copyOf(windows);
         scroll.keySet().retainAll(windows.keySet());
         var focus=getFocused();
@@ -245,7 +254,7 @@ final class StickScreen extends Screen {
                 case "item-icon" -> 16;
                 case "text" -> {
                     var padding=insets(cs);
-                    yield font.width(c.text())+padding[1]+padding[3]+2;
+                    yield font.width(visualText(c))+padding[1]+padding[3]+2;
                 }
                 default -> -1;
             };
@@ -289,7 +298,7 @@ final class StickScreen extends Screen {
         var ps=path(prefix,selectors);
         var css=style.resolve(ps);
         var children=new ArrayList<Box>();
-        var box=new Box(n,WidgetKey.of(n.attrs().get("key"),key),new Rect(x,y,w,h),selectors,css,parent,children);
+        var box=new Box(n,WidgetKey.of(n.attrs().get("key"),key),new Rect(x,y,w,h),selectors,css,visualText(n),parent,children);
         int[] p=insets(css);
         int gx=x+p[3], gy=y+p[0], inner=Math.max(1,w-p[1]-p[3]);
         int gap=px(css.get("gap"),0,2);
@@ -345,11 +354,12 @@ final class StickScreen extends Screen {
         boolean disabled=flag(box.node,"disabled");
         if(box.node.tag().equals("text-field")) {
             var old=previous.get(box.key);
-            var f=old instanceof EditBox e?e:new EditBox(font,r.x+4,r.y+4,Math.max(1,r.w-8),Math.max(1,r.h-8),Component.literal(a.getOrDefault("label","Input")));
+            var label=Component.literal(localized(box.node,"label-key",a.getOrDefault("label","Input")));
+            var f=old instanceof EditBox e?e:new EditBox(font,r.x+4,r.y+4,Math.max(1,r.w-8),Math.max(1,r.h-8),label);
             f.setResponder(null);
             f.setRectangle(Math.max(1,r.w-8),Math.max(1,r.h-8),r.x+4,r.y+4);
-            f.setMessage(Component.literal(a.getOrDefault("label","Input")));
-            f.setHint(Component.literal(a.getOrDefault("placeholder","")));
+            f.setMessage(label);
+            f.setHint(Component.literal(localized(box.node,"placeholder-key",a.getOrDefault("placeholder",""))));
             f.setMaxLength(Math.max(1,Math.min(256,px(a.get("max-length"),0,96))));
             f.setBordered(false);
             f.setEditable(!disabled);
@@ -364,7 +374,8 @@ final class StickScreen extends Screen {
             var old=previous.get(box.key);
             var button=old instanceof ActionButton b?b:new ActionButton();
             button.setRectangle(r.w,r.h,r.x,r.y);
-            button.setMessage(Component.literal(a.getOrDefault("label",caption(box.node))));
+            String label=a.get("label");
+            button.setMessage(Component.literal(label==null?caption(box.node):localized(box.node,"label-key",label)));
             button.checked=a.containsKey("checked") ? flag(box.node,"checked") : null;
             button.callback=()->run(controller.actions(),a.get("action"),a.getOrDefault("arg",""));
             button.pointer=null;
@@ -387,8 +398,18 @@ final class StickScreen extends Screen {
         for(Box child:box.children) installWidgets(child,style,previous,clip);
     }
 
+    private static String visualText(Node n) {
+        return localized(n,"text-key",n.text());
+    }
+
+    private static String localized(Node n,String attribute,String fallback) {
+        if(!n.attrs().containsKey(attribute)) return fallback;
+        return WidgetTextKeys.resolve(n.attrs(),attribute,fallback,Language.getInstance()::getOrDefault);
+    }
+
     private static String caption(Node n) {
-        if(!n.text().isBlank()) return n.text();
+        String displayed=visualText(n);
+        if(!displayed.isBlank()) return displayed;
         for(Node c:n.children()) {String text=caption(c);if(!text.isBlank()) return text;}
         return "";
     }
@@ -502,7 +523,7 @@ final class StickScreen extends Screen {
         if(tag.equals("text") || tag.equals("button") && b.children.isEmpty()) {
             int[] in=insets(css);
             int max=Math.max(1,r.w-in[1]-in[3]-2);
-            String content=font.plainSubstrByWidth(b.node.text(),max);
+            String content=font.plainSubstrByWidth(b.visualText,max);
             int sy=r.y+(r.h-font.lineHeight)/2;
             if(tag.equals("button")) g.text(font,content,r.x+(r.w-font.width(content))/2,sy,c,brightness(c)>100);
             else g.text(font,content,r.x+in[3],sy,c,true);

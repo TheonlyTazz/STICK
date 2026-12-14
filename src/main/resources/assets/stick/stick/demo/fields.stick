@@ -1,10 +1,10 @@
 <row class="fields">
   <column>
-    <text class="muted">Alias</text>
-    <text-field label="Alias" key="alias" model="alias" submit="save" value="{{ alias }}" placeholder="@gap" max-length="22" />
+    <text class="muted" text-key="stick.demo.alias.alias">Alias</text>
+    <text-field label="Alias" label-key="stick.demo.alias.alias" key="alias" model="alias" submit="save" value="{{ alias }}" placeholder="@gap" max-length="22" />
   </column>
   <column>
-    <text class="muted">Find an item</text>
-    <text-field label="Find an item" key="query" model="query" value="{{ query }}" placeholder="Search..." />
+    <text class="muted" text-key="stick.demo.alias.search">Find an item</text>
+    <text-field label="Find an item" label-key="stick.demo.alias.search" key="query" model="query" value="{{ query }}" placeholder="Search..." placeholder-key="stick.demo.alias.search_hint" />
   </column>
 </row>

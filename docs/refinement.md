@@ -107,3 +107,7 @@ Inspired by [Twig batch](https://twig.symfony.com/doc/3.x/filters/batch.html), S
 ### Alpha.45: Native text fields repaint with their CSS
 
 A Twig-style template produces the structure, while the host applies input state. STICK's native edit widgets now draw their typed glyphs using the same state-aware cascade as the field's background, so a `text-field:focus` color or an inherited token updated by `:focus-within` reaches the text without changing its hit box or values.
+
+### Alpha.46: Native localization for template controls
+
+[Symfony's Twig translator](https://symfony.com/doc/current/translation.html) separates presentation keys from localized text. STICK takes that separation into Minecraft using its client resource lookup, with explicit text, narration and hint keys and a readable template fallback when no language asset supplies the key. Translation is local and display-only: model data, registered action names, control identity, and arguments do not change.

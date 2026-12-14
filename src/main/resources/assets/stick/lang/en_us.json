@@ -1,0 +1,14 @@
+{
+  "stick.demo.alias.title": "Add an alias",
+  "stick.demo.alias.help": "Give a long item name a short code. Enter in Alias saves.",
+  "stick.demo.alias.alias": "Alias",
+  "stick.demo.alias.search": "Find an item",
+  "stick.demo.alias.search_hint": "Search...",
+  "stick.demo.alias.preview": "Select an item to preview its icon.",
+  "stick.demo.alias.empty": "No matching items. Try another name.",
+  "stick.demo.alias.reload": "Reload theme",
+  "stick.demo.alias.save": "Save alias",
+  "stick.demo.alias.ids_label": "Show registry IDs",
+  "stick.demo.alias.ids_on": "IDs: on",
+  "stick.demo.alias.ids_off": "IDs: off"
+}

@@ -149,6 +149,17 @@ A predicate can read the current view model but writes no state. The second para
 
 `items | batch(3)` yields consecutive groups of up to three items. Use a nested loop inside a `<row>` and give interactive controls their own stable model keys. Sizes are whole numbers from 1 to 64. Lists use local indexes; ordered maps preserve their keys by default. To pad a short final row, pass a fill value, including explicit `null`. For maps that need padding, use `batch(3, null, false)` to return groups of values without inventing map keys.
 
+### Localize native labels
+
+```xml
+<text text-key="mymod.workbench.title">Workbench</text>
+<button key="apply" action="apply" text-key="mymod.workbench.apply">Apply</button>
+<text-field key="search" model="query" label="Find item" label-key="mymod.search.label"
+            placeholder="Search..." placeholder-key="mymod.search.hint" />
+```
+
+Add the keys to Minecraft's `assets/mymod/lang/en_us.json` and optional language files. STICK uses the client's language and resource-pack fallbacks; if no translation is present, the authored literal is used. Use plain strings without formatting parameters. The text body is the fallback for a leaf label or button. On a button with an explicit narration `label`, use `label-key` to translate that label separately. Input values, widget keys, Java actions, and action arguments are never translated. The alias demo shows English and German examples; not all demo messages are localized.
+
 ## SCSS and live edits
 
 Parent-dependent input styles work during painting. For example, `.controls:focus-within button` can highlight a group when one child has native focus, while `.controls:hover button` applies as the cursor crosses the group. These styles affect painting, not widget measurement or hitboxes. Horizontal rows honor each child's minimum and maximum width and share spare space between flexible children. If declared minimums cannot fit, later content is clipped to the available space.
