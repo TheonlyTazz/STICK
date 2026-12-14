@@ -32,6 +32,14 @@ final class StickScreen extends Screen {
     private final StickUi.Definition definition;
     private final StickUi.Controller controller;
     private final Screen parent;
+    private static final int TITLE_HEIGHT=19, FRAME_INSET=3, FOOT_HEIGHT=11, GRIP=10;
+    private static final Node WINDOW_VIEWPORT=new Node("stick-window-viewport",Map.of("scrollbar","true"),List.of(),"");
+    private final StickUi.WindowOptions windowOptions;
+    private final boolean modal;
+    private WindowGeometry.Bounds frame;
+    private FrameGrab frameGrab;
+    private WidgetKey storedModalFocus;
+    private record FrameGrab(WindowGeometry.Bounds initial,double x,double y,boolean resize) {}
     private final Map<WidgetKey, AbstractWidget> widgets = new LinkedHashMap<>();
     private final Map<AbstractWidget, Box> widgetBoxes = new IdentityHashMap<>();
     private final Map<AbstractWidget,String> tooltipText = new IdentityHashMap<>();
@@ -69,9 +77,32 @@ final class StickScreen extends Screen {
                               Set<WidgetKey> focusWithin, List<StyleSheet.Element> path) {}
 
     StickScreen(StickUi.Definition definition, StickUi.Controller controller, Screen parent) {
+        this(definition,controller,parent,null,false);
+    }
+
+    StickScreen(StickUi.Definition definition, StickUi.Controller controller, Screen parent,
+                StickUi.WindowOptions windowOptions,boolean modal) {
         super(definition.title());
         this.definition = definition; this.controller = controller; this.parent = parent;
+        this.windowOptions=windowOptions;
+        this.modal=modal;
         this.reloadProbe=new ReloadProbe(definition.template(),definition.stylesheet());
+    }
+
+    int modalDepth() { return modal && parent instanceof StickScreen stack ? 1+stack.modalDepth() : 0; }
+
+    void suspendForModal() {
+        var box=getFocused() instanceof AbstractWidget control ? widgetBoxes.get(control) : null;
+        storedModalFocus=box==null?null:box.key;
+    }
+
+    private void reactivateParent() {
+        if (parent instanceof StickScreen stack) {
+            stack.pendingFocus=stack.storedModalFocus;
+            stack.storedModalFocus=null;
+            stack.invalidateView();
+            stack.updateView();
+        }
     }
 
     @Override protected void init() {
@@ -222,8 +253,10 @@ final class StickScreen extends Screen {
         var windows = new HashMap<WidgetKey,ScrollViewport>();
         Box layout;
         try {
-            int h=measure(node, style, List.of(), w, height, 0);
-            layout=place(node,style,List.of(),null,"root",(width-w)/2,Math.max(8,(height-h)/2),w,h,0,windows);
+            if (windowOptions==null) {
+                int h=measure(node, style, List.of(), w, height, 0);
+                layout=place(node,style,List.of(),null,"root",(width-w)/2,Math.max(8,(height-h)/2),w,h,0,windows);
+            } else layout=placeInWindow(node,style,windows);
         } finally {
             wrapping.clear();
         }
@@ -245,6 +278,29 @@ final class StickScreen extends Screen {
         else if (focus instanceof AbstractWidget aw && aw.visible && aw.active && widgets.containsValue(aw)) setFocused(aw);
         else clearFocus();
         if (icons.size()>256) icons.clear();
+    }
+
+    private Box placeInWindow(Node node,StyleSheet style,Map<WidgetKey,ScrollViewport> windows) {
+        int minW=windowOptions.minWidth(),minH=windowOptions.minHeight();
+        var bounds=frame==null
+            ? WindowGeometry.centered(windowOptions.width(),windowOptions.height(),minW,minH,width,height)
+            : WindowGeometry.fit(frame,minW,minH,width,height);
+        int x=bounds.x()+FRAME_INSET,y=bounds.y()+TITLE_HEIGHT;
+        int viewWidth=Math.max(1,bounds.width()-2*FRAME_INSET);
+        int viewHeight=Math.max(1,bounds.height()-TITLE_HEIGHT-FOOT_HEIGHT);
+        var key=WidgetKey.of(null,"window-viewport");
+        int gutter=ScrollBar.gutter(true,viewWidth);
+        int contentWidth=Math.max(1,viewWidth-gutter);
+        int contentHeight=measure(node,style,List.of(),contentWidth,viewHeight,0);
+        var scrollView=new ScrollViewport(y,viewHeight,scroll.getOrDefault(key,0),Math.max(0,contentHeight-viewHeight));
+        windows.put(key,scrollView);
+        if (scrollView.offset()==0) scroll.remove(key); else scroll.put(key,scrollView.offset());
+        var children=new ArrayList<Box>(1);
+        var shell=new Box(WINDOW_VIEWPORT,key,new Rect(x,y,viewWidth,viewHeight),
+            element(WINDOW_VIEWPORT,Set.of()),Map.of(),"",null,null,children);
+        children.add(place(node,style,List.of(),shell,"root",x,y-scrollView.offset(),contentWidth,contentHeight,0,windows));
+        frame=bounds;
+        return shell;
     }
 
     private static StyleSheet.Element element(Node n, Set<String> states) {
@@ -555,8 +611,18 @@ final class StickScreen extends Screen {
     }
 
     @Override public void extractRenderState(GuiGraphicsExtractor graphics,int mouseX,int mouseY,float partial) {
-        int backdrop=root==null ? 0x990c0912 : color(root.css,"backdrop-color",0x990c0912);
+        if (modal && parent instanceof StickScreen behind) {
+            if (behind.width!=width || behind.height!=height) {
+                behind.resize(width,height);
+                behind.updateView();
+            }
+            behind.extractRenderState(graphics,-10000,-10000,partial);
+            graphics.nextStratum();
+        }
+        int backdrop=modal?0x80090c18:root==null?0x990c0912
+            : color(windowOptions==null?root.css:root.children.getFirst().css,"backdrop-color",0x990c0912);
         if((backdrop>>>24)!=0) graphics.fill(0,0,width,height,backdrop);
+        if(frame!=null) paintWindow(graphics,mouseX,mouseY);
         if(root!=null) {
             graphics.enableScissor(0,0,width,height);
             var style=bundle==null?null:bundle.style();
@@ -573,10 +639,30 @@ final class StickScreen extends Screen {
                 }
                 state=new PaintState(style,input,within,input.ancestorDependent()?new ArrayList<>():null);
             }
-            paint(graphics,root,mouseX,mouseY,partial,state,false);
+            if(frame==null) paint(graphics,root,mouseX,mouseY,partial,state,false);
+            else paintChildren(graphics,root,mouseX,mouseY,partial,state,false);
             graphics.disableScissor();
         }
         if(!error.isBlank()) paintDiagnostic(graphics);
+    }
+
+    private void paintWindow(GuiGraphicsExtractor graphics,int mx,int my) {
+        var f=frame;
+        int x=f.x(),y=f.y(),w=f.width(),h=f.height();
+        RoundedFrame.paint(graphics::fill,x,y,w,h,7,1,0xf4142033,modal?0xff94d3c8:0xff67869e);
+        if(w<30 || h<TITLE_HEIGHT) return; // Hidden on exceptionally tiny viewports.
+        graphics.fill(x+2,y+TITLE_HEIGHT-1,x+w-2,y+TITLE_HEIGHT,0xff49647d);
+        graphics.text(font,font.plainSubstrByWidth(getTitle().getString(),w-29),x+8,y+5,0xffe6f4ff,false);
+        if (closeHit(mx,my)) graphics.fill(x+w-18,y+3,x+w-3,y+16,0xff73435e);
+        graphics.text(font,"×",x+w-13,y+5,0xffecf3ff,false);
+        if(windowOptions.resizable() && h>=TITLE_HEIGHT+FOOT_HEIGHT)
+            for(int i=0;i<3;i++) graphics.fill(x+w-10+i*2,y+h-3-i*2,x+w-8+i*2,y+h-1,0xffa4cdd5);
+    }
+
+    private boolean closeHit(double x,double y) {
+        return frame!=null && frame.width()>=30 && frame.height()>=TITLE_HEIGHT
+            && x>=frame.x()+frame.width()-20 && x<frame.x()+frame.width()
+            && y>=frame.y() && y<frame.y()+TITLE_HEIGHT;
     }
 
     private void paintDiagnostic(GuiGraphicsExtractor graphics) {
@@ -700,13 +786,19 @@ final class StickScreen extends Screen {
             // The native button has an empty content draw; it still handles hover, focus and tooltip placement.
             action.extractRenderState(g,mx,my,dt);
         }
+        paintChildren(g,b,mx,my,dt,state,activeAncestor||activeHere);
+        if(state!=null && state.path!=null)state.path.removeLast();
+    }
+
+    private void paintChildren(GuiGraphicsExtractor g,Box b,int mx,int my,float dt,PaintState state,boolean activeAncestor) {
+        var r=b.bounds;
         var viewport=scrollWindows.get(b.key);
         if(viewport!=null) {
             var in=insets(b.css);
             int contentWidth=contentClipWidth(b,scrollGutter(b.node,r.w,in),in);
             g.enableScissor(r.x,viewport.top(),r.x+contentWidth,viewport.top()+viewport.height());
         }
-        for(var child:b.children) paint(g,child,mx,my,dt,state,activeAncestor||activeHere);
+        for(var child:b.children) paint(g,child,mx,my,dt,state,activeAncestor);
         if(viewport!=null) {
             g.disableScissor();
             var target=scrollBars.get(b.key);
@@ -718,7 +810,6 @@ final class StickScreen extends Screen {
                 g.fill(t.x,bar.thumbTop(),t.x+t.w,bar.thumbTop()+bar.thumbHeight(),active?0xffffd78f:0xffae9d80);
             }
         }
-        if(state!=null && state.path!=null)state.path.removeLast();
     }
     private static ItemStack makeStack(String item) {
         var id=Identifier.tryParse(item);
@@ -749,6 +840,17 @@ final class StickScreen extends Screen {
 
     @Override public boolean mouseClicked(MouseButtonEvent event,boolean doubleClick) {
         if(event.button()==GLFW.GLFW_MOUSE_BUTTON_LEFT && updateView()) {
+            if(frame!=null) {
+                if(closeHit(event.x(),event.y())) {onClose();return true;}
+                boolean inside=event.x()>=frame.x() && event.x()<frame.x()+frame.width()
+                    && event.y()>=frame.y() && event.y()<frame.y()+frame.height();
+                if(inside) {
+                    boolean grip=windowOptions.resizable()
+                        && event.x()>=frame.x()+frame.width()-GRIP && event.y()>=frame.y()+frame.height()-GRIP;
+                    boolean title=windowOptions.movable() && event.y()<frame.y()+TITLE_HEIGHT;
+                    if(grip||title) {frameGrab=new FrameGrab(frame,event.x(),event.y(),grip);return true;}
+                } else if (modal) return true;
+            }
             for(var entry:scrollBars.reversed().entrySet()) {
                 var target=entry.getValue();
                 if(!target.hit.contains(event.x(),event.y())) continue;
@@ -763,6 +865,12 @@ final class StickScreen extends Screen {
     }
 
     @Override public boolean mouseDragged(MouseButtonEvent event,double dx,double dy) {
+        if(event.button()==GLFW.GLFW_MOUSE_BUTTON_LEFT && frameGrab!=null) {
+            if (Double.isFinite(event.x()) && Double.isFinite(event.y()))
+                adjustFrame(frameGrab.initial,(int)Math.round(event.x()-frameGrab.x),
+                    (int)Math.round(event.y()-frameGrab.y),frameGrab.resize);
+            return true;
+        }
         if(event.button()==GLFW.GLFW_MOUSE_BUTTON_LEFT && barGrab!=null) {
             if(dy!=0) moveBar(event.y());
             return true;
@@ -771,11 +879,25 @@ final class StickScreen extends Screen {
     }
 
     @Override public boolean mouseReleased(MouseButtonEvent event) {
+        if(event.button()==GLFW.GLFW_MOUSE_BUTTON_LEFT && frameGrab!=null) {
+            frameGrab=null;
+            return true;
+        }
         if(event.button()==GLFW.GLFW_MOUSE_BUTTON_LEFT && barGrab!=null) {
             barGrab=null;
             return true;
         }
         return super.mouseReleased(event);
+    }
+
+    private void adjustFrame(WindowGeometry.Bounds start,int dx,int dy,boolean resize) {
+        int mw=windowOptions.minWidth(),mh=windowOptions.minHeight();
+        var next=resize?WindowGeometry.resize(start,dx,dy,mw,mh,width,height)
+                       :WindowGeometry.move(start,dx,dy,mw,mh,width,height);
+        if (!next.equals(frame)) {
+            frame=next;
+            invalidateView();
+        }
     }
 
     private void moveBar(double y) {
@@ -814,6 +936,21 @@ final class StickScreen extends Screen {
 
     @Override public boolean keyPressed(KeyEvent event) {
         int key=event.key();
+        if(key==GLFW.GLFW_KEY_ESCAPE && frameGrab!=null) {
+            frame=frameGrab.initial;
+            frameGrab=null;
+            invalidateView();
+            return true;
+        }
+        if(frame!=null && (event.modifiers() & (GLFW.GLFW_MOD_ALT|GLFW.GLFW_MOD_CONTROL|GLFW.GLFW_MOD_SUPER))==GLFW.GLFW_MOD_ALT) {
+            int dx=key==GLFW.GLFW_KEY_LEFT?-8:key==GLFW.GLFW_KEY_RIGHT?8:0;
+            int dy=key==GLFW.GLFW_KEY_UP?-8:key==GLFW.GLFW_KEY_DOWN?8:0;
+            boolean resize=(event.modifiers() & GLFW.GLFW_MOD_SHIFT)!=0;
+            if((dx!=0||dy!=0) && (resize?windowOptions.resizable():windowOptions.movable())) {
+                adjustFrame(frame,dx,dy,resize);
+                return true;
+            }
+        }
         if (key==GLFW.GLFW_KEY_ENTER || key==GLFW.GLFW_KEY_KP_ENTER) {
             boolean fresh=submitKeys.tryPress(key==GLFW.GLFW_KEY_KP_ENTER);
             if ((event.modifiers() & (GLFW.GLFW_MOD_SHIFT|GLFW.GLFW_MOD_CONTROL|GLFW.GLFW_MOD_ALT|GLFW.GLFW_MOD_SUPER))==0
@@ -856,6 +993,7 @@ final class StickScreen extends Screen {
         submitKeys.reset();
         focusRequest.take();
         barGrab=null;
+        frameGrab=null;
         super.removed();
     }
 
@@ -975,7 +1113,12 @@ final class StickScreen extends Screen {
     }
 
     @Override public boolean isPauseScreen() {return false;}
-    @Override public void onClose() { Minecraft.getInstance().setScreen(parent); }
+    @Override public void onClose() {
+        var client=Minecraft.getInstance();
+        if (client.screen!=this) return;
+        client.setScreen(parent);
+        if (modal) reactivateParent();
+    }
     private static final class ActionButton extends Button {
         Runnable callback=()->{};
         Consumer<MouseButtonEvent> pointer;

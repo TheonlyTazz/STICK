@@ -22,6 +22,18 @@ public final class StickUi {
         }
     }
 
+    /** Sizes are logical Minecraft GUI pixels and are clamped to the viewport. */
+    public record WindowOptions(int width, int height, int minWidth, int minHeight,
+                                boolean movable, boolean resizable) {
+        public WindowOptions {
+            if (minWidth<100 || minHeight<66 || width<minWidth || height<minHeight || width>2048 || height>2048)
+                throw new IllegalArgumentException("Invalid STICK window sizes");
+        }
+        public WindowOptions(int width,int height,int minWidth,int minHeight) {
+            this(width,height,minWidth,minHeight,true,true);
+        }
+    }
+
     /** Values may contain only maps, lists, and scalars. Action names and writable fields are explicit. */
     public record Controller(Supplier<Map<String, ?>> view, Map<String, Consumer<String>> inputs,
                              Map<String, Consumer<String>> actions, Map<String, CustomWidget> customWidgets,
@@ -67,6 +79,36 @@ public final class StickUi {
     public static void open(Definition definition, Controller controller) {
         Minecraft client = Minecraft.getInstance();
         client.setScreen(screen(definition, controller, client.screen));
+    }
+
+    public static Screen window(Definition definition, Controller controller, Screen parent, WindowOptions options) {
+        return new StickScreen(definition,controller,parent,Objects.requireNonNull(options),false);
+    }
+
+    /** Open an opt-in movable/resizable native screen; existing screen APIs are unchanged. */
+    public static void openWindow(Definition definition, Controller controller, WindowOptions options) {
+        Minecraft client=Minecraft.getInstance();
+        client.setScreen(window(definition,controller,client.screen,options));
+    }
+
+    /** Stack an input-blocking window over the current STICK screen. Returns false outside STICK or at the depth cap. */
+    public static boolean openModal(Definition definition, Controller controller, WindowOptions options) {
+        Minecraft client=Minecraft.getInstance();
+        if (client==null || !client.isSameThread() || !(client.screen instanceof StickScreen parent)
+                || parent.modalDepth()>=4) return false;
+        var child=new StickScreen(definition,controller,parent,Objects.requireNonNull(options),true);
+        parent.suspendForModal();
+        client.setScreen(child);
+        return true;
+    }
+
+    /** Close only the specified screen if it is still on top. */
+    public static boolean close(Screen screen) {
+        var client=Minecraft.getInstance();
+        if (client==null || !client.isSameThread() || client.screen!=screen || !(screen instanceof StickScreen stick))
+            return false;
+        stick.onClose();
+        return true;
     }
 
     /**
