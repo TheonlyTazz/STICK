@@ -24,10 +24,10 @@ public final class StarterClient {
         if (!queued) return;
         queued=false;
         var demo=new StarterClient();
-        StickUi.open(new StickUi.Definition(Component.literal("Lantern label"),"stickstarter:main","stickstarter:main"),
-            new StickUi.Controller(()->Map.of("draft",demo.edited,"caption",demo.applied),
+        StickUi.open(new StickUi.Definition(Component.literal("Lantern label"),"stickstarter:main","stick:themes/stone"),
+            new StickUi.Controller(()->Map.of("draft",demo.edited,"caption",demo.applied,"canSave",!demo.edited.isBlank()),
                 Map.of("name",text->demo.edited=text), Map.of("apply",arg->{
                     if (!demo.edited.isBlank()) demo.applied=demo.edited.trim();
-                })));
+                },"reset",arg->{demo.edited="";demo.applied="Lantern";})));
     }
 }

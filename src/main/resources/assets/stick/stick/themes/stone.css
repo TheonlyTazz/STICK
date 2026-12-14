@@ -26,3 +26,5 @@
   color: #494949; background-color: #b7b7b7; border-color: #777777;
 }
 .stone menu-slot { width: 18px; height: 18px; background-color: #909090; border: 1px solid #575757; }
+
+.stone .stone-icon { width: 16px; height: 16px; }

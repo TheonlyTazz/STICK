@@ -14,6 +14,11 @@ Put `stick-<version>.jar` in the matching NeoForge instance's `mods` folder. Loa
 4. For a real inventory or machine, mount the same template engine on a native menu with [`StickContainerScreen`](docs/native-menus.md). The server still owns slot rules and privileged actions. Hiding a button never enforces permissions.
 
 The [starter project](starter/README.md) compiles against the packaged STICK JAR.
+Build its standalone download with `./gradlew starterZip`. It uses the
+opt-in [Stone kit](docs/stone-kit.md), so you can ship the first screen without
+writing CSS. See [authoring diagnostics](docs/authoring-diagnostics.md) for
+source-located wiring errors and the offline API catalogue.
+
 The standalone interop fixture also includes **`/stickresonator`** for native
 slots and server synchronization, and **`/stickinterop dossier`** for a
 [searchable item showcase](docs/ARTIFACT_DOSSIER.md).

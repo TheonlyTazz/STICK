@@ -139,3 +139,5 @@ def checkInteropSettings = tasks.register('checkInteropSettings', JavaExec) {
     mainClass = 'dev.stickfixture.SignalSettingsChecks'
 }
 tasks.check.configure { dependsOn(checkInteropSettings) }
+
+apply from: 'starter/export.gradle'
