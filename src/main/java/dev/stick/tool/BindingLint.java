@@ -98,6 +98,16 @@ public final class BindingLint {
      * or writers, but does evaluate template expressions and explicitly supplied pure helpers.
      */
     public static Report check(TemplateEngine engine,String template,Bindings bindings,List<Sample> samples) {
+        return check(engine,template,bindings,samples,false);
+    }
+
+    /** In every supplied native menu state, each registered slot must render exactly once. */
+    public static Report checkMenu(TemplateEngine engine,String template,Bindings bindings,List<Sample> samples) {
+        return check(engine,template,bindings,samples,true);
+    }
+
+    private static Report check(TemplateEngine engine,String template,Bindings bindings,List<Sample> samples,
+                                boolean requireExactSlots) {
         Objects.requireNonNull(engine);
         Objects.requireNonNull(bindings);
         samples=List.copyOf(samples);
@@ -112,7 +122,17 @@ public final class BindingLint {
             if(issues.size()>=MAX_PROBLEMS) { truncated=true; break; }
             try {
                 var view=engine.renderInspected(template,sample.values,sample.helpers);
-                if(!checkNode(view,view.root(),bindings,sample.name,issues)) truncated=true;
+                Set<String> usedSlots=requireExactSlots?new HashSet<>():null;
+                if(!checkNode(view,view.root(),bindings,sample.name,issues,usedSlots)) truncated=true;
+                if(requireExactSlots && issues.size()<MAX_PROBLEMS) {
+                    var missing=bindings.slots.stream().filter(name->!usedSlots.contains(name)).toList();
+                    if(!missing.isEmpty()) {
+                        var preview=String.join(", ",missing.subList(0,Math.min(6,missing.size())));
+                        String more=missing.size()>6?" (+"+(missing.size()-6)+" more)":"";
+                        reportProblem(view,view.root(),sample.name,issues,"bind",
+                            "Native slots missing from the rendered menu: "+preview+more,null);
+                    }
+                }
             } catch (IllegalArgumentException ex) {
                 var position=ex instanceof TemplateEngine.TemplateException te
                     ? te.diagnostic().map(d->new SourceLocation(d.resourceId(),d.line(),d.column())).orElse(null):null;
@@ -124,7 +144,7 @@ public final class BindingLint {
     }
 
     private static boolean checkNode(TemplateEngine.InspectedView view,Node node,Bindings bindings,
-                                     String sample,List<Problem> issues) {
+                                     String sample,List<Problem> issues,Set<String> usedSlots) {
         if(issues.size()>=MAX_PROBLEMS) return false;
         switch(node.tag()) {
             case "button" -> checkName(view,node,bindings,sample,issues,Kind.ACTION);
@@ -139,14 +159,21 @@ public final class BindingLint {
                     }
                 }
             }
-            case "menu-slot" -> checkName(view,node,bindings,sample,issues,Kind.SLOT);
+            case "menu-slot" -> {
+                checkName(view,node,bindings,sample,issues,Kind.SLOT);
+                String name=node.attrs().get("bind");
+                if(usedSlots!=null && name!=null && bindings.slots.contains(name)
+                    && !usedSlots.add(name) && issues.size()<MAX_PROBLEMS) {
+                    reportProblem(view,node,sample,issues,"bind","Native slot '"+name+"' is rendered more than once",null);
+                }
+            }
             case "widget" -> {
                 checkName(view,node,bindings,sample,issues,Kind.WIDGET);
                 if(node.attrs().containsKey("action")) checkName(view,node,bindings,sample,issues,Kind.ACTION);
             }
             default -> {}
         }
-        for(var child:node.children()) if(!checkNode(view,child,bindings,sample,issues)) return false;
+        for(var child:node.children()) if(!checkNode(view,child,bindings,sample,issues,usedSlots)) return false;
         return issues.size()<MAX_PROBLEMS;
     }
 

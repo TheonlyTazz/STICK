@@ -61,3 +61,34 @@ ext.stickLintRuntimeJar = stickJar
 // The export places the shared script next to this build file.
 def lintScript = file('stick-lint.gradle')
 apply from: (lintScript.isFile() ? lintScript : file('../starter/stick-lint.gradle'))
+
+// Compile only the shared data contract and checker, not Minecraft classes.
+sourceSets {
+    menuBindingChecks {
+        java {
+            srcDirs 'src/bindingChecks/java', 'src/main/java'
+            include 'example/sticktray/CheckTrayBindings.java', 'example/sticktray/TraySlotContract.java'
+        }
+        if (stickJar != null) {
+            compileClasspath += files(stickJar)
+            runtimeClasspath += files(stickJar)
+        }
+    }
+}
+tasks.named('compileMenuBindingChecksJava') {
+    dependsOn('verifyStickJar')
+    options.encoding = 'UTF-8'
+}
+def menuBindings = tasks.register('checkStickMenuBindings', JavaExec) {
+    group = 'verification'
+    description = 'Render the Amethyst Tray sample and check every registered menu slot exactly once.'
+    dependsOn('menuBindingChecksClasses', 'unpackStickLintAssets')
+    classpath = sourceSets.menuBindingChecks.runtimeClasspath
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    mainClass = 'example.sticktray.CheckTrayBindings'
+    def assets = file('src/main/resources/assets')
+    inputs.files(fileTree(assets) { include '*/stick/**/*.stick' }).withPathSensitivity(PathSensitivity.RELATIVE)
+    args assets, layout.buildDirectory.dir('stick-lint-dependencies/assets').get().asFile,
+         layout.buildDirectory.file('stick-bindings/menu-report.json').get().asFile
+}
+tasks.named('check') { dependsOn menuBindings }

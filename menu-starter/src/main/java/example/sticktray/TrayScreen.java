@@ -15,8 +15,8 @@ import java.util.Map;
 public final class TrayScreen extends StickContainerScreen<TrayMenu> {
     private TrayScreen(TrayMenu menu,Inventory inventory,Component title) {
         super(menu,inventory,new StickUi.Definition(title,"sticktray:tray","sticktray:tray"),
-            new StickUi.Controller(()->Map.of("rows",TrayMenu.ROWS),Map.of(),Map.of()),
-            190,158,TrayMenu.bindings());
+            new StickUi.Controller(()->Map.of("rows",TraySlotContract.ROWS),Map.of(),Map.of()),
+            190,158,TraySlotContract.BINDINGS);
     }
 
     @SubscribeEvent public static void onScreens(RegisterMenuScreensEvent event) {

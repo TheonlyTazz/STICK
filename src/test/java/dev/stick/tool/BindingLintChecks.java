@@ -69,8 +69,39 @@ public final class BindingLintChecks {
             throw new AssertionError("duplicate samples accepted");
         } catch(IllegalArgumentException ex) {check(ex.getMessage().contains("Duplicate"));}
         rangeContracts();
+        menuContracts();
         System.out.println("STICK binding check: "+checks+" checks passed");
     }
+    private static void menuContracts() {
+        var templates=new TemplateEngine(id->switch(id) {
+            case "spec:menu" -> """
+                <screen>
+                  {% for socket in slots %}
+                    {% include 'spec:socket' with {name: socket} only %}
+                  {% endfor %}
+                </screen>
+                """;
+            case "spec:socket" -> "{% inputs name %}<menu-slot bind=\"{{ name }}\" />";
+            default -> null;
+        });
+        var schema=new BindingLint.Bindings(Set.of(),Set.of(),Set.of(),Set.of("tray","p-0"));
+        var good=new BindingLint.Sample("good",Map.of("slots",List.of("p-0","tray")));
+        var duplicate=new BindingLint.Sample("duplicate",Map.of("slots",List.of("tray","p-0","tray")));
+        var typo=new BindingLint.Sample("typo",Map.of("slots",List.of("tary","p-0")));
+        var missing=new BindingLint.Sample("missing",Map.of("slots",List.of("p-0")));
+        check(BindingLint.checkMenu(templates,"spec:menu",schema,List.of(good)).ok());
+        check(BindingLint.check(templates,"spec:menu",schema,List.of(duplicate,missing)).ok());
+        var report=BindingLint.checkMenu(templates,"spec:menu",schema,List.of(good,duplicate,typo,missing,new BindingLint.Sample("good-again",good.values())));
+        check(!report.ok() && !report.truncated() && report.problems().size()==4);
+        var problems=report.problems();
+        check(problems.get(0).sample().equals("duplicate") && problems.get(0).message().contains("more than once"));
+        check(problems.get(0).source()!=null && problems.get(0).attribute().equals("bind"));
+        check(problems.get(1).sample().equals("typo") && problems.get(1).suggestion().equals("tray"));
+        check(problems.get(2).sample().equals("typo") && problems.get(2).message().endsWith("tray"));
+        check(problems.get(3).sample().equals("missing") && problems.get(3).message().endsWith("tray"));
+        check(problems.get(3).source().template().equals("spec:menu"));
+    }
+
     private static void rangeContracts() {
         var templates = new TemplateEngine(id -> switch (id) {
             case "spec:settings" -> """

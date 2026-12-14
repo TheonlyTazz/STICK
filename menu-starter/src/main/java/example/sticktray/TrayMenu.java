@@ -9,18 +9,10 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.stream.IntStream;
+import static example.sticktray.TraySlotContract.*;
 
 /** Temporary server-owned storage. The client constructor only mirrors slots for vanilla synchronization. */
 final class TrayMenu extends AbstractContainerMenu {
-    private static final int TRAY=0, FIRST_PLAYER=1, END=37;
-    private static final Map<String,Integer> BINDINGS=createBindings();
-    static final List<List<String>> ROWS=IntStream.range(0,4)
-        .mapToObj(row->IntStream.range(row*9,row*9+9).mapToObj(TrayMenu::playerBinding).toList()).toList();
-
     private final ServerPlayer owner;
     private final SimpleContainer tray=new SimpleContainer(1);
     private boolean closed;
@@ -36,15 +28,6 @@ final class TrayMenu extends AbstractContainerMenu {
         // Both sides use exactly the same order: tray, main inventory, then hotbar.
         for(int i=9;i<36;i++) addSlot(new Slot(inventory,i,0,0));
         for(int i=0;i<9;i++) addSlot(new Slot(inventory,i,0,0));
-    }
-
-    static Map<String,Integer> bindings() {return BINDINGS;}
-    private static String playerBinding(int position) {return "p-"+position;}
-    private static Map<String,Integer> createBindings() {
-        var names=new LinkedHashMap<String,Integer>();
-        names.put("tray",TRAY);
-        for(int i=FIRST_PLAYER;i<END;i++) names.put(playerBinding(i-FIRST_PLAYER),i);
-        return Map.copyOf(names);
     }
 
     @Override public boolean stillValid(Player player) {

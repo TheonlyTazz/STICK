@@ -233,6 +233,36 @@ def check_menu_source(project, flags):
     gradle(project, flags, "lintStickSource")
 
 
+def check_menu_bindings(project, flags):
+    template = project / "src/main/resources/assets/sticktray/stick/tray.stick"
+    report_file = project / "build/stick-bindings/menu-report.json"
+    original = template.read_bytes()
+    marker = b'bind="tray"'
+    require(original.count(marker) == 1, "The menu starter must have one tray socket")
+    line = original[:original.index(marker)].count(b"\n") + 1
+    try:
+        template.write_bytes(original.replace(marker, b'bind="tary"'))
+        failure = gradle(project, flags, "checkStickMenuBindings", capture=True)
+        require(failure.returncode != 0 and report_file.is_file(),
+                "Expected a new menu binding error report:\n" + failure.stdout)
+        issues = json.loads(report_file.read_text(encoding="utf-8"))["problems"]
+        require(any(issue["widgetKey"] == "tray-slot" and issue["suggestion"] == "tray"
+                    and issue["source"]["line"] == line for issue in issues)
+                and any(issue["message"].endswith("missing from the rendered menu: tray") for issue in issues)
+                and re.search(rf"^STICK {re.escape(str(template))}:{line}:[1-9][0-9]*: error: .+tary",
+                              failure.stdout, re.MULTILINE),
+                "Expected a source-linked tray correction and missing-slot report:\n" + failure.stdout)
+        require(not (project / "build/classes/java/main").exists(),
+                "The menu binding Gradle task unexpectedly compiled Minecraft Java")
+    finally:
+        template.write_bytes(original)
+    gradle(project, flags, "checkStickMenuBindings")
+    report = json.loads(report_file.read_text(encoding="utf-8"))
+    require(not report["problems"] and len(report["completions"]["bind"]) == 37,
+            "Expected all 37 slot registrations to pass after repair")
+    print("Verified native menu binding typo, source link, and recovery.", flush=True)
+
+
 def check_menu(project, flags):
     gradle(project, flags, "build", "runGameTestServer")
     root = ET.parse(project / "build/tray-gametest.xml").getroot()
@@ -264,6 +294,7 @@ def main():
             shutil.copyfile(runtime, project / "libs/stick-runtime.jar")
             if name == "STICK-menu-starter":
                 check_menu_source(project, flags)
+                check_menu_bindings(project, flags)
             check(project, flags)
             if name == "STICK-starter" and options.watch_client:
                 check_client_watch(project, flags)

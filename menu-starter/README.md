@@ -37,8 +37,16 @@ the lint task itself.
 
 To try it, rename `sticktray:slot-row` to `sticktray:slot-rows` in
 `tray.stick`, run lint, and then undo the change. Static lint doesn't know
-whether Java created a matching native slot for each socket. Use
-`runClient` to verify placement and `runGameTestServer` for item movement.
+whether Java created a matching native slot for each socket.
+
+For that next layer, run `./gradlew checkStickMenuBindings`. It renders the tray
+sample with the same Java slot table the client uses, without launching or
+compiling Minecraft. It reports unknown, repeated, and omitted names; a typo
+such as `bind="tary"` suggests `tray` and points to the template. The report
+lives at `build/stick-bindings/menu-report.json`. Both checks run with
+`./gradlew check`. If you add conditional layouts, supply a sample for each
+one in `CheckTrayBindings.java`. Still use `runClient` to verify placement and
+`runGameTestServer` for ownership and item movement.
 
 ## Copy these pieces
 
@@ -46,6 +54,7 @@ whether Java created a matching native slot for each socket. Use
 |---|---|
 | `src/main/java/example/sticktray/TrayMod.java` | Registers the menu type and opens a fresh server menu with a real player. For a block, replace the example command with server-side interaction and access checks. |
 | `src/main/java/example/sticktray/TrayMenu.java` | Owns storage, fixed slot order, accepted items, shift-click, and cleanup. The client factory creates only the mirrored slots. |
+| `src/main/java/example/sticktray/TraySlotContract.java` | Pure Java slot names and indices shared by the client and the checker. |
 | `src/main/java/example/sticktray/TrayScreen.java` | Client-only screen registration. Connects the layout to the real menu by passing its stable binding table. |
 | `src/main/resources/assets/sticktray/stick/tray.stick` | Positions slots and adds labels, without owning item contents. |
 | `src/main/resources/assets/sticktray/stick/slot-row.stick` | Reusable native slot row with an explicit input. |

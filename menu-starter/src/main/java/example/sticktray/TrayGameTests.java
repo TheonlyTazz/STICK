@@ -32,12 +32,12 @@ public final class TrayGameTests {
         player.containerMenu=menu;
         try {
             var slots=new ArrayList<String>();
-            var root=new TemplateEngine(TrayGameTests::read).render("sticktray:tray",Map.of("rows",TrayMenu.ROWS));
+            var root=new TemplateEngine(TrayGameTests::read).render("sticktray:tray",Map.of("rows",TraySlotContract.ROWS));
             collect(root,slots);
             test.assertValueEqual(slots.size(),37,"Every native slot is authored exactly once");
             test.assertValueEqual(menu.slots.size(),37,"No phantom slots");
-            test.assertValueEqual(new HashSet<>(slots),TrayMenu.bindings().keySet(),"Template and native slot IDs agree");
-            test.assertValueEqual(TrayMenu.bindings().get("p-27"),28,"Hotbar begins at the expected native index");
+            test.assertValueEqual(new HashSet<>(slots),TraySlotContract.BINDINGS.keySet(),"Template and native slot IDs agree");
+            test.assertValueEqual(TraySlotContract.BINDINGS.get("p-27"),28,"Hotbar begins at the expected native index");
 
             var inv=player.getInventory();
             var outsider=test.makeMockPlayer(GameType.SURVIVAL);
