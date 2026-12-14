@@ -1,15 +1,16 @@
-{% import "stickfixture:form-widgets" as ui %}
+{% component "stickfixture:studio-button" as action %}
+{% use "stickfixture:studio-report" %}
 <panel class="landing">
   <row class="top">
     <text class="brand">STICK / SIGNAL STUDIO</text>
-    <text class="edition">CLIENT WORKBENCH</text>
+    {% block edition %}{% endblock %}
   </row>
   <row class="{{ motion ? 'banner animate' : 'banner still' }}" key="hero-banner">
     <column class="copy">
       <text class="eyebrow">01 / SIGNAL CONTROL</text>
       <text class="headline" wrap="true" max-lines="2">Tune your signal.</text>
       <text class="description" wrap="true" max-lines="3">A small workbench for naming your beacon and setting its reach.</text>
-      {{ ui.action('launch', 'settings', 'Open settings', variant: 'primary') }}
+      <stick:action key="launch" handler="settings" caption="Open settings" class="primary" help="Open the native settings panel"/>
     </column>
     <column class="figure">
       <widget key="art" type="stickfixture:prism" class="prism" />
@@ -18,6 +19,6 @@
   </row>
   <row class="foot">
     <text class="caption" wrap="true" max-lines="2">{{ motion ? 'Ambient motion is on.' : 'Static view.' }}</text>
-    {{ ui.action('motion', 'motion', 'Toggle motion', variant: 'quiet', checked: motion, disabled: reduced) }}
+    <stick:action key="motion" handler="motion" caption="Toggle motion" class="quiet" :checked="motion" :disabled="reduced"/>
   </row>
 </panel>

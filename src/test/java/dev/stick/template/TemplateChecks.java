@@ -30,6 +30,7 @@ public final class TemplateChecks {
         importedMacros();
         declarativeComponents();
         widgetFragments();
+        dynamicMacroSelection();
         selectiveAndVariadicMacros();
         declaredFragmentDefaults();
         lintFragmentInputKeys();
@@ -127,6 +128,22 @@ public final class TemplateChecks {
         rejects("expects a captured widget fragment",()->engine.render("stick:forged",Map.of("piece",List.of("fake"))));
         rejects("only top-level blocks",()->engine.validate("stick:cycle"));
         rejects("Mounted widgets exceed",()->new TemplateEngine(id->"<panel>{% capture x %}<text>one</text>{% endcapture %}{% for k in keys %}{% mount x %}{% endfor %}</panel>").render("stick:test",Map.of("keys",Collections.nCopies(3000,"x"))));
+    }
+
+    private static void dynamicMacroSelection() {
+        var assets=Map.of(
+            "stick:demo","{% import 'stick:lib' as kit %}<panel>{% invoke kit using which with args %}</panel>",
+            "stick:lib","{% macro note(title) %}<text>{{ title }}</text>{% endmacro %}{% macro alert(title) %}<text>Alert: {{ title }}</text>{% endmacro %}",
+            "stick:unbound","<panel>{% invoke missing using 'note' with args %}</panel>"
+        );
+        var engine=new TemplateEngine(assets::get);
+        engine.validate("stick:demo");
+        equal("Signal",engine.render("stick:demo",Map.of("which","note","args",List.of("Signal"))).children().getFirst().text());
+        equal("Alert: Signal",engine.render("stick:demo",Map.of("which","alert","args",List.of("Signal"))).children().getFirst().text());
+        rejects("not exported",()->engine.render("stick:demo",Map.of("which","other","args",List.of("Signal"))));
+        rejects("exported identifier",()->engine.render("stick:demo",Map.of("which","other:resource","args",List.of("Signal"))));
+        rejects("must be a list",()->engine.render("stick:demo",Map.of("which","note","args","Signal")));
+        rejects("requires an imported library alias",()->engine.validate("stick:unbound"));
     }
 
     private static void helperExtensions() {

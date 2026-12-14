@@ -61,6 +61,7 @@ public final class TemplateEngine {
     private static final Pattern MACRO_FROM = Pattern.compile("(['\"])([^'\"]+)\\1\\s+import\\s+(.+)", Pattern.DOTALL);
     private static final Pattern MACRO_SELECTION = Pattern.compile("(" + NAME.pattern() + ")(?:\\s+as\\s+(" + NAME.pattern() + "))?");
     private static final Pattern DIRECT_MACRO_CALL = Pattern.compile("(" + NAME.pattern() + ")\\s*\\((.*)\\)", Pattern.DOTALL);
+    private static final Pattern INVOKE_MACRO = Pattern.compile("(" + NAME.pattern() + ")\\s+using\\s+(.+?)\\s+with\\s+(.+)", Pattern.DOTALL);
     private static final String MACRO_WRAPPER = "_stick_macro";
     private static final Pattern RESOURCE_ARG = Pattern.compile("(['\"])([^'\"]+)\\1(?:\\s+with\\s+(.+))?", Pattern.DOTALL);
 
@@ -486,7 +487,7 @@ public final class TemplateEngine {
                 null, new Diagnostic(id, line, column, reason));
         }
     }
-    private sealed interface Chunk permits Raw, Value, If, Loop, Include, Block, SetValue, ParentContent, WithScope, Compose, Slot, MacroCall, ComponentCall, Capture, Mount {
+    private sealed interface Chunk permits Raw, Value, If, Loop, Include, Block, SetValue, ParentContent, WithScope, Compose, Slot, MacroCall, ComponentCall, Capture, Mount, DynamicMacro {
         Location loc();
     }
     private record Raw(Location loc, String value) implements Chunk {}
@@ -497,6 +498,7 @@ public final class TemplateEngine {
     private record Compose(Location loc, String id, Expression with, Map<String, Block> fills) implements Chunk {}
     private record Slot(Location loc, String name, List<Chunk> body, boolean required) implements Chunk {}
     private record MacroCall(Location loc, String library, String name, MacroArgs args) implements Chunk {}
+    private record DynamicMacro(Location loc,String library,Expression selection,Expression args) implements Chunk {}
     private record Capture(Location loc,String name,List<Chunk> body) implements Chunk {}
     private record Mount(Location loc,Expression value) implements Chunk {}
     private record WidgetFragment(List<Node> nodes,int count,int depth,int chars) {}
@@ -966,15 +968,16 @@ public final class TemplateEngine {
                         // Slot contents execute in the fragment's lexical scope, not the caller's model.
                         renderChunks(fill == null ? slot.body : fill.getFirst().body, scope, ctx, overrides, null);
                     }
-                    case MacroCall call -> {
-                        var macro=findMacro(call);
-                        var bindings=bindMacro(call,macro,scope);
-                        ctx.enter(call.library);
-                        try {
-                            ctx.openMacro(loc);
-                            renderChunks(macro.body,new Scope(bindings,null,ctx),ctx,Map.of(),null);
-                            ctx.append("</"+MACRO_WRAPPER+">",loc,false);
-                        } finally {ctx.active.removeLast();}
+                    case MacroCall call -> renderMacro(call,scope,ctx);
+                    case DynamicMacro call -> {
+                        if (!(call.selection.evaluate(scope) instanceof String name) || !NAME.matcher(name).matches())
+                            throw loc.fail("A macro selector must yield an exported identifier");
+                        Object supplied=call.args.evaluate(scope);
+                        if (!(supplied instanceof List<?> list) || list.size()>16)
+                            throw loc.fail("Dynamic macro arguments must be a list of at most 16 values");
+                        var args=new ArrayList<Expression>();
+                        for (var value:list) args.add(ignored -> value);
+                        renderMacro(new MacroCall(loc,call.library,name,new MacroArgs(args,Map.of())),scope,ctx);
                     }
                     case WithScope with -> renderChunks(with.body,
                         scoped(scope, with.values, with.only, loc, "'with'"), ctx, overrides, cursor);
@@ -1000,6 +1003,17 @@ public final class TemplateEngine {
         } finally {
             ctx.chunkDepth--;
         }
+    }
+
+    private void renderMacro(MacroCall call,Scope scope,RenderContext ctx) {
+        var macro=findMacro(call);
+        var bindings=bindMacro(call,macro,scope);
+        ctx.enter(call.library);
+        try {
+            ctx.openMacro(call.loc);
+            renderChunks(macro.body,new Scope(bindings,null,ctx),ctx,Map.of(),null);
+            ctx.append("</"+MACRO_WRAPPER+">",call.loc,false);
+        } finally {ctx.active.removeLast();}
     }
 
     private static boolean isEmpty(Object value) {
@@ -1359,6 +1373,15 @@ public final class TemplateEngine {
                                     throw t.loc.fail("Expected: top-level use 'namespace:block-library' before markup");
                                 if (traits.size()>=8) throw t.loc.fail("A template supports at most eight shared block resources");
                                 traits.add(new BlockImport(t.loc,resource(match.group(2),t.loc)));
+                            }
+                            case "invoke" -> {
+                                var match=INVOKE_MACRO.matcher(args);
+                                if (!match.matches()) throw t.loc.fail("Expected: invoke libraryAlias using selector with argumentList");
+                                var book=imports.get(match.group(1));
+                                if (book==null || book.exported!=null) throw t.loc.fail("Dynamic invocation requires an imported library alias");
+                                body.add(new DynamicMacro(t.loc,book.id,
+                                    expression(match.group(2),t.argumentLoc(match.start(2))),
+                                    expression(match.group(3),t.argumentLoc(match.start(3)))));
                             }
                             case "capture" -> {
                                 if (!NAME.matcher(args).matches() || RESERVED_BINDINGS.contains(args))

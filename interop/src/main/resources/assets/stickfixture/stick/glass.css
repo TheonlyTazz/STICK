@@ -41,3 +41,6 @@ text-field:invalid, text-field:invalid:focus { border-color: var(--danger); }
 .glass .primary:hover { background-color: #c1fff4; }
 .glass button:focus { border-color: var(--accent); }
 .glass button:disabled, .glass button:disabled:hover { background-color: #273148d6; color: #a7b3cd; border: 1px solid #7289b045; }
+
+.glass .studio-tag { color: #a7f3dc; }
+.glass .studio-tag.alert-mark { color: #ffabae; }

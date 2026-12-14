@@ -1,0 +1,5 @@
+{% block edition %}<text class="edition">CLIENT WORKBENCH</text>{% endblock %}
+{% block draftHint %}
+  <text class="section-title">Draft mode</text>
+  <text class="subtitle" wrap="true" max-lines="3">Changes stay local until you apply.</text>
+{% endblock %}

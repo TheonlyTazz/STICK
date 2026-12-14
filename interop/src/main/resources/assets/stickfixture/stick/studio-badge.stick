@@ -1,0 +1,2 @@
+{% inputs caption %}
+<text class="studio-tag">{{ caption }}</text>

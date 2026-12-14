@@ -298,3 +298,5 @@ Only whole-property substitution is supported. Use `border-color: var(--accent)`
 Run `npm ci` once for tooling, then `npm run styles` to compile the checked-in demo SCSS and `npm run styles:check` to detect stale packaged CSS. No Node tooling is required to build from the checked-in generated assets or to run the mod. See [the style tooling guide](tools/STYLES.md).
 
 For live template and CSS edits, run `./gradlew runClient -PstickDevResources=<directory>`. Use the layout `<directory>/stick/demo/alias.css` (and `alias.stick`, if overriding the template). STICK checks those files while the screen is open. Use the same keys to retain typed text and focus; invalid edits display a diagnostic and leave the last valid screen active. If an edit introduces a missing include, creating that file alone now retries the reload. Use **Reload theme** to request a refresh manually.
+
+See [components and structured fragments](docs/components-and-fragments.md) for declarative component tags, shared blocks, and standalone native widget fragments.

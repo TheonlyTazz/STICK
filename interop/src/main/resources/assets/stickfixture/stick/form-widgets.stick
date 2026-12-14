@@ -7,3 +7,7 @@
   {% include "stickfixture:settings-field" with {field: key, caption: label, value: value, limit: limit,
       error: error, errorKey: errorKey, reserve: reserve} %}
 {% endmacro %}
+
+{% macro readout(value, ...units) %}
+  <text class="subtitle">{{ value|fixture::with_unit(units|join(' ')) }}</text>
+{% endmacro %}

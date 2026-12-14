@@ -1,0 +1,3 @@
+{% inputs key, handler, caption, disabled = false, checked = null %}
+<button class="studio-button" key="{{ key }}" action="{{ handler }}" disabled="{{ disabled }}"
+  {% if checked is not same as(null) %}checked="{{ checked }}"{% endif %}>{{ caption }}</button>
