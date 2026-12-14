@@ -216,9 +216,10 @@ public final class ArtifactDossier {
             wheelRegion=new Region(Math.min(screen.width/2-24,x),y,x+w,y+h);
             if(w<4||h<6) return;
             var view=catalog.view();
-            int thumb=view.total()==0?h:Math.clamp((int)((long)h*view.rowBudget()/view.total()),Math.min(9,h),h);
-            int top=y+(view.lastStart()==0?0:(int)((long)(h-thumb)*view.start()/view.lastStart()));
             g.fill(x+1,y,x+w-1,y+h,0xff1a2929);
+            if (view.lastStart()==0) return;
+            int thumb=Math.clamp((int)((long)h*view.rowBudget()/view.total()),Math.min(9,h),h);
+            int top=y+(view.lastStart()==0?0:(int)((long)(h-thumb)*view.start()/view.lastStart()));
             g.fill(x+1,top,x+w-1,top+thumb,0xffa8835d);
             g.fill(x+1,top,x+w-1,top+1,0xffdfb67c);
         }

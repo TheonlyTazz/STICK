@@ -1,6 +1,10 @@
 package dev.stick.client;
 
+import dev.stick.template.TemplateEngine;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
@@ -41,8 +45,26 @@ public final class WindowedCatalogChecks {
         check(!new WindowedCatalog<>(List.of(), Object::toString,1).view().canMoveForward());
         try { new WindowedCatalog<>(List.of("one"), String::toString,41); throw new AssertionError(); }
         catch(IllegalArgumentException expected) {}
-        System.out.println("Windowed catalogue checks passed (20,000 rows, 275+ viewport slices).");
+        recipeCard();
+        System.out.println("Windowed catalogue and recipe checks passed (20,000 rows, 275+ viewport slices).");
     }
+    private static void recipeCard() {
+        var engine=new TemplateEngine(id->{
+            try(var in=WindowedCatalogChecks.class.getResourceAsStream("/assets/stick/stick/widgets/recipe-grid.stick")) {
+                return new String(Objects.requireNonNull(in).readAllBytes(),StandardCharsets.UTF_8);
+            } catch(java.io.IOException e){throw new AssertionError(e);}
+        });
+        String template="stick:widgets/recipe-grid";
+        var entries=List.of("","minecraft:amethyst_shard","","","minecraft:copper_ingot","","","minecraft:copper_ingot","","ignore");
+        var recipe=engine.render(template,Map.of("ingredients",entries,"result","minecraft:spyglass"));
+        var grid=recipe.children().getFirst();
+        check(grid.children().size()==3);
+        check(grid.children().stream().allMatch(row->row.children().size()==3));
+        var ids=grid.children().stream().flatMap(row->row.children().stream()).map(cell->cell.attrs().get("item")).toList();
+        check(ids.equals(entries.subList(0,9)));
+        check(recipe.children().getLast().attrs().get("item").equals("minecraft:spyglass"));
+    }
+
     private static void check(boolean value) {
         if (!value) throw new AssertionError("Windowed catalogue assertion failed");
     }

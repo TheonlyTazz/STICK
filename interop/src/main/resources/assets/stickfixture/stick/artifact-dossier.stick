@@ -67,7 +67,7 @@
               {% endfor %}
             </column>
             <widget class="track" key="catalog-track" type="stickfixture:catalog-track" action="seek"
-                    arg="0" label="Jump to start of catalogue" />
+                    arg="0" label="Jump to start of catalogue" disabled="{{ not back and not forward }}" />
           </row>
         {% else %}
           <text class="no-results" text-key="stickfixture.archive.no_results">No matching items</text>
