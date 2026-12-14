@@ -3,10 +3,15 @@
   "tasks": [
     {
       "label": "STICK: check bindings",
-      "type": "process",
+      "type": "shell",
       "command": "./gradlew",
-      "windows": { "type": "shell", "command": ".\\gradlew.bat" },
-      "args": ["checkStickBindings", "--console=plain"],
+      "windows": {
+        "command": ".\\gradlew.bat"
+      },
+      "args": [
+        "checkStickBindings",
+        "--console=plain"
+      ],
       "problemMatcher": {
         "owner": "stick",
         "fileLocation": "absolute",
