@@ -21,6 +21,8 @@ client: join a world, run `/stickstarter preview`, and switch between empty,
 edited, and invalid samples. Edit the source template while the screen is
 open. See [authoring diagnostics](docs/authoring-diagnostics.md) for the
 matching offline controller check, editor completions, and API catalogue.
+Then try `/stickstarter picker` and follow the
+[second-screen recipe](starter/PICKER.md) to reuse its search and row template.
 
 The standalone interop fixture also includes **`/stickresonator`** for native
 slots and server synchronization, and **`/stickinterop dossier`** for a

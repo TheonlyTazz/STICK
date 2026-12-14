@@ -6,7 +6,7 @@ tasks.register('starterZip', Zip) {
     into('STICK-starter') {
         from('starter') {
             // A developer's run-preview contains local worlds, logs and options. Never distribute it.
-            include 'build.gradle', 'settings.gradle', 'README.md', 'TEST-DRIVE.md',
+            include 'build.gradle', 'settings.gradle', 'README.md', 'TEST-DRIVE.md', 'PICKER.md',
                     'src/**', 'scss/**', '.vscode/settings.json', '.vscode/tasks.json'
         }
         from('gradlew') { filePermissions { unix('rwxr-xr-x') } }

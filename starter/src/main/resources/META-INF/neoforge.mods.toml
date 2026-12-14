@@ -1,7 +1,7 @@
 license="All Rights Reserved"
 [[mods]]
 modId="stickstarter"
-version="0.1.3"
+version="0.1.4"
 displayName="STICK Starter"
 [[dependencies.stickstarter]]
 modId="stick"

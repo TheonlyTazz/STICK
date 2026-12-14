@@ -5,14 +5,14 @@ native item icon, an editable field, and a Java action. It changes no world or
 server state.
 
 **Before starting:** Install Java 25 and make sure `java -version` reports 25.
-Have a Minecraft 26.1.2 instance with NeoForge 26.1.2.130 and the STICK Alpha.74 runtime
+Have a Minecraft 26.1.2 instance with NeoForge 26.1.2.130 and the STICK Alpha.76 runtime
 JAR. Gradle downloads its dependencies on a first build; that step can take
 longer than the rest of the walkthrough.
 
 ## 1. Launch the live preview
 
 1. Unzip **STICK-starter.zip**. Create `libs/` inside the extracted folder
-   and copy exactly one **STICK Alpha.74** runtime JAR into it. Alternatively,
+   and copy exactly one **STICK Alpha.76** runtime JAR into it. Alternatively,
    pass `-PstickJar=/absolute/path/to/stick.jar`.
 2. Run `./gradlew runClient` (Windows PowerShell: `.\gradlew.bat runClient`).
    It uses its own `run-preview/` game directory and loads the runtime as a
@@ -35,7 +35,7 @@ source and save again. The watcher reads `.stick` and compiled `.css`, not
 Java or SCSS: Java changes still need recompilation and a relaunch.
 
 To build a normal installable mod, run `./gradlew build` (or
-`.\gradlew.bat build`). Install `build/libs/stick-starter-0.1.3.jar` and
+`.\gradlew.bat build`). Install `build/libs/stick-starter-0.1.4.jar` and
 the STICK runtime JAR in your Minecraft instance’s `mods/` directory and
 use `/stickstarter`. Preview controls do not appear in the normal screen.
 
@@ -61,6 +61,12 @@ button’s **key**, so Enter uses the same action as the button.
 - **Command not found:** run it after joining a world, from the client
   where the starter JAR is installed. It does not require server permissions.
 
+## 3. Add a second screen
+
+Run `/stickstarter picker` to try the [searchable light picker](PICKER.md).
+It shows how to reuse a template row with explicit inputs, bind a stable
+selection to Java, and give the empty result its own state.
+
 ## Next steps
 
 The sample uses STICK's `stick:themes/stone`, so you can ship a readable first
@@ -81,8 +87,10 @@ names used by the live Java screen. Change `handler="apply"` to
 component call site, the known registration and the underlying widget
 definition. Restore `apply` to pass again.
 
-The task writes `build/stick-bindings/report.json` for diagnostics and
-`build/stick-bindings/stick.html-data.json` for VS Code completions. Open the
+The task writes `build/stick-bindings/report.json` for the form,
+`build/stick-bindings/picker-report.json` for the picker, and
+`build/stick-bindings/stick.html-data.json` for VS Code completions. Editor
+suggestions cover both screens; the checks use each screen's own Java names. Open the
 **extracted starter folder** as your workspace in VS Code and run the task
 once. The included workspace settings map `.stick` to HTML and load the
 generated custom data. Try Ctrl+Space inside the value of `handler=""` on

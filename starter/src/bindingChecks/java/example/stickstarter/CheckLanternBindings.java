@@ -11,6 +11,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.List;
+import java.util.HashSet;
 import java.util.stream.Stream;
 import java.util.Map;
 import java.util.Set;
@@ -28,17 +30,40 @@ public final class CheckLanternBindings {
             Stream.concat(ordinary.samples().stream(),preview.samples().stream()).toList(),problems,
             ordinary.truncated() || preview.truncated() || ordinary.problems().size()+preview.problems().size()>64);
         Path reportFile=Path.of(args[0]);
-        Path editorFile=Path.of(args[1]);
-        Path sourceRoot=Path.of(args[2]).toAbsolutePath().normalize();
-        try(var out=output(reportFile)) {
-            report.writeJson(out);
-            if(out.checkError()) throw new IOException("Could not write STICK report: "+reportFile);
-        }
+        Path pickerFile=Path.of(args[1]);
+        Path editorFile=Path.of(args[2]);
+        Path sourceRoot=Path.of(args[3]).toAbsolutePath().normalize();
+        var picker=checkPicker(engine);
+        writeReport(reportFile,report);
+        writeReport(pickerFile,picker);
+        // Editor hints may list names across screens. Verification above used each controller's own map.
+        var editorBindings=new BindingLint.Bindings(
+            union(names.actions(),picker.bindings().actions()),union(names.inputs(),picker.bindings().inputs()),Set.of(),Set.of());
         try(var out=output(editorFile)) {
-            BindingLint.writeHtmlCustomData(out,names,aliases);
+            BindingLint.writeHtmlCustomData(out,editorBindings,aliases);
             if(out.checkError()) throw new IOException("Could not write STICK completions: "+editorFile);
         }
-        var emitted=new java.util.HashSet<String>();
+        printIssues(report,sourceRoot);
+        printIssues(picker,sourceRoot);
+        if(!report.ok() || !picker.ok()) throw new IllegalStateException("Fix the controller binding above. Reports: "+reportFile+", "+pickerFile);
+        System.out.println("STICK controller bindings passed ("+report.samples().size()+" form states, "+picker.samples().size()+" picker states)");
+    }
+
+    private static Set<String> union(Set<String> first,Set<String> second) {
+        var merged=new HashSet<>(first);
+        merged.addAll(second);
+        return merged;
+    }
+
+    private static void writeReport(Path file,BindingLint.Report report) throws IOException {
+        try(var out=output(file)) {
+            report.writeJson(out);
+            if(out.checkError()) throw new IOException("Could not write STICK report: "+file);
+        }
+    }
+
+    private static void printIssues(BindingLint.Report report,Path sourceRoot) {
+        var emitted=new HashSet<String>();
         for(var problem:report.problems()) {
             String fix=problem.suggestion()==null?"":". Did you mean '"+problem.suggestion()+"'?";
             String key=problem.widgetKey()==null?"":" ["+problem.widgetKey()+"]";
@@ -51,8 +76,6 @@ public final class CheckLanternBindings {
                 :(loc==null?report.template():loc)+": "+message;
             if(emitted.add(line)) System.err.println(line);
         }
-        if(!report.ok()) throw new IllegalStateException("Fix the controller binding above. JSON report: "+reportFile);
-        System.out.println("STICK controller bindings passed ("+report.samples().size()+" sample states)");
     }
 
     private static BindingLint.Report check(TemplateEngine engine,boolean preview) {
@@ -66,6 +89,17 @@ public final class CheckLanternBindings {
         return BindingLint.check(engine,"stickstarter:main",names,samples);
     }
 
+    private static BindingLint.Report checkPicker(TemplateEngine engine) {
+        var state=new PickerState();
+        var populated=new BindingLint.Sample("all-lights",state.snapshot());
+        state.inputs().get("query").accept("soul");
+        var filtered=new BindingLint.Sample("filtered-lights",state.snapshot());
+        state.inputs().get("query").accept("no-match");
+        var empty=new BindingLint.Sample("no-matches",state.snapshot());
+        var names=new BindingLint.Bindings(state.actions().keySet(),state.inputs().keySet(),Set.of(),Set.of());
+        return BindingLint.check(engine,"stickstarter:picker/main",names,List.of(populated,filtered,empty));
+    }
+
     private static PrintStream output(Path file) throws IOException {
         Files.createDirectories(file.toAbsolutePath().getParent());
         return new PrintStream(Files.newOutputStream(file),false,StandardCharsets.UTF_8);
@@ -76,7 +110,7 @@ public final class CheckLanternBindings {
         return parts[0]+"/stick/"+parts[1]+".stick";
     }
 
-    private static String template(String id) {
+    static String template(String id) {
         // TemplateEngine has already checked the resource ID. Resolve only bundled assets, never a URL.
         String resource="/assets/"+relativeAsset(id);
         try(var in=CheckLanternBindings.class.getResourceAsStream(resource)) {

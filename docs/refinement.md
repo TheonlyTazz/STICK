@@ -192,3 +192,15 @@ author selected an invalid Java handler. The opt-in runtime banner now shows
 both locations for binding errors, matching the offline checker. Structural
 errors remain definition-first. The banner wraps the locations separately and
 limits displayed lines to the viewport.
+
+### Alpha.76: a second screen you can copy
+
+[Twig's include scopes](https://twig.symfony.com/doc/3.x/tags/include.html)
+let a caller pass only the inputs a partial needs. The standalone picker
+makes that pattern tangible: one explicitly scoped choice partial and a
+native button key made from each choice's ID. A local Java controller keeps
+the selected preview while filtering, rejects stale option arguments, and
+provides an empty state without clearing the selected item. The form and
+picker have separate offline checks and reports even though editor
+autocomplete now lists both sets of names. The sample is deliberately
+limited to four curated options, not a substitute for the windowed catalogue.

@@ -3,7 +3,7 @@ plugins {
     id 'net.neoforged.moddev' version '2.0.149'
 }
 group = 'example.stickstarter'
-version = '0.1.3'
+version = '0.1.4'
 java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 
 def packaged = fileTree('libs') { include 'stick-*.jar'; exclude 'stick-interop-*', 'stick-starter-*', '*-sources.jar' }.files
@@ -65,6 +65,7 @@ def bindingCheck = tasks.register('checkStickBindings', JavaExec) {
     classpath = sourceSets.bindingChecks.runtimeClasspath
     mainClass = 'example.stickstarter.CheckLanternBindings'
     args layout.buildDirectory.file('stick-bindings/report.json').get().asFile,
+         layout.buildDirectory.file('stick-bindings/picker-report.json').get().asFile,
          layout.buildDirectory.file('stick-bindings/stick.html-data.json').get().asFile,
          file('src/main/resources/assets')
 }
@@ -78,3 +79,12 @@ def sampleCheck = tasks.register('checkLanternSamples', JavaExec) {
     mainClass = 'example.stickstarter.CheckLanternSamples'
 }
 tasks.named('check') { dependsOn sampleCheck }
+
+def pickerCheck = tasks.register('checkPickerSamples', JavaExec) {
+    group = 'verification'
+    description = 'Check filter, selection and empty states in the starter picker.'
+    dependsOn tasks.named('bindingChecksClasses')
+    classpath = sourceSets.bindingChecks.runtimeClasspath
+    mainClass = 'example.stickstarter.CheckPickerSamples'
+}
+tasks.named('check') { dependsOn pickerCheck }

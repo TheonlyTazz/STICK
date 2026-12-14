@@ -1,0 +1,8 @@
+{% inputs item, selected %}
+<button key="{{ 'light:' ~ item.id }}" label="{{ item.label }}" help="{{ item.id }}"
+        action="choose" arg="{{ item.id }}" checked="{{ item.id == selected }}">
+  <row class="stone-actions">
+    <item-icon class="stone-icon" item="{{ item.id }}" />
+    <text>{{ item.label }}</text>
+  </row>
+</button>
