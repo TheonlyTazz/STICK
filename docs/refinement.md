@@ -127,3 +127,7 @@ Bounded positional string arguments let languages reorder values without changin
 ### Alpha.57: inspect a fragment's public contract without running Minecraft
 
 [Symfony UX's component debugger](https://symfony.com/bundles/ux-twig-component#debugging-components) helps developers discover third-party components. STICK's offline `UiLint --contracts` lists the names, input requirements and slot requirements of valid fragments across explicitly supplied asset roots. It includes author source positions and lint diagnostics, but does not evaluate input values, expose default contents, or load Minecraft.
+
+### Alpha.58: independent settings form
+
+[Symfony UX Live Components](https://symfony.com/bundles/ux-live-component#validating-liveprops) rerenders field errors while keeping a draft separate from committed data. The separate STICK fixture demonstrates the same UX with native Minecraft controls, isolated field fragments and a Java controller. There is no network, PHP, reflection or arbitrary action execution. Open `/stickinterop settings`; edit a signal name and range, Apply with click or Enter, use Discard to restore the saved values, or close to abandon the draft. Only valid explicit Apply writes the fixture's own local config.

@@ -1,0 +1,23 @@
+{% extends "stick:demo/workbench" %}
+{% block heading %}
+  <text class="eyebrow">STICK / INDEPENDENT MOD DEMO</text>
+  <text class="title">Signal settings</text>
+  <text class="muted" wrap="true" max-lines="2">Edit a draft. Only Apply changes the saved settings.</text>
+{% endblock %}
+{% block contents %}
+  <row class="fields">
+    {% include "stickfixture:settings-field" with {field: 'name', caption: 'Signal name', value: name, limit: 20, error: nameError} %}
+    {% include "stickfixture:settings-field" with {field: 'range', caption: 'Range (blocks)', value: range, limit: 2, error: rangeError} %}
+  </row>
+  <column class="saved">
+    <text class="eyebrow">SAVED SETTINGS</text>
+    <text>{{ savedName }} / {{ savedRange }} blocks</text>
+  </column>
+{% endblock %}
+{% block footer %}
+  <row class="controls">
+    <button class="primary" key="save-settings" action="save" disabled="{{ not canSave }}">Apply</button>
+    <button class="secondary" key="discard-settings" action="discard" disabled="{{ not dirty }}">Discard draft</button>
+  </row>
+  <text class="notice" wrap="true" max-lines="2">{{ status ? status : (dirty ? 'Unsaved changes' : 'No unsaved changes') }}</text>
+{% endblock %}

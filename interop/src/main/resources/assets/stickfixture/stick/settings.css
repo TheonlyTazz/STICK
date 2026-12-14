@@ -1,0 +1,16 @@
+.workbench { width: 360px; background-color: #13202d; border: 1px solid #536e84; padding: 12px; gap: 9px; color: #eef7ff; }
+.header, .field, .saved { gap: 5px; }
+.fields, .controls { gap: 8px; }
+.eyebrow { color: #8edbc9; }
+.title { color: #fcf4dc; }
+.muted, .notice { color: #b7c8d8; }
+.field-label { color: #e4ecf8; }
+.input, .invalid { height: 22px; background-color: #1b2e3e; border: 1px solid #557186; }
+.invalid { border-color: #e9a293; }
+.error { color: #ffb8a7; }
+.saved { background-color: #1b3042; border: 1px solid #426078; padding: 7px; }
+.primary, .secondary { height: 22px; }
+.primary { background-color: #99dccb; color: #13202d; border: 1px solid #99dccb; }
+.secondary { background-color: #2b465a; border: 1px solid #67839a; }
+.input:focus, .primary:focus, .secondary:focus { border-color: #fff0bd; }
+.invalid:focus { border-color: #ffbea8; }

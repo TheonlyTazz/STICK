@@ -96,7 +96,7 @@ def interopJar = tasks.register('interopJar', Jar) {
     description = 'Build a standalone mod that exercises public STICK widgets, templates and actions.'
     from(sourceSets.interop.output)
     archiveBaseName = 'stick-interop-fixture'
-    archiveVersion = '0.1.6'
+    archiveVersion = '0.1.7'
 }
 tasks.check.configure { dependsOn(interopJar) }
 
@@ -110,3 +110,19 @@ def lintStickInterop = tasks.register('lintStickInterop', JavaExec) {
          project.file('src/main/resources/assets').absolutePath)
 }
 tasks.check.configure { dependsOn(lintStickInterop) }
+
+// Exercise the independent mod's own persistence without putting fixture classes in the STICK JAR.
+sourceSets {
+    interopTest {
+        java.srcDir('interop/src/test/java')
+        compileClasspath += sourceSets.interop.output
+        runtimeClasspath += sourceSets.interop.output
+    }
+}
+def checkInteropSettings = tasks.register('checkInteropSettings', JavaExec) {
+    group = 'verification'
+    dependsOn(tasks.named('interopTestClasses'))
+    classpath = sourceSets.interopTest.runtimeClasspath
+    mainClass = 'dev.stickfixture.SignalSettingsChecks'
+}
+tasks.check.configure { dependsOn(checkInteropSettings) }
