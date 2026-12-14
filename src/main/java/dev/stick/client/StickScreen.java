@@ -7,6 +7,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -17,6 +18,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.item.ItemStack;
+import java.time.Duration;
 import java.util.*;
 import java.util.function.Consumer;
 
@@ -31,6 +33,8 @@ final class StickScreen extends Screen {
     private final Screen parent;
     private final Map<WidgetKey, AbstractWidget> widgets = new LinkedHashMap<>();
     private final Map<AbstractWidget, Box> widgetBoxes = new IdentityHashMap<>();
+    private final Map<AbstractWidget,String> tooltipText = new IdentityHashMap<>();
+    private static final Duration HELP_DELAY=Duration.ofMillis(380);
     private final Map<WidgetKey,Integer> scroll = new HashMap<>();
     private final SubmitKeys submitKeys = new SubmitKeys();
     private boolean viewValid = true;
@@ -210,6 +214,7 @@ final class StickScreen extends Screen {
         scrollBars.clear();
         root=layout;
         installWidgets(layout,style,prev,new Rect(0,0,width,height));
+        tooltipText.keySet().retainAll(widgetBoxes.keySet());
         var requested = pendingFocus == null ? null : widgets.get(pendingFocus);
         pendingFocus = null;
         if (requested != null && requested.visible && requested.active) setFocused(requested);
@@ -430,6 +435,7 @@ final class StickScreen extends Screen {
             f.setRectangle(Math.max(1,r.w-8),Math.max(1,r.h-8),r.x+4,r.y+4);
             f.setMessage(label);
             f.setHint(Component.literal(localized(box.node,"placeholder-key",a.getOrDefault("placeholder",""))));
+            installHelp(f,box.node);
             f.setMaxLength(Math.max(1,Math.min(256,px(a.get("max-length"),0,96))));
             f.setBordered(false);
             f.setEditable(!disabled);
@@ -447,6 +453,7 @@ final class StickScreen extends Screen {
             String label=a.get("label");
             button.setMessage(Component.literal(label==null?caption(box.node):localized(box.node,"label-key",label)));
             button.checked=a.containsKey("checked") ? flag(box.node,"checked") : null;
+            installHelp(button,box.node);
             button.callback=()->run(controller.actions(),a.get("action"),a.getOrDefault("arg",""));
             button.pointer=null;
             if(box.node.tag().equals("widget") && controller.customWidgets().get(a.get("type")) instanceof StickUi.InteractiveWidget widget) {
@@ -466,6 +473,18 @@ final class StickScreen extends Screen {
             widgetBoxes.put(button,box);
         }
         for(Box child:box.children) installWidgets(child,style,previous,clip);
+    }
+
+    private void installHelp(AbstractWidget widget,Node n) {
+        String help=localized(n,"help-key",n.attrs().getOrDefault("help",""));
+        if(help.isBlank()) {
+            if(tooltipText.remove(widget)!=null) widget.setTooltip(null);
+            return;
+        }
+        if(help.equals(tooltipText.get(widget))) return;
+        tooltipText.put(widget,help);
+        widget.setTooltip(Tooltip.create(Component.literal(help)));
+        widget.setTooltipDelay(HELP_DELAY);
     }
 
     private static String visualText(Node n) {
@@ -624,6 +643,9 @@ final class StickScreen extends Screen {
             field.setTextColor(c);
             field.setTextColorUneditable(c);
             field.extractRenderState(g,mx,my,dt);
+        } else if(controls instanceof ActionButton action && action.visible && tooltipText.containsKey(action)) {
+            // The native button has an empty content draw; it still handles hover, focus and tooltip placement.
+            action.extractRenderState(g,mx,my,dt);
         }
         var viewport=scrollWindows.get(b.key);
         if(viewport!=null) {

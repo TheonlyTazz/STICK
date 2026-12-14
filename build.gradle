@@ -96,7 +96,7 @@ def interopJar = tasks.register('interopJar', Jar) {
     description = 'Build a standalone mod that exercises public STICK widgets, templates and actions.'
     from(sourceSets.interop.output)
     archiveBaseName = 'stick-interop-fixture'
-    archiveVersion = '0.1.3'
+    archiveVersion = '0.1.4'
 }
 tasks.check.configure { dependsOn(interopJar) }
 

@@ -13,7 +13,7 @@
     <row class="controls">
       {% for id, caption in choices %}
         <button class="secondary" key="{{ id }}" action="activate" arg="{{ id }}"
-                selected="{{ id == active }}">{{ caption }}</button>
+                selected="{{ id == active }}" help="Activate the {{ caption }} signal and count one activation.">{{ caption }}</button>
       {% endfor %}
     </row>
   {% endwith %}

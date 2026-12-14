@@ -20,5 +20,8 @@
   "stick.demo.alias.match_many": "%1$s matching items",
   "stick.demo.alias.saved": "Saved %1$s → %2$s",
   "stick.demo.alias.saved_one": "%1$s alias saved locally",
-  "stick.demo.alias.saved_many": "%1$s aliases saved locally"
+  "stick.demo.alias.saved_many": "%1$s aliases saved locally",
+  "stick.demo.alias.save_help": "Save this shorthand on this client.",
+  "stick.demo.alias.save_disabled_help": "Enter a shorthand and select an item before saving.",
+  "stick.demo.alias.search_help": "Search by item name or registry ID."
 }

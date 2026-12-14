@@ -41,6 +41,8 @@
     <button class="secondary" action="reload" key="reload" text-key="stick.demo.alias.reload">Reload theme</button>
     <button class="secondary" key="toggle-ids" action="toggleIds" checked="{{ showIds ?? true }}" label="Show registry IDs" label-key="stick.demo.alias.ids_label"
       text-key="{{ (showIds ?? true) ? 'stick.demo.alias.ids_on' : 'stick.demo.alias.ids_off' }}">{{ (showIds ?? true) ? 'IDs: on' : 'IDs: off' }}</button>
-    <button class="primary" action="saveAlias" disabled="{{ not canSave }}" key="save" text-key="stick.demo.alias.save">Save alias</button>
+    <button class="primary" action="saveAlias" disabled="{{ not canSave }}" key="save" text-key="stick.demo.alias.save"
+      help-key="{{ canSave ? 'stick.demo.alias.save_help' : 'stick.demo.alias.save_disabled_help' }}"
+      help="{{ canSave ? 'Save this shorthand on this client.' : 'Enter a shorthand and select an item before saving.' }}">Save alias</button>
   </row>
 {% endblock %}

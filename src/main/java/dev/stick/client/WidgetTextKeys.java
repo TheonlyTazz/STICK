@@ -17,6 +17,12 @@ final class WidgetTextKeys {
         check(attrs,"label-key",tag.equals("text-field") || tag.equals("button")
                 || tag.equals("widget") && attrs.containsKey("action"),attrs.get("label"));
         check(attrs,"placeholder-key",tag.equals("text-field"),attrs.get("placeholder"));
+        boolean helpSupported=tag.equals("text-field") || tag.equals("button")
+                || tag.equals("widget") && attrs.containsKey("action");
+        String help=attrs.get("help");
+        if(help!=null && (!helpSupported || help.length()>MAX_TRANSLATED_CHARS))
+            throw new IllegalArgumentException("'help' is limited to 1024 characters on an interactive widget");
+        check(attrs,"help-key",helpSupported,help);
     }
 
     private static String argPrefix(String attribute) {
@@ -24,6 +30,7 @@ final class WidgetTextKeys {
             case "text-key" -> "text-arg-";
             case "label-key" -> "label-arg-";
             case "placeholder-key" -> "placeholder-arg-";
+            case "help-key" -> "help-arg-";
             default -> throw new IllegalArgumentException("Unknown translation attribute " + attribute);
         };
     }

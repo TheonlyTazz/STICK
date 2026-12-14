@@ -5,6 +5,7 @@
   </column>
   <column>
     <text class="muted" text-key="stick.demo.alias.search">Find an item</text>
-    <text-field label="Find an item" label-key="stick.demo.alias.search" key="query" model="query" value="{{ query }}" placeholder="Search..." placeholder-key="stick.demo.alias.search_hint" />
+    <text-field label="Find an item" label-key="stick.demo.alias.search" key="query" model="query" value="{{ query }}" placeholder="Search..." placeholder-key="stick.demo.alias.search_hint"
+        help="Search by item name or registry ID." help-key="stick.demo.alias.search_help" />
   </column>
 </row>

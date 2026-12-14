@@ -41,7 +41,18 @@ public final class WidgetTextChecks {
         expect(WidgetTextKeys.resolve(repeated,"text-key","literal %s",(k,f)->"%s"+"%1$s".repeat(20)).length()==1024);
         expect(WidgetTextKeys.resolve(repeated,"text-key","literal %s",(k,f)->"%1$s".repeat(20)+"%9$s")
                 .equals("literal "+"a".repeat(255)));
-        System.out.println("STICK widget localization checks passed (28 contracts)");
+        var tip=Map.of("help","Activate %s","help-key","mod.help","help-arg-1","West");
+        WidgetTextKeys.validate("button",tip,"Signal",false);
+        expect(WidgetTextKeys.resolve(tip,"help-key","Activate %s",(k,f)->"%s aktivieren").equals("West aktivieren"));
+        expect(WidgetTextKeys.resolve(tip,"help-key","Activate %s",(k,f)->"%2$s").equals("Activate West"));
+        WidgetTextKeys.validate("text-field",Map.of("help","Search by ID."),"",false);
+        WidgetTextKeys.validate("widget",Map.of("help","Activate signal.","action","test"),"",false);
+        reject("widget",Map.of("help","Not interactive"),"",false);
+        reject("text",Map.of("help","Not interactive"),"",false);
+        reject("button",Map.of("help","x".repeat(1025)),"",false);
+        reject("button",Map.of("help-key","mod.help"),"",false);
+        reject("button",Map.of("help-arg-1","no key","help","Fallback"),"",false);
+        System.out.println("STICK widget localization checks passed (38 contracts)");
     }
     private static void expect(boolean ok) {
         if(!ok) throw new AssertionError("Unexpected localized text");

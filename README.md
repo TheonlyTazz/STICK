@@ -129,7 +129,7 @@ GameTest writes `build/stick-gametest.xml`. The client smoke test is separate: o
 
 ## Test a separate consuming mod
 
-Run `./gradlew interopJar lintStickInterop`. Install the separate `stick-interop-fixture-0.1.3.jar` alongside STICK, then use **`/stickinterop`**. The fixture supplies its own stylesheet, template, controller and custom widget from an independent mod JAR. Its template extends STICK's workbench across namespaces. The standalone fixture is not bundled inside the STICK runtime.
+Run `./gradlew interopJar lintStickInterop`. Install the separate `stick-interop-fixture-0.1.4.jar` alongside STICK, then use **`/stickinterop`**. The fixture supplies its own stylesheet, template, controller and custom widget from an independent mod JAR. Its template extends STICK's workbench across namespaces. The standalone fixture is not bundled inside the STICK runtime.
 
 For other mods, pass dependency asset roots with `-PstickDependencyAssets=<paths>`, joined by your platform's path separator. The lint task resolves cross-namespace references from those roots and rejects duplicate resource IDs.
 
@@ -170,7 +170,16 @@ Add the keys to Minecraft's `assets/mymod/lang/en_us.json` and optional language
 java -cp stick.jar dev.stick.tool.TranslationAudit de_de path/to/assets [dependency/assets ...]
 ```
 
-The versioned JSON report gives a source location and status for each authored `text-key`, `label-key`, and `placeholder-key`. A key can be present in the requested locale, covered only by a supplied `en_us` catalog, or not found in the supplied roots. It scans unexecuted branches as well as active ones. A quoted constant or a conditional with only quoted keys is inventoried without evaluating the condition. Other interpolated keys are marked dynamic, not missing; entity-encoded or invalid literal keys are marked unsupported by the audit. The report never outputs translation text or renders the view model. It only audits the supplied catalogs, not game resources, resource-pack priority, or unused keys. Missing coverage does not change the exit code; malformed catalogs, invalid roots, and exceeded limits fail. No files are modified.
+The versioned JSON report gives a source location and status for each authored `text-key`, `label-key`, `placeholder-key`, and `help-key`. A key can be present in the requested locale, covered only by a supplied `en_us` catalog, or not found in the supplied roots. It scans unexecuted branches as well as active ones. A quoted constant or a conditional with only quoted keys is inventoried without evaluating the condition. Other interpolated keys are marked dynamic, not missing; entity-encoded or invalid literal keys are marked unsupported by the audit. The report never outputs translation text or renders the view model. It only audits the supplied catalogs, not game resources, resource-pack priority, or unused keys. Missing coverage does not change the exit code; malformed catalogs, invalid roots, and exceeded limits fail. No files are modified.
+
+### Explain an action before it runs
+
+```xml
+<button action="submit" key="submit" help="Save on this client only."
+        help-key="mymod.settings.save.help">Save</button>
+```
+
+`help` supplies native Minecraft tooltip text on a button, text field, or custom widget with an action. It appears after a short hover or keyboard-focus delay, uses Minecraft's widget narration when enabled, and never fires the action. A disabled control can still explain why it's unavailable on mouse hover. `help-key` and optional `help-arg-1` through `help-arg-4` use the same formatting and fallback rules as other localized text.
 
 ### Wrap long instructions and translations
 

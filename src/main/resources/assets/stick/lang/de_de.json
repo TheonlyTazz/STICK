@@ -20,5 +20,8 @@
   "stick.demo.alias.match_many": "%1$s Treffer",
   "stick.demo.alias.saved": "%2$s als %1$s gespeichert",
   "stick.demo.alias.saved_one": "%1$s Alias lokal gespeichert",
-  "stick.demo.alias.saved_many": "%1$s Aliasse lokal gespeichert"
+  "stick.demo.alias.saved_many": "%1$s Aliasse lokal gespeichert",
+  "stick.demo.alias.save_help": "Speichert diesen Kurzcode nur auf diesem Client.",
+  "stick.demo.alias.save_disabled_help": "Gib einen Kurzcode ein und wähle vor dem Speichern einen Gegenstand aus.",
+  "stick.demo.alias.search_help": "Suche nach Gegenstandsname oder Registry-ID."
 }

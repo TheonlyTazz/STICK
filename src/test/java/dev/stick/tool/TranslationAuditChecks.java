@@ -73,6 +73,7 @@ public final class TranslationAuditChecks {
                     <text text-key="other.fallback">B</text>
                     <text text-key="sample.missing">C</text>
                     <text text-key="{{ chosen.id }}">D</text>
+                    <button help="Tooltip" help-key="sample.found">Go</button>
                     </panel>
                     """);
             Files.writeString(lang.resolve("de_de.json"),"{\"sample.found\":\"Gefunden\",\"other.fallback\":\" \"}");
@@ -89,6 +90,7 @@ public final class TranslationAuditChecks {
             expect(report.contains("\"key\":\"other.fallback\",\"status\":\"english_fallback\""));
             expect(report.contains("\"key\":\"sample.missing\",\"status\":\"not_found\""));
             expect(report.contains("\"key\":null,\"status\":\"dynamic\""));
+            expect(report.contains("\"attribute\":\"help-key\",\"key\":\"sample.found\",\"status\":\"present\""));
             out.reset();
             TranslationAudit.audit("en_us",List.of(assets,dep),stream);
             expect(out.toString(StandardCharsets.UTF_8).contains("\"key\":\"other.fallback\",\"status\":\"present\""));
