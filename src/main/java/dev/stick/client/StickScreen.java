@@ -682,7 +682,7 @@ final class StickScreen extends Screen {
 
     @Override public boolean mouseDragged(MouseButtonEvent event,double dx,double dy) {
         if(event.button()==GLFW.GLFW_MOUSE_BUTTON_LEFT && barGrab!=null) {
-            moveBar(event.y());
+            if(dy!=0) moveBar(event.y());
             return true;
         }
         return super.mouseDragged(event,dx,dy);
@@ -741,7 +741,8 @@ final class StickScreen extends Screen {
         if(key==GLFW.GLFW_KEY_TAB
                 && (event.modifiers() & (GLFW.GLFW_MOD_CONTROL|GLFW.GLFW_MOD_ALT|GLFW.GLFW_MOD_SUPER))==0
                 && updateView() && moveTab((event.modifiers() & GLFW.GLFW_MOD_SHIFT)!=0)) return true;
-        boolean navigation=key==GLFW.GLFW_KEY_UP||key==GLFW.GLFW_KEY_DOWN||key==GLFW.GLFW_KEY_HOME||key==GLFW.GLFW_KEY_END;
+        boolean navigation=key==GLFW.GLFW_KEY_UP||key==GLFW.GLFW_KEY_DOWN||key==GLFW.GLFW_KEY_HOME||key==GLFW.GLFW_KEY_END
+                ||key==GLFW.GLFW_KEY_PAGE_UP||key==GLFW.GLFW_KEY_PAGE_DOWN;
         if(navigation && getFocused() instanceof ActionButton action && root!=null && moveInsideList(action,key)) return true;
         return super.keyPressed(event);
     }
@@ -787,6 +788,17 @@ final class StickScreen extends Screen {
         while(start<choices.size() && choices.get(start)!=active) start++;
         if(start==choices.size())return false;
         switch(key) {
+            case GLFW.GLFW_KEY_PAGE_UP, GLFW.GLFW_KEY_PAGE_DOWN -> {
+                var viewport=scrollWindows.get(list.key);
+                if(viewport==null) return false;
+                var positions=new ArrayList<PageFocus.Position>(choices.size());
+                for(Box choice:choices) {
+                    var r=choice.bounds;
+                    positions.add(new PageFocus.Position(r.x+r.w/2,r.y));
+                }
+                for(int i:PageFocus.order(positions,start,viewport.height(),key==GLFW.GLFW_KEY_PAGE_UP))
+                    if(focusChoice(choices.get(i))) break;
+            }
             case GLFW.GLFW_KEY_HOME -> {
                 for(int i=0;i<start;i++) if(focusChoice(choices.get(i))) break;
             }

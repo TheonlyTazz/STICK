@@ -186,7 +186,7 @@ Parent-dependent input styles work during painting. For example, `.controls:focu
 
 ### Make scrollable lists discoverable
 
-Add `scrollbar="true"` to a `<scroll-list>` to reserve a narrow gutter. The thumb appears only when there is overflow, tracks wheel and keyboard movement, and can be dragged or repositioned by clicking the track. The gutter stays reserved when a filter leaves fewer items, so the results do not shift sideways. It is not a Tab stop; keyboard focus still moves directly among controls. Narrow lists without room for the gutter keep their original layout.
+Add `scrollbar="true"` to a `<scroll-list>` to reserve a narrow gutter. The thumb appears only when there is overflow, tracks wheel and keyboard movement, and can be dragged or repositioned by clicking the track. The gutter stays reserved when a filter leaves fewer items, so the results do not shift sideways. It is not a Tab stop; keyboard focus still moves directly among controls. Page Up and Page Down move about one viewport while keeping the same column when possible. Navigation never activates an action. Narrow lists without room for the gutter keep their original layout.
 
 ### Scoped theme tokens
 
