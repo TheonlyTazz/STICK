@@ -28,3 +28,8 @@
 .stone menu-slot { width: 18px; height: 18px; background-color: #909090; border: 1px solid #575757; }
 
 .stone .stone-icon { width: 16px; height: 16px; }
+
+.stone range-field {
+  height: 22px; background-color: #dedfd6; color: #252b20; border: 1px solid #969a8b;
+}
+.stone range-field:focus { border-color: #537846; }

@@ -26,9 +26,9 @@ import java.util.*;
 import java.util.function.Consumer;
 
 final class StickScreen extends Screen {
-    private static final Set<String> TAGS = Set.of("screen","panel","row","column","text","text-field",
+    private static final Set<String> TAGS = Set.of("screen","panel","row","column","text","text-field","range-field",
             "button","item-icon","scroll-list","widget","spacer","menu-slot");
-    private static final Set<String> LEAVES = Set.of("text","text-field","item-icon","spacer","widget","menu-slot");
+    private static final Set<String> LEAVES = Set.of("text","text-field","range-field","item-icon","spacer","widget","menu-slot");
     private static final boolean REDUCED_MOTION=Boolean.getBoolean("stick.reducedMotion");
     private static final int FOCUS = 0xffffd479;
     private static final int MAX_NODES = 1024;
@@ -302,8 +302,14 @@ final class StickScreen extends Screen {
         var key=a.get("key");
         if(key!=null && (key.isEmpty() || key.length()>160 || !explicit.add(key)))
             throw new IllegalArgumentException("Invalid or duplicate widget key: "+key);
-        if(node.tag().equals("text-field"))
+        if (node.tag().equals("text-field") || node.tag().equals("range-field"))
             WidgetDiagnostics.require(node,"model",controller.inputs().keySet(),"Controller.inputs");
+        if (node.tag().equals("range-field")) {
+            RangeSpec.read(a);
+            var label = a.get("label");
+            if (label == null || label.isBlank() || label.length() > 1024)
+                throw new IllegalArgumentException("range-field requires a readable label");
+        }
         if(a.containsKey("submit") && (!node.tag().equals("text-field")
                 || a.get("submit").isBlank() || a.get("submit").length()>160))
             throw new IllegalArgumentException("'submit' on a text field must be an explicit button key");
@@ -379,7 +385,7 @@ final class StickScreen extends Screen {
         if(tag.equals("menu-slot")) {
             if(inScroll || flag(box.node,"disabled")) throw new IllegalArgumentException("A native slot cannot scroll or be disabled by a template");
             sockets.add(new MenuPlacements.Socket(box.node.attrs().get("bind"),area));
-        } else if(tag.equals("text-field") || tag.equals("button") || tag.equals("widget") && box.node.attrs().containsKey("action")) {
+        } else if(tag.equals("text-field") || tag.equals("range-field") || tag.equals("button") || tag.equals("widget") && box.node.attrs().containsKey("action")) {
             controls.add(area);
         }
         for(var child:box.children) collectMenuGeometry(child,inScroll||tag.equals("scroll-list"),sockets,controls);
@@ -522,6 +528,7 @@ final class StickScreen extends Screen {
             case "item-icon" -> 16;
             case "menu-slot" -> MenuPlacements.SOCKET;
             case "button","text-field" -> 20;
+            case "range-field" -> 22;
             case "widget" -> 54;
             case "spacer" -> 6;
             default -> 0;
@@ -643,6 +650,20 @@ final class StickScreen extends Screen {
             f.setResponder(text -> run(controller.inputs(),a.get("model"),text));
             widgets.put(box.key,addWidget(f));
             widgetBoxes.put(f,box);
+        } else if (box.node.tag().equals("range-field")) {
+            var prior = previous.get(box.key);
+            var range = prior instanceof StickRangeField slider ? slider : new StickRangeField();
+            range.setRectangle(r.w,r.h,r.x,r.y);
+            range.visible = visible && r.w > 8;
+            range.active = !disabled && r.w > 8;
+            range.bind(RangeSpec.read(a), localized(box.node,"label-key",a.get("label")), a.get("model"),
+                    value -> {
+                        run(controller.inputs(),a.get("model"),value);
+                        dirty = true; // Reconcile optimistic native feedback even if the draft writer rejected it.
+                    });
+            installHelp(range,box.node);
+            widgets.put(box.key,addWidget(range));
+            widgetBoxes.put(range,box);
         } else if(box.node.tag().equals("button") || box.node.tag().equals("widget") && a.containsKey("action")) {
             var old=previous.get(box.key);
             var button=old instanceof ActionButton b?b:new ActionButton();
@@ -681,6 +702,7 @@ final class StickScreen extends Screen {
         else tooltipText.put(widget,new HelpText(text,help));
         if(widget instanceof StickEditBox field) field.help=help;
         else if(widget instanceof ActionButton action) action.help=help;
+        else if(widget instanceof StickRangeField range) range.help=help;
         if(widget==timedHelp) timedHelp=null;
     }
 
@@ -921,7 +943,7 @@ final class StickScreen extends Screen {
             double phase=AuroraMotion.phase(System.nanoTime()/1_000_000L,period,REDUCED_MOTION);
             AuroraMotion.paint(g::fill,r.x,r.y,r.w,r.h,phase,color(css,"motion-color",0x4562ddd6));
         }
-        if(focus && controls!=null && r.w>4 && r.h>4) {
+        if(focus && controls!=null && !(controls instanceof StickRangeField) && r.w>4 && r.h>4) {
             int ring=brightness(bg)>=135?0xff312639:FOCUS;
             if(radius>0) RoundedFrame.paint(g::fill,r.x+1,r.y+1,r.w-2,r.h-2,radius-1,1,0,ring);
             else drawOutline(g,new Rect(r.x+1,r.y+1,r.w-2,r.h-2),1,ring);
@@ -974,6 +996,12 @@ final class StickScreen extends Screen {
             field.updateHint(css.get("placeholder-color"));
             if (mx==INACTIVE_POINTER) field.extractWidgetRenderState(g,mx,my,dt);
             else field.extractRenderState(g,mx,my,dt);
+        } else if (controls instanceof StickRangeField range && range.visible) {
+            range.ink = color(css,"color",0xff2b3028);
+            if (mx == INACTIVE_POINTER) range.extractWidgetRenderState(g,mx,my,dt);
+            else range.extractRenderState(g,mx,my,dt);
+            if (focus && r.w > 4 && r.h > 4)
+                drawOutline(g,new Rect(r.x+1,r.y+1,r.w-2,r.h-2),1,outline);
         } else if(mx!=INACTIVE_POINTER && controls instanceof ActionButton action && action.visible && tooltipText.containsKey(action)) {
             // The native button keeps its cursor feedback; STICK positions authored help separately.
             action.extractRenderState(g,mx,my,dt);

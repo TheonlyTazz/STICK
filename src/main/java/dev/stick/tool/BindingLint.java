@@ -126,7 +126,7 @@ public final class BindingLint {
         if(issues.size()>=MAX_PROBLEMS) return false;
         switch(node.tag()) {
             case "button" -> checkName(view,node,bindings,sample,issues,Kind.ACTION);
-            case "text-field" -> checkName(view,node,bindings,sample,issues,Kind.INPUT);
+            case "text-field", "range-field" -> checkName(view,node,bindings,sample,issues,Kind.INPUT);
             case "menu-slot" -> checkName(view,node,bindings,sample,issues,Kind.SLOT);
             case "widget" -> {
                 checkName(view,node,bindings,sample,issues,Kind.WIDGET);
@@ -188,6 +188,7 @@ public final class BindingLint {
         var tags=new TreeMap<String,Map<String,Kind>>();
         tags.put("button",Map.of("action",Kind.ACTION));
         tags.put("text-field",Map.of("model",Kind.INPUT));
+        tags.put("range-field",Map.of("model",Kind.INPUT));
         tags.put("widget",Map.of("type",Kind.WIDGET,"action",Kind.ACTION));
         if(!bindings.slots.isEmpty()) tags.put("menu-slot",Map.of("bind",Kind.SLOT));
         if(aliases.size()>64) throw new IllegalArgumentException("Too many STICK completion aliases");

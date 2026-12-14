@@ -26,7 +26,8 @@ public final class StickClient {
     @SubscribeEvent public static void register(RegisterClientCommandsEvent event) {
         event.getDispatcher().register(Commands.literal("stick").executes(c->{openQueued=1;return 1;})
                 .then(Commands.literal("demo").executes(c->{openQueued=1;return 1;}))
-                .then(Commands.literal("map").executes(c->{openQueued=2;return 1;})));
+                .then(Commands.literal("map").executes(c->{openQueued=2;return 1;}))
+                .then(Commands.literal("range").executes(c->{openQueued=3;return 1;})));
     }
 
     @SubscribeEvent public static void onTick(ClientTickEvent.Post event) {
@@ -34,6 +35,7 @@ public final class StickClient {
         openQueued=0;
         if(request==1)open();
         if(request==2)ShelfMapDemo.open();
+        if(request==3)RangeDemo.open();
     }
 
     /** Opens the sample from integrations and client tests. */

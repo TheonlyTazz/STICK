@@ -207,8 +207,32 @@ Demo a native landing banner with **`/stickinterop hero`**. The optional paint p
 ### Template and style contracts
 
 - Templates support includes, inheritance/blocks, escaped interpolation, conditionals, loops with stable row keys, property/index lookup, and a small set of explicit filters. Values cannot create markup or invoke Java. The engine rejects external XML declarations and imposes size, depth, and evaluation limits.
-- Built-in widgets: screen/panel, row/column, text, text field, button, item icon, scroll list and spacer. `widget` embeds a registered Java renderer and can expose a named activation action. Buttons and text fields use Minecraft focus, editing and narration.
+- Built-in widgets: screen/panel, row/column, text, text field, range field, button, item icon, scroll list and spacer. `widget` embeds a registered Java renderer and can expose a named activation action. Buttons and text fields use Minecraft focus, editing and narration.
 - The CSS parser supports tag, class and ID selectors, descendant/child selectors, and basic states, with specificity and source order. The native adapter uses colors, borders, padding, gaps, logical dimensions, row alignment and clipping. It is not a browser CSS engine, and stylesheet parsing or Sass compilation never runs per frame.
+
+## Numeric range fields
+
+```xml
+<range-field key="idle-delay" model="timeout" label="Idle delay" value="{{ timeout }}"
+             min="5" max="300" step="1" suffix="s" />
+```
+
+STICK uses Minecraft’s mouse drag capture and slider narration, with a value readout that stays clear of the moving handle. Focus a range
+with Tab; Left/Right moves one exact step and Home/End selects an endpoint. Normal
+layout and focus styling apply to the surrounding control; it is not an HTML slider.
+
+Bind the field to a named Java input, just like a text field. The handler receives
+a plain decimal string without suffix only when the user reaches a different
+step. Keep drafts and Apply/Cancel in Java; rendering never writes model values.
+A model value outside the range is visually clamped, and a value between grid
+points is displayed at the nearest step. Plain decimal bounds and steps support
+up to six fractional digits; the range must contain 1–10,000 whole steps.
+`label-key`, `help`, `help-key` and `disabled` work as with other controls.
+
+Use `/stick range` to try integer delay, fractional pan speed, and separate draft
+and applied values. It changes only an in-memory demo value. As with other
+[explicit template extensions](https://twig.symfony.com/doc/3.x/advanced.html),
+the view stays declarative; the data binding owns side effects, not the markup.
 
 ## Interactive custom widgets
 

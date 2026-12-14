@@ -14,10 +14,10 @@ final class WidgetTextKeys {
 
     static void validate(String tag,Map<String,String> attrs,String text,boolean hasChildren) {
         check(attrs,"text-key",(tag.equals("text") || tag.equals("button")) && !hasChildren,text);
-        check(attrs,"label-key",tag.equals("text-field") || tag.equals("button")
+        check(attrs,"label-key",tag.equals("text-field") || tag.equals("range-field") || tag.equals("button")
                 || tag.equals("widget") && attrs.containsKey("action"),attrs.get("label"));
         check(attrs,"placeholder-key",tag.equals("text-field"),attrs.get("placeholder"));
-        boolean helpSupported=tag.equals("text-field") || tag.equals("button")
+        boolean helpSupported=tag.equals("text-field") || tag.equals("range-field") || tag.equals("button")
                 || tag.equals("widget") && attrs.containsKey("action");
         String help=attrs.get("help");
         if(help!=null && (!helpSupported || help.length()>MAX_TRANSLATED_CHARS))
