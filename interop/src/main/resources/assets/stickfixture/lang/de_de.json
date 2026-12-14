@@ -11,5 +11,16 @@
   "stickfixture.resonator.quick": "Impuls",
   "stickfixture.resonator.note": "Lokale Sitzungsnotiz",
   "stickfixture.resonator.placeholder": "Sitzungsnotiz ...",
-  "stickfixture.resonator.footer": "Umschalt-Klick zum Verschieben"
+  "stickfixture.resonator.footer": "Umschalt-Klick zum Verschieben",
+  "stickfixture.archive.exhibition": "KURIOSITÄTEN / AUSSTELLUNG 01",
+  "stickfixture.archive.title": "Das Resonanzarchiv",
+  "stickfixture.archive.overview": "Überblick",
+  "stickfixture.archive.field_notes": "Feldnotizen",
+  "stickfixture.archive.catalogue": "Katalog",
+  "stickfixture.archive.featured": "AUSGEWÄHLTE OBJEKTE",
+  "stickfixture.archive.provenance": "HERKUNFT",
+  "stickfixture.archive.practice": "ANWENDUNG",
+  "stickfixture.archive.search": "Gegenstand finden",
+  "stickfixture.archive.placeholder": "Name oder Gegenstands-ID",
+  "stickfixture.archive.no_results": "Keine passenden Gegenstände"
 }

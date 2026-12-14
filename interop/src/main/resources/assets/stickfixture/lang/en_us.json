@@ -11,5 +11,16 @@
   "stickfixture.resonator.quick": "Pulse",
   "stickfixture.resonator.note": "Local session note",
   "stickfixture.resonator.placeholder": "Session note...",
-  "stickfixture.resonator.footer": "Shift-click to transfer"
+  "stickfixture.resonator.footer": "Shift-click to transfer",
+  "stickfixture.archive.exhibition": "CURIOS / EXHIBITION 01",
+  "stickfixture.archive.title": "The Resonance Archive",
+  "stickfixture.archive.overview": "Overview",
+  "stickfixture.archive.field_notes": "Field notes",
+  "stickfixture.archive.catalogue": "Catalogue",
+  "stickfixture.archive.featured": "FEATURED SPECIMENS",
+  "stickfixture.archive.provenance": "PROVENANCE",
+  "stickfixture.archive.practice": "IN PRACTICE",
+  "stickfixture.archive.search": "Find item",
+  "stickfixture.archive.placeholder": "Search title or item ID",
+  "stickfixture.archive.no_results": "No matching items"
 }

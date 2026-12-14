@@ -1,0 +1,80 @@
+<panel class="archive">
+  <row class="masthead">
+    <column>
+      <text class="eyebrow" text-key="stickfixture.archive.exhibition">CURIOS / EXHIBITION 01</text>
+      <text class="title" text-key="stickfixture.archive.title">The Resonance Archive</text>
+    </column>
+    <item-icon class="seal" item="minecraft:recovery_compass" tooltip="true" />
+  </row>
+  <row class="exhibit">
+    <column class="case">
+      <text class="marker">{{ marker }}</text>
+      <widget class="pedestal" key="specimen-model" type="stickfixture:pedestal" />
+      <row class="placard">
+        <item-icon class="specimen" item="{{ selected.id }}" tooltip="true" />
+        <column class="descriptor">
+          <text class="artifact" wrap="true" max-lines="2">{{ selected.name }}</text>
+          <text class="identifier" wrap="true" max-lines="2">{{ selected.id }}</text>
+        </column>
+      </row>
+    </column>
+    <column class="reading">
+      <row class="tabs">
+        <button key="tab-story" action="tab" arg="story" checked="{{ tab == 'story' }}" text-key="stickfixture.archive.overview">Overview</button>
+        <button key="tab-notes" action="tab" arg="notes" checked="{{ tab == 'notes' }}" text-key="stickfixture.archive.field_notes">Field notes</button>
+        <button key="tab-catalog" action="tab" arg="catalog" checked="{{ tab == 'catalog' }}" text-key="stickfixture.archive.catalogue">Catalogue</button>
+      </row>
+      {% if tab == 'story' %}
+        <text class="heading" wrap="true" max-lines="2">{{ heading }}</text>
+        <text class="paragraph" wrap="true" max-lines="4">{{ story }}</text>
+        <text class="eyebrow featured" text-key="stickfixture.archive.featured">FEATURED SPECIMENS</text>
+        <row class="featured-items">
+          <button key="featured-echo" action="featured" arg="minecraft:echo_shard" help="Echo Shard" narration="Echo Shard"
+            checked="{{ selected.id == 'minecraft:echo_shard' }}">
+            <item-icon item="minecraft:echo_shard" />
+          </button>
+          <button key="featured-amethyst" action="featured" arg="minecraft:amethyst_shard" help="Amethyst Shard" narration="Amethyst Shard"
+            checked="{{ selected.id == 'minecraft:amethyst_shard' }}">
+            <item-icon item="minecraft:amethyst_shard" />
+          </button>
+          <button key="featured-pearl" action="featured" arg="minecraft:ender_pearl" help="Ender Pearl" narration="Ender Pearl"
+            checked="{{ selected.id == 'minecraft:ender_pearl' }}">
+            <item-icon item="minecraft:ender_pearl" />
+          </button>
+        </row>
+      {% elseif tab == 'notes' %}
+        <text class="eyebrow" text-key="stickfixture.archive.provenance">PROVENANCE</text>
+        <text class="paragraph" wrap="true" max-lines="4">{{ provenance }}</text>
+        <text class="eyebrow" text-key="stickfixture.archive.practice">IN PRACTICE</text>
+        <text class="paragraph" wrap="true" max-lines="4">{{ usage }}</text>
+      {% else %}
+        <text-field class="query" key="catalog-search" model="query" label="Find item" label-key="stickfixture.archive.search"
+                    value="{{ query }}" max-length="96" placeholder="Search title or item ID" placeholder-key="stickfixture.archive.placeholder" />
+        {% if rows %}
+          <row class="catalog-list">
+            <column class="results">
+              {% for row in rows %}
+                <button class="result" key="{{ 'result:' ~ row.id }}" action="select" arg="{{ row.id }}"
+                        checked="{{ selected.id == row.id }}" narration="{{ row.name }}" help="{{ row.id }}">
+                  <row>
+                    <item-icon class="row-icon" item="{{ row.id }}" />
+                    <text>{{ row.name }}</text>
+                  </row>
+                </button>
+              {% endfor %}
+            </column>
+            <widget class="track" key="catalog-track" type="stickfixture:catalog-track" action="seek"
+                    arg="0" narration="Jump to start of catalogue" />
+          </row>
+        {% else %}
+          <text class="no-results" text-key="stickfixture.archive.no_results">No matching items</text>
+        {% endif %}
+        <row class="navigation">
+          <button class="arrow" key="rows-back" action="prev" disabled="{{ not back }}" narration="Previous six items">&lt;</button>
+          <text class="range">{{ first ~ '–' ~ end ~ ' / ' ~ total }}</text>
+          <button class="arrow" key="rows-next" action="next" disabled="{{ not forward }}" narration="Next six items">&gt;</button>
+        </row>
+      {% endif %}
+    </column>
+  </row>
+</panel>

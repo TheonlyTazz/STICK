@@ -1,0 +1,41 @@
+.archive { width: 402px; padding: 9px; gap: 7px; background-color: #1c2221; border: 1px solid #aa8555; backdrop-color: #101714aa; }
+.archive text, .archive button { text-shadow: none; }
+.archive .masthead { padding: 5px 7px; gap: 6px; align-items: center; background-color: #292a23; border: 1px solid #6f5c40; }
+.archive .masthead column { gap: 2px; }
+.archive .eyebrow, .archive .marker { color: #e6ba7c; }
+.archive .title { color: #fff3d4; }
+.archive .seal { width: 24px; height: 22px; background-color: #181f1e; border: 1px solid #80694b; }
+.archive .exhibit { gap: 8px; }
+.archive .case { width: 42%; padding: 6px; gap: 5px; background-color: #212d2b; border: 1px solid #687c70; }
+.archive .pedestal { height: 102px; background-color: #152020; border: 1px solid #475b51; }
+.archive .placard { gap: 4px; padding: 2px; align-items: center; background-color: #182121; border: 1px solid #536054; }
+.archive .specimen { width: 22px; height: 22px; }
+.archive .descriptor { gap: 1px; }
+.archive .artifact, .archive .paragraph { color: #f0ecda; }
+.archive .identifier { color: #aec8bd; }
+.archive .reading { padding: 5px; gap: 5px; background-color: #232722; border: 1px solid #746753; }
+.archive .tabs { gap: 2px; }
+.archive button { height: 17px; color: #f9edd4; border: 1px solid #8a795c; background-color: #34372d; }
+.archive button:hover { background-color: #525548; }
+.archive button:checked { color: #222c26; background-color: #d3b88a; border-color: #efcb90; }
+.archive button:checked:hover { background-color: #e2c99e; }
+.archive button:focus { border-color: #fff4bb; }
+.archive button:disabled { color: #a0a092; background-color: #292d26; border-color: #595b51; }
+.archive .heading { color: #ffe1a8; padding: 3px 0; }
+.archive .featured { padding: 4px 0 0 0; }
+.archive .featured-items { gap: 4px; }
+.archive .featured-items button { width: 29px; height: 24px; padding: 3px 5px; }
+.archive .query { height: 19px; color: #f9edd4; background-color: #19201e; border: 1px solid #737d69; }
+.archive .query:focus { border-color: #d3b88a; }
+.archive .catalog-list { height: 96px; gap: 3px; }
+.archive .results { gap: 0; }
+.archive .result { height: 16px; }
+.archive .result row { height: 16px; gap: 4px; align-items: center; }
+.archive .row-icon { width: 18px; height: 16px; }
+.archive .result text { color: #f9edd4; }
+.archive .result:checked text { color: #222c26; }
+.archive .track { height: 96px; width: 10px; }
+.archive .navigation { gap: 3px; align-items: center; }
+.archive .arrow { width: 21px; }
+.archive .range { color: #d3b88a; width: 112px; }
+.archive .no-results { color: #f9edd4; height: 96px; padding: 5px; }
