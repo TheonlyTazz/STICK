@@ -10,5 +10,15 @@
   "stick.demo.alias.save": "Alias speichern",
   "stick.demo.alias.ids_label": "Registry-IDs anzeigen",
   "stick.demo.alias.ids_on": "IDs: an",
-  "stick.demo.alias.ids_off": "IDs: aus"
+  "stick.demo.alias.ids_off": "IDs: aus",
+  "stick.demo.alias.prev": "Zurück",
+  "stick.demo.alias.next": "Weiter",
+  "stick.demo.alias.prev_label": "Vorherige Ergebnisseite",
+  "stick.demo.alias.next_label": "Nächste Ergebnisseite",
+  "stick.demo.alias.range": "%1$s–%2$s von %3$s",
+  "stick.demo.alias.match_one": "%1$s Treffer",
+  "stick.demo.alias.match_many": "%1$s Treffer",
+  "stick.demo.alias.saved": "%2$s als %1$s gespeichert",
+  "stick.demo.alias.saved_one": "%1$s Alias lokal gespeichert",
+  "stick.demo.alias.saved_many": "%1$s Aliasse lokal gespeichert"
 }

@@ -10,5 +10,15 @@
   "stick.demo.alias.save": "Save alias",
   "stick.demo.alias.ids_label": "Show registry IDs",
   "stick.demo.alias.ids_on": "IDs: on",
-  "stick.demo.alias.ids_off": "IDs: off"
+  "stick.demo.alias.ids_off": "IDs: off",
+  "stick.demo.alias.prev": "Prev",
+  "stick.demo.alias.next": "Next",
+  "stick.demo.alias.prev_label": "Previous result page",
+  "stick.demo.alias.next_label": "Next result page",
+  "stick.demo.alias.range": "%1$s–%2$s of %3$s",
+  "stick.demo.alias.match_one": "%1$s matching item",
+  "stick.demo.alias.match_many": "%1$s matching items",
+  "stick.demo.alias.saved": "Saved %1$s → %2$s",
+  "stick.demo.alias.saved_one": "%1$s alias saved locally",
+  "stick.demo.alias.saved_many": "%1$s aliases saved locally"
 }

@@ -23,7 +23,25 @@ public final class WidgetTextChecks {
         reject("text-field",Map.of("label-key","mod.label"),"",false);
         reject("button",Map.of("placeholder-key","mod.hint","placeholder","Type"),"",false);
         reject("widget",Map.of("label-key","mod.label","label","Map"),"",false);
-        System.out.println("STICK widget localization checks passed (16 contracts)");
+        var ordered=Map.of("text-key","stick.demo.alias.saved","text-arg-1",":@demo%2$s:","text-arg-2","<Apfel>");
+        WidgetTextKeys.validate("text",ordered,"%1$s -> %2$s",false);
+        expect(WidgetTextKeys.resolve(ordered,"text-key","%1$s -> %2$s",(k,f)->"%2$s als %1$s gespeichert")
+                .equals("<Apfel> als :@demo%2$s: gespeichert"));
+        expect(WidgetTextKeys.resolve(ordered,"text-key","%s -> %s",(k,f)->"Falsch %3$s")
+                .equals(":@demo%2$s: -> <Apfel>"));
+        expect(WidgetTextKeys.resolve(ordered,"text-key","%s %% %s",(k,f)->null)
+                .equals(":@demo%2$s: % <Apfel>"));
+        expect(WidgetTextKeys.resolve(attrs,"text-key","literal",(k,f)->"50% done").equals("50% done"));
+        reject("text",Map.of("text-arg-1","x"),"fallback",false);
+        reject("text",Map.of("text-key","mod.text","text-arg-2","x"),"%2$s",false);
+        reject("text",Map.of("text-key","mod.text","text-arg-5","x"),"%s",false);
+        reject("text",Map.of("text-key","mod.text","text-arg-1","x".repeat(257)),"%s",false);
+        reject("text",Map.of("text-key","mod.text","text-arg-1","x"),"%d",false);
+        var repeated=Map.of("text-key","mod.text","text-arg-1","a".repeat(255));
+        expect(WidgetTextKeys.resolve(repeated,"text-key","literal %s",(k,f)->"%s"+"%1$s".repeat(20)).length()==1024);
+        expect(WidgetTextKeys.resolve(repeated,"text-key","literal %s",(k,f)->"%1$s".repeat(20)+"%9$s")
+                .equals("literal "+"a".repeat(255)));
+        System.out.println("STICK widget localization checks passed (28 contracts)");
     }
     private static void expect(boolean ok) {
         if(!ok) throw new AssertionError("Unexpected localized text");

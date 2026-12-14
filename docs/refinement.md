@@ -111,3 +111,7 @@ A Twig-style template produces the structure, while the host applies input state
 ### Alpha.46: Native localization for template controls
 
 [Symfony's Twig translator](https://symfony.com/doc/current/translation.html) separates presentation keys from localized text. STICK takes that separation into Minecraft using its client resource lookup, with explicit text, narration and hint keys and a readable template fallback when no language asset supplies the key. Translation is local and display-only: model data, registered action names, control identity, and arguments do not change.
+
+### Alpha.47: Localize dynamic labels without moving IDs into language files
+
+Bounded positional string arguments let languages reorder values without changing the model or action data. Preexisting plain labels keep their percent signs unchanged. A malformed translated pattern falls back to the validated source pattern; inserted values are never parsed again. The alias demo now localizes page summaries, counts, and successful saves.

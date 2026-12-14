@@ -11,7 +11,7 @@ public final class DemoResourceChecks {
         var data=new LinkedHashMap<String,Object>();
         data.put("alias","@gap");data.put("query","apple");data.put("matchesCount",1);
         data.put("matches",List.of(entry));data.put("selected",entry); data.put("page",Map.of("pages",1));
-        data.put("canSave",true);data.put("savedCount",0);data.put("message","");
+        data.put("canSave",true);data.put("savedCount",0);data.put("savedNotice",Map.of());
         var engine=new TemplateEngine(id->read(id,".stick"));
         var tree=engine.render("stick:demo/alias",data);
         assertValue(tree.tag().equals("panel"),"inherits demo shell");
@@ -50,7 +50,12 @@ public final class DemoResourceChecks {
         data.put("query","slab");data.put("matches",List.of(entry));data.put("matchesCount",51);
         data.put("page",Map.of("first",49,"last",51,"pages",5,"previous",true,"next",false,"revision",9));
         var lastPage=engine.render("stick:demo/alias",data);
-        assertValue(contains(lastPage,"49–51 of 51"),"pager shows the real result range");
+        assertValue(hasTranslation(lastPage,"stick.demo.alias.range",Map.of("text-arg-1","49","text-arg-2","51","text-arg-3","51")),
+                "pager binds the real result range as plain locale arguments");
+        data.put("savedNotice",Map.of("alias",":@gap:","item","Enchanted Golden Apple"));
+        assertValue(hasTranslation(engine.render("stick:demo/alias",data),"stick.demo.alias.saved",
+                Map.of("text-arg-1",":@gap:","text-arg-2","Enchanted Golden Apple")),"save announcement binds literal inputs independently");
+        data.put("savedNotice",Map.of());
         assertValue(find(lastPage,"previous").attrs().get("disabled").equals("false"),"last page can go backward");
         assertValue(find(lastPage,"next").attrs().get("disabled").equals("true"),"last page cannot advance");
         assertValue(find(lastPage,"results-9")!=null,"page revision resets the list's scroll identity");
@@ -64,7 +69,7 @@ public final class DemoResourceChecks {
         assertValue(find(idsOff,"toggle-ids").attrs().get("checked").equals("false"),"controller can uncheck the native toggle");
         assertValue(find(idsOff,"toggle-ids").text().equals("IDs: off") && !contains(idsOff,"minecraft:enchanted_golden_apple"),"IDs disappear, not the item");
         assertValue(find(idsOff,"minecraft:enchanted_golden_apple")!=null,"toggle preserves row key and position");
-        System.out.println("STICK: 31 bundled demo asset checks passed");
+        System.out.println("STICK: 32 bundled demo asset checks passed");
     }
     private static String read(String id,String suffix){
         var parts=id.split(":");
@@ -81,6 +86,11 @@ public final class DemoResourceChecks {
         if(node.tag().equals("text") && node.text().equals(text))return node.attrs().getOrDefault("class","");
         for(var child:node.children()){var found=tone(child,text);if(!found.isEmpty())return found;}
         return "";
+    }
+    private static boolean hasTranslation(TemplateEngine.Node node,String translation,Map<String,String> arguments) {
+        if(translation.equals(node.attrs().get("text-key")) && node.attrs().entrySet().containsAll(arguments.entrySet())) return true;
+        for(var child:node.children()) if(hasTranslation(child,translation,arguments)) return true;
+        return false;
     }
     private static boolean contains(TemplateEngine.Node node,String text){
         return node.text().contains(text) || node.children().stream().anyMatch(n->contains(n,text));

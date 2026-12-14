@@ -7,12 +7,14 @@
   {% include "stick:demo/fields" with {alias: alias, query: query} only %}
   {% if page.pages > 1 %}
     <row class="footer">
-      <button class="secondary" action="previousPage" key="previous" disabled="{{ not page.previous }}" label="Previous result page">Prev</button>
-      <text class="muted">{{ page.first }}–{{ page.last }} of {{ matchesCount }}</text>
-      <button class="secondary" action="nextPage" key="next" disabled="{{ not page.next }}" label="Next result page">Next</button>
+      <button class="secondary" action="previousPage" key="previous" disabled="{{ not page.previous }}" label="Previous result page" label-key="stick.demo.alias.prev_label" text-key="stick.demo.alias.prev">Prev</button>
+      <text class="muted" text-key="stick.demo.alias.range" text-arg-1="{{ page.first }}"
+            text-arg-2="{{ page.last }}" text-arg-3="{{ matchesCount }}">%1$s–%2$s of %3$s</text>
+      <button class="secondary" action="nextPage" key="next" disabled="{{ not page.next }}" label="Next result page" label-key="stick.demo.alias.next_label" text-key="stick.demo.alias.next">Next</button>
     </row>
   {% else %}
-    <text class="muted">{{ matchesCount }} matching items</text>
+    <text class="muted" text-key="{{ matchesCount == 1 ? 'stick.demo.alias.match_one' : 'stick.demo.alias.match_many' }}"
+          text-arg-1="{{ matchesCount }}">%1$s {{ matchesCount == 1 ? 'matching item' : 'matching items' }}</text>
   {% endif %}
   <scroll-list class="results" key="results-{{ page.revision ?? 0 }}">
     {% for item in matches %}
@@ -29,8 +31,12 @@
   {% else %}
     <row class="preview"><text class="muted" text-key="stick.demo.alias.preview">Select an item to preview its icon.</text></row>
   {% endif %}
-  {% if message %}<text class="success">{{ message }}</text>
-  {% else %}<text class="muted">{{ savedCount }} {{ savedCount == 1 ? 'alias saved locally' : 'aliases saved locally' }}</text>{% endif %}
+  {% if savedNotice %}
+    <text class="success" text-key="stick.demo.alias.saved" text-arg-1="{{ savedNotice.alias }}" text-arg-2="{{ savedNotice.item }}">Saved %1$s → %2$s</text>
+  {% else %}
+    <text class="muted" text-key="{{ savedCount == 1 ? 'stick.demo.alias.saved_one' : 'stick.demo.alias.saved_many' }}"
+          text-arg-1="{{ savedCount }}">%1$s {{ savedCount == 1 ? 'alias saved locally' : 'aliases saved locally' }}</text>
+  {% endif %}
   <row class="footer">
     <button class="secondary" action="reload" key="reload" text-key="stick.demo.alias.reload">Reload theme</button>
     <button class="secondary" key="toggle-ids" action="toggleIds" checked="{{ showIds ?? true }}" label="Show registry IDs" label-key="stick.demo.alias.ids_label"

@@ -55,7 +55,8 @@ public final class StickClient {
     private static final class Demo {
         final AliasBook book;
         final CatalogPager<Entry> items;
-        String alias="",query="apple",message="";
+        String alias="",query="apple";
+        Map<String,String> savedNotice=Map.of();
         Entry selected;
         boolean showIds=true;
         Demo(AliasBook book) {
@@ -75,23 +76,23 @@ public final class StickClient {
                     "previous",page.hasPrevious(),"next",page.hasNext(),"revision",page.revision()));
             out.put("showIds",showIds);
             out.put("canSave",selected!=null&&AliasBook.validAlias(alias));
-            out.put("message",message);out.put("savedCount",book.aliases().size());
+            out.put("savedNotice",savedNotice);out.put("savedCount",book.aliases().size());
             return out;
         }
         StickUi.Controller controller(){
             return new StickUi.Controller(this::snapshot,Map.of(
-                    "alias",value->{alias=value;message="";},"query",value->{query=value;items.search(value);message="";}),
+                    "alias",value->{alias=value;savedNotice=Map.of();},"query",value->{query=value;items.search(value);savedNotice=Map.of();}),
                     Map.of("pickItem",this::pick,"saveAlias",arg->save(),"toggleIds",arg->showIds=!showIds,
                            "previousPage",arg->items.move(-1),"nextPage",arg->items.move(1),"reload",arg->{
                         if(Minecraft.getInstance().screen instanceof StickScreen s)s.reloadAssets();
                     }));
         }
-        private void pick(String id) { selected=items.view().rows().stream().filter(e->e.id.equals(id)).findFirst().orElse(selected);message=""; }
+        private void pick(String id) { selected=items.view().rows().stream().filter(e->e.id.equals(id)).findFirst().orElse(selected);savedNotice=Map.of(); }
         private void save() {
             if(selected==null || !AliasBook.validAlias(alias))return;
             try {
                 book.save(alias,selected.id);
-                message="Saved :@"+AliasBook.normalize(alias)+":  →  "+selected.label;
+                savedNotice=Map.of("alias",":@"+AliasBook.normalize(alias)+":","item",selected.label);
             } catch (Exception e) {throw new IllegalArgumentException("Could not save alias: "+e.getMessage(),e);}
         }
     }
