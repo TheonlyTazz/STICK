@@ -24,6 +24,10 @@ matching offline controller check, editor completions, and API catalogue.
 Then try `/stickstarter picker` and follow the
 [second-screen recipe](starter/PICKER.md) to reuse its search and row template.
 
+For a first server-owned inventory, use the separate
+[Amethyst Tray starter](menu-starter/README.md). It has a real native slot,
+shift-click handling and a test for returning stacks on close.
+
 The standalone interop fixture also includes **`/stickresonator`** for native
 slots and server synchronization, and **`/stickinterop dossier`** for a
 [searchable item showcase](docs/ARTIFACT_DOSSIER.md).

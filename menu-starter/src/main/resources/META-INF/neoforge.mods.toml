@@ -1,0 +1,24 @@
+license="All Rights Reserved"
+[[mods]]
+modId="sticktray"
+version="0.1.0"
+displayName="STICK Amethyst Tray Example"
+description="A copyable STICK example with a server-owned, returnable native inventory slot."
+[[dependencies.sticktray]]
+modId="stick"
+type="required"
+versionRange="[0.1.0-alpha.71,)"
+ordering="AFTER"
+side="BOTH"
+[[dependencies.sticktray]]
+modId="minecraft"
+type="required"
+versionRange="[26.1.2]"
+ordering="NONE"
+side="BOTH"
+[[dependencies.sticktray]]
+modId="neoforge"
+type="required"
+versionRange="[26.1.2.130,)"
+ordering="NONE"
+side="BOTH"

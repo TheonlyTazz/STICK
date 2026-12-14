@@ -153,3 +153,13 @@ def checkInteropSettings = tasks.register('checkInteropSettings', JavaExec) {
 tasks.check.configure { dependsOn(checkInteropSettings) }
 
 apply from: 'starter/export.gradle'
+
+def lintMenuStarter = tasks.register('lintStickMenuStarter', JavaExec) {
+    group = 'verification'
+    description = 'Lint the standalone native menu example.'
+    dependsOn(tasks.classes)
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'dev.stick.tool.UiLint'
+    args(project.file('menu-starter/src/main/resources/assets').absolutePath)
+}
+tasks.check.configure { dependsOn(lintMenuStarter) }

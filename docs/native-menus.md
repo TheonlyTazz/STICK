@@ -46,6 +46,13 @@ a name-to-native-index map, such as `Map.of("input", 0, "output", 1, ...)`.
   Re-test exact click coordinates and slot behavior if you change the panel's
   frame or GUI scale.
 
+## Start with the small example
+
+The [Amethyst Tray](../menu-starter/README.md) is a standalone starter
+for a single server-owned slot, the player's inventory, and safe return
+on close. Build it with `./gradlew menuStarterZip`. It is independent of
+the client-only starter and the more involved Resonator below.
+
 ## Reproduce the sample
 
 Install both STICK and the optional interop fixture on the integrated or

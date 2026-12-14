@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:function",
+  "function": "sticktray:inventory",
+  "environment": "minecraft:default",
+  "structure": "minecraft:empty",
+  "max_ticks": 40,
+  "required": true
+}

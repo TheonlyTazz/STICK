@@ -1,0 +1,61 @@
+# Build a server-owned STICK inventory
+
+The **Amethyst Tray** is a small example for Minecraft **26.1.2**, NeoForge
+**26.1.2.130**, and **Java 25**. It has one real tray slot and the player's 36
+native inventory slots. Only amethyst shards fit in the tray. Shift-click moves
+actual items; closing returns the contents under vanilla inventory rules.
+The tray is temporary: it isn't a block, backpack, or persistent storage.
+
+## Try it
+
+1. Unzip the kit, then run `./gradlew runClient` (PowerShell:
+   `.\gradlew.bat runClient`). The prewired kit includes the STICK runtime.
+   If you downloaded only source, put exactly one STICK runtime JAR in
+   `libs/` or pass `-PstickJar=/path/to/runtime.jar`.
+2. Join a test world, get a few amethyst shards and some dirt, and run
+   `/sticktray`. Shift-click shards in and out. Dirt stays where it is.
+3. Close the screen while the tray contains shards. The items go back to
+   the player, or follow vanilla drop rules when they cannot be returned.
+4. To verify the server behavior without a client, run
+   `./gradlew runGameTestServer`. The report is `build/tray-gametest.xml`.
+
+For an existing NeoForge client/server, `./gradlew build` creates
+`build/libs/stick-menu-starter-0.1.0.jar`. Install that JAR and STICK in
+both places. In singleplayer, one copy of each JAR serves both logical sides.
+
+## Copy these pieces
+
+| File | Job |
+|---|---|
+| `src/main/java/example/sticktray/TrayMod.java` | Registers the menu type and opens a fresh server menu with a real player. For a block, replace the example command with server-side interaction and access checks. |
+| `src/main/java/example/sticktray/TrayMenu.java` | Owns storage, fixed slot order, accepted items, shift-click, and cleanup. The client factory creates only the mirrored slots. |
+| `src/main/java/example/sticktray/TrayScreen.java` | Client-only screen registration. Connects the layout to the real menu by passing its stable binding table. |
+| `src/main/resources/assets/sticktray/stick/tray.stick` | Positions slots and adds labels, without owning item contents. |
+| `src/main/resources/assets/sticktray/stick/slot-row.stick` | Reusable native slot row with an explicit input. |
+| `src/main/resources/assets/sticktray/stick/tray.css` | Sizes each socket to 18×18 logical pixels. |
+| `src/main/java/example/sticktray/TrayGameTests.java` and `src/main/resources/data/sticktray/test_instance/inventory.json` | The regression and its discoverable test definition. Update both if your namespace or test function ID changes. |
+
+The row partial is similar to a [Twig micro-layout](https://twig.symfony.com/doc/3.x/tags/embed.html),
+but it supplies a row of native sockets, not stored items. The caller passes
+only a list of binding names:
+
+```twig
+{% include 'sticktray:slot-row' with {slots: slots} only %}
+```
+
+## Keep Java and the template in sync
+
+- Both sides create the same slot indices in the same order. Keep **every**
+  native slot bound exactly once. A binding name is distinct from a Minecraft
+  inventory index. The map binds `tray` to native menu slot 0 and `p-0`
+  to the first native player slot, which wraps player inventory index 9.
+- The server handles item acceptance, movement and returning items. Changing
+  an icon, heading or layout does not change item permissions. A persistent
+  machine needs durable storage and a server-side `stillValid` check for
+  access, world position and distance; this temporary command has no block.
+- Leave slots visible, unscrolled and nonoverlapping. The copyable shape
+  uses the same server slots whether you move the tray label or change its CSS.
+- Use `runClient` to edit the template or compiled CSS live. First try
+  changing a label. Then try removing a socket while the screen is open;
+  STICK keeps the last valid slot placement rather than moving real stacks.
+  Restore the socket. Java changes still need recompilation and a relaunch.

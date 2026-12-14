@@ -1,0 +1,6 @@
+{% inputs slots %}
+<row class="slot-row">
+  {% for name in slots %}
+    <menu-slot key="{{ name }}" bind="{{ name }}" />
+  {% endfor %}
+</row>

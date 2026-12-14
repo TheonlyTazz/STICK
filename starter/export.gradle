@@ -14,3 +14,16 @@ tasks.register('starterZip', Zip) {
         from('gradle/wrapper') { into 'gradle/wrapper' }
     }
 }
+
+tasks.register('menuStarterZip', Zip) {
+    group = 'distribution'
+    description = 'Package the standalone Amethyst Tray example and Gradle wrapper.'
+    archiveFileName = 'STICK-menu-starter.zip'
+    destinationDirectory = layout.buildDirectory.dir('distributions')
+    into('STICK-menu-starter') {
+        from('menu-starter') { include 'build.gradle', 'settings.gradle', 'README.md', 'src/**' }
+        from('gradlew') { filePermissions { unix('rwxr-xr-x') } }
+        from('gradlew.bat')
+        from('gradle/wrapper') { into 'gradle/wrapper' }
+    }
+}

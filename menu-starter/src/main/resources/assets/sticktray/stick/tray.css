@@ -1,0 +1,14 @@
+#tray {
+  padding: 8px; gap: 5px;
+  background-color: #d3ccc2; border: 1px solid #6f5f71;
+  backdrop-color: #0e0a16a0;
+}
+#tray text { color: #332735; text-shadow: none; }
+#tray .title { color: #563d69; height: 12px; }
+#tray .tray-row { height: 20px; align-items: center; gap: 6px; }
+#tray .inventory { gap: 1px; }
+#tray .slot-row { height: 18px; gap: 1px; }
+#tray menu-slot {
+  width: 18px; height: 18px;
+  background-color: #8e808c; border: 1px solid #5b505e;
+}

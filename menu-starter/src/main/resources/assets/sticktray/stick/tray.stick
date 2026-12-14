@@ -1,0 +1,14 @@
+<screen id="tray">
+  <text class="title">Amethyst Tray</text>
+  <row class="tray-row">
+    <menu-slot key="tray-slot" bind="tray" />
+    <text class="label">Amethyst shards only</text>
+  </row>
+  <text class="label">Your inventory</text>
+  <column class="inventory">
+    {% for slots in rows %}
+      {% include 'sticktray:slot-row' with {slots: slots} only %}
+    {% endfor %}
+  </column>
+  <text class="label">Shift-click · Close returns items</text>
+</screen>

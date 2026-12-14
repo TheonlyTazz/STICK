@@ -217,3 +217,13 @@ was hard to read on Stone's charcoal field. Stone now styles it with
 on its enabled and disabled fills. This is a palette check, not an
 accessibility conformance claim for the full mod. Unstyled fields retain the
 native hint color; width clipping prevents an overlong hint spilling out.
+
+### Alpha.78: a native inventory developers can copy
+
+The [Twig micro-layout pattern](https://twig.symfony.com/doc/3.x/tags/embed.html)
+makes a small piece of UI reusable. In the Amethyst Tray example, the
+reusable layout positions a row of named sockets while regular NeoForge
+menu code owns item acceptance, transfer, synchronization and cleanup.
+The new standalone example isolates the server/client split from the larger
+Resonator. A dedicated GameTest exercises its real slot and its template
+binding contract.
