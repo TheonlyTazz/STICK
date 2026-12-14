@@ -48,7 +48,7 @@ neoForge {
             gameDirectory = project.file('run-gametest')
             systemProperty 'neoforge.enabledGameTestNamespaces', 'sticktray'
             programArguments.addAll('--tests', 'sticktray:*', '--report',
-                layout.buildDirectory.file('tray-gametest.xml').get().asFile.absolutePath)
+                project.layout.buildDirectory.file('tray-gametest.xml').get().asFile.absolutePath)
         }
     }
 }
@@ -56,4 +56,3 @@ tasks.named('compileJava') {
     dependsOn('verifyStickJar')
     options.encoding = 'UTF-8'
 }
-
