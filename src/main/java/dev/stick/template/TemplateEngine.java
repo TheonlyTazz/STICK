@@ -2234,11 +2234,12 @@ public final class TemplateEngine {
                         return join(values, between, closing, s.context, loc);
                     };
                 } else {
-                    if (!List.of("upper", "lower", "trim", "length", "keys", "first", "last").contains(name.text))
+                    if (!List.of("upper", "lower", "trim", "length", "keys", "first", "last", "reverse").contains(name.text))
                         throw error(name.offset, "Unknown template filter '" + name.text + "'");
                     // Optional empty parentheses are accepted for non-argument filters.
                     if (accept("(")) need(")");
-                    e = s -> unaryFilter(name.text, base.evaluate(s), s.context, loc);
+                    var source = advanceSource(loc, input, 0, name.offset);
+                    e = s -> unaryFilter(name.text, base.evaluate(s), s.context, source);
                 }
             }
             return e;
@@ -2996,14 +2997,43 @@ public final class TemplateEngine {
         };
     }
 
+    private static Object reverse(Object data, RenderContext ctx, Location loc) {
+        if (nil(data)) return Missing.VALUE;
+        return switch (data) {
+            case List<?> list -> {
+                ctx.deriveCollection(list.size(), loc);
+                yield Collections.unmodifiableList(new ArrayList<>(list.reversed()));
+            }
+            case SequencedMap<?, ?> map -> {
+                ctx.deriveCollection(map.size(), loc);
+                yield Collections.unmodifiableSequencedMap(new LinkedHashMap<>(map.reversed()));
+            }
+            case Map<?, ?> map -> {
+                // Small engine-authored maps may not implement SequencedMap.
+                ctx.deriveCollection(2 * map.size(), loc);
+                yield Collections.unmodifiableSequencedMap(
+                        new LinkedHashMap<>(new LinkedHashMap<>(map).reversed()));
+            }
+            case String text -> {
+                ctx.deriveText(text.length(), loc);
+                yield new StringBuilder(text).reverse().toString();
+            }
+            default -> throw loc.fail("'reverse' expects text, a list, or a map");
+        };
+    }
+
     private static Object unaryFilter(String name, Object data, RenderContext ctx, Location loc) {
         if (name.equals("keys")) return keys(data, ctx, loc);
         if (name.equals("first") || name.equals("last")) return endpoint(name, data, ctx, loc);
+        if (name.equals("reverse")) return reverse(data, ctx, loc);
         if (data == Missing.VALUE) data = null;
         if (name.equals("length")) {
             int size = switch (data) {
                 case null -> 0;
-                case String s -> s.length();
+                case String s -> {
+                    ctx.deriveText(s.length(), loc);
+                    yield s.codePointCount(0, s.length());
+                }
                 case Map<?, ?> map -> map.size();
                 case List<?> list -> list.size();
                 default -> throw loc.fail("'length' expects text or a collection");

@@ -150,6 +150,15 @@ public final class StickGameTests {
                 "Paging keeps the original registry key for the visible row");
         test.assertValueEqual(page.attrs().get("label"), "1 of 1", "Loop counters describe the visible page");
         test.assertValueEqual(page.attrs().get("native-item"), "true", "The actual registry key has the vanilla namespace");
+        var reversed = engine.render("stick:keyed", Map.of("choices", choices, "newestFirst", true))
+                .children().stream().filter(n -> n.tag().equals("button")).toList();
+        test.assertValueEqual(reversed.stream().map(n -> n.attrs().get("key")).toList(),
+                List.of("minecraft:amethyst_block", "minecraft:bookshelf"), "Reversing display order must retain both registry keys");
+        test.assertValueEqual(reversed.getFirst().attrs().get("arg"), "minecraft:amethyst_block",
+                "The newest row's action still selects the correct block");
+        var newest = child(engine.render("stick:keyed", Map.of("choices", choices, "newestFirst", true, "pageLength", 1)), "button");
+        test.assertValueEqual(newest.attrs().get("key"), "minecraft:amethyst_block", "Reverse must run before the page slice");
+        test.assertValueEqual(choices.firstEntry().getKey(), "minecraft:bookshelf", "Reverse must not reorder the controller model");
         var overrides = Map.of("minecraft:amethyst_block", "Selected shelf", "minecraft:diamond", "Not in world");
         var relabeled = engine.render("stick:keyed", Map.of("choices", choices, "overrides", overrides)).children()
                 .stream().filter(n -> n.tag().equals("button")).toList();

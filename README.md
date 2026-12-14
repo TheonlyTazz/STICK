@@ -187,6 +187,20 @@ Use literal [`starts with` and `ends with`](https://twig.symfony.com/doc/3.x/tem
 
 [`first`](https://twig.symfony.com/doc/3.x/filters/first.html) and [`last`](https://twig.symfony.com/doc/3.x/filters/last.html) pick an endpoint of a list, an ordered map's values, or text (one Unicode code point). An empty input has no endpoint, so `(choices | first) ?? 'No match'` can supply a label. A present null value is still defined.
 
+Use [`reverse`](https://twig.symfony.com/doc/3.x/filters/reverse.html) to display
+newest-first history without changing the Java model. STICK always retains ordered
+map keys (including numeric-looking string IDs); list positions are reassigned.
+Text is reversed by Unicode code point, and [`length`](https://twig.symfony.com/doc/3.x/filters/length.html)
+counts code points rather than UTF-16 units. Neither counts user-perceived
+graphemes or measures visual width. A missing or null value has no reversed
+result. Reversal and text counting use the existing render limits.
+
+```twig
+{% for id, entry in history | reverse | slice(0, 8) %}
+  <button key="{{ id }}" action="{{ entry.action }}">{{ entry.label }}</button>
+{% endfor %}
+```
+
 Use [`join`](https://twig.symfony.com/doc/3.x/filters/join.html) for short summaries and tooltips: `materials | join(', ', ' and ')` uses a different last separator. Lists and maps join their values in order; an empty input or null produces no text. Nested collections are not implicitly converted to text. Derived text is bounded per screen render and escaped before it can enter markup.
 
 Use [`replace`](https://twig.symfony.com/doc/3.x/filters/replace.html) to fill named placeholders in a display label: `caption | replace({'{item}': item.name, '{count}': count})`. Pass text and a map of literal placeholders to scalar values. Longer overlapping placeholders win regardless of map order. Replacements are not scanned again, and the result remains escaped text, not markup. STICK caps this at 32 placeholders of 1–64 characters each, 4096 input characters, and a shared per-render work and output budget.

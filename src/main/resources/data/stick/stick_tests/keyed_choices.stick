@@ -9,6 +9,7 @@
     {% set stripes = ["stripe-a", "stripe-b"] %}
     {% if shown is defined %}<text key="shown-labels">{{ (choices | filter((label, key) => key in shown)) | map((label, key) => key) | join(", ") }}</text>{% endif %}
     {% set displayed = shown is defined ? (choices | filter((label, key) => key in shown)) : choices %}
+    {% set displayed = newestFirst ? (displayed | reverse) : displayed %}
     {% for itemId in displayed | slice(pageStart ?? 0, pageLength ?? null) | keys %}
       {% compose "stick:choice" with {itemId: itemId, caption: labels[itemId], stripe: cycle(stripes, loop.index0), allowed: allowed ?? (choices | keys), position: {index: loop.index, length: loop.length}} %}
         {% fill control %}

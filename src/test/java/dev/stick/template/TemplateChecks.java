@@ -44,6 +44,7 @@ public final class TemplateChecks {
         textEdgeComparisons();
         collectionFilters();
         endpointFilters();
+        reverseCollections();
         slicedCollections();
         joinedText();
         concatenatedText();
@@ -791,6 +792,42 @@ public final class TemplateChecks {
         equal("fallback", expressionText("empty | last ?? 'fallback'", model));
         rejects("'first' expects text", () -> expressionText("true | first", model));
         rejects("'last' expects text", () -> expressionText("22 | last", model));
+    }
+
+    private static void reverseCollections() {
+        var choices = new LinkedHashMap<String,Object>();
+        choices.put("stick:oak", "Oak");
+        choices.put("stick:birch", null);
+        choices.put("stick:spruce", "Spruce");
+        var model = Map.<String,Object>of("choices", choices);
+        equal("stick:spruce,stick:birch,stick:oak",
+                expressionText("choices | reverse | keys | join(',')", model));
+        equal("stick:oak,stick:birch,stick:spruce",
+                expressionText("choices | reverse | reverse | keys | join(',')", model));
+        equal("true", expressionText("((choices | reverse)['stick:birch'] is defined) and ((choices | reverse)['stick:birch'] is same as(null))", model));
+        equal(List.of("stick:oak", "stick:birch", "stick:spruce"), new ArrayList<>(choices.keySet()));
+        equal("three,one", expressionText("['one',null,'three'] | reverse | filter(v => v is not same as(null)) | join(',')", model));
+        equal("null", expressionText("([1,null] | reverse | first) is same as(null) ? 'null' : 'wrong'", model));
+        equal("✦🧱A", expressionText("'A🧱✦' | reverse()", model));
+        equal("3", expressionText("'A🧱✦' | reverse | length", model));
+        equal("2", expressionText("'é' | length", model)); // Unicode code points, not grapheme clusters.
+        equal("2", expressionText("'A🧱B' | slice(1,2) | length", model));
+        equal("false/false/0", expressionText("(missing | reverse) is defined }}/{{ (null | reverse) is defined }}/{{ [] | reverse | length", model));
+        equal("untouched", expressionText("false ? (true | reverse) : 'untouched'", model));
+        rejects("stick:reverse:2:13: 'reverse' expects", () ->
+                new TemplateEngine(id -> "<text>\n{{  false | reverse }}\n</text>").render("stick:reverse", model));
+        rejects("derived collection limit", () ->
+                expressionText("rows | map(row => rows | reverse) | length",
+                        Map.of("rows", Collections.nCopies(250, "x"))));
+        rejects("derived text limit", () ->
+                expressionText("rows | map(row => text | reverse | length) | length",
+                        Map.of("rows", Collections.nCopies(20, 0), "text", "🧱".repeat(10_000))));
+
+        var layout = new TemplateEngine(id -> """
+                <panel>{% for id, caption in choices | reverse %}<button key="{{ id }}" action="{{ id }}">{{ caption }}</button>{% endfor %}</panel>
+                """).render("stick:choices", model);
+        equal(List.of("stick:spruce","stick:birch","stick:oak"), layout.children().stream().map(n -> n.attrs().get("key")).toList());
+        equal(List.of("stick:spruce","stick:birch","stick:oak"), layout.children().stream().map(n -> n.attrs().get("action")).toList());
     }
 
     private static void filterCollections() {
