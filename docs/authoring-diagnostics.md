@@ -1,0 +1,36 @@
+# Find a wiring error before chasing layout
+
+STICK's developer workflow separates syntax inspection from live Java binding.
+[Symfony's Twig tools](https://symfony.com/doc/current/templates.html#linting-twig-templates)
+make the same useful distinction between checking a file and inspecting the
+available template APIs.
+
+1. Run `./gradlew lintStickUi`. The offline checker validates template
+   syntax, compiled CSS and static dependencies, including unused branches.
+   Pass an explicit dependency asset root if you import a template from a
+   different mod. It never loads Minecraft or executes a controller.
+2. Run the packaged CLI with `--contracts` and your
+   `src/main/resources/assets` root when you need to see what the project
+   exports. The JSON reports fragment inputs and slots, macro argument names
+   and arity, and the resource IDs behind component aliases. It excludes
+   default values and model data. The additions to format version 1 don't
+   change the existing `contracts` array.
+3. Set `-Dstick.devResources=/absolute/path/to/dev-assets` or
+   `-Dstick.inspector=true` when testing a real screen. If a widget refers
+   to an unregistered Java name, STICK points to the authored tag, including
+   the original resource, line and column when developer tracing is on.
+
+For example, if the button inside `mymod:footer` references `svae`, the
+screen reports:
+
+```text
+mymod:footer:8:3 <button> [save]: Unknown action 'svae'. Use a name registered in Controller.actions.
+```
+
+Correct the template's `action="…"` or the explicit name in the controller's
+`actions` map. For a text field, compare `model` with `Controller.inputs`;
+for a custom widget, compare `type` with `Controller.customWidgets`; and for a
+native slot, compare `bind` with the screen's slot name map. A rejected
+development reload keeps the last valid view. Structural template lint is
+not an assertion that the Java names exist, or that unrendered data-dependent
+branches work. Exercise those branches with real controller snapshots.

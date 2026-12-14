@@ -28,7 +28,9 @@ public final class UiLint {
     }
 
     private record Result(int templates, int stylesheets, List<Problem> problems,
-                          List<TemplateEngine.FragmentContract> contracts) {}
+                          List<TemplateEngine.FragmentContract> contracts,
+                          List<TemplateEngine.MacroContract> macros,
+                          List<TemplateEngine.ComponentImport> componentImports) {}
 
     public static void main(String[] args) throws IOException {
         boolean contracts=args.length>0 && args[0].equals("--contracts");
@@ -40,7 +42,7 @@ public final class UiLint {
             errors=contracts ? contractsJson(roots,System.out) : json ? lintJson(roots,System.out) : lint(roots,System.out,System.err);
         } catch (IOException | IllegalArgumentException ex) {
             if (!json) throw ex;
-            writeJson(new Result(0,0,List.of(new Problem(null,"scan",ex.getMessage())),List.of()),System.out,contracts);
+            writeJson(new Result(0,0,List.of(new Problem(null,"scan",ex.getMessage())),List.of(),List.of(),List.of()),System.out,contracts);
             errors=1;
         }
         if(errors!=0) {
@@ -122,11 +124,17 @@ public final class UiLint {
         }
         var engine=new TemplateEngine(templates::get);
         var found=new ArrayList<TemplateEngine.FragmentContract>();
+        var macros=new ArrayList<TemplateEngine.MacroContract>();
+        var components=new ArrayList<TemplateEngine.ComponentImport>();
         for(String template:templates.keySet()) {
             try {
                 engine.validate(template);
-                if(catalog && !failures.containsKey(template+".stick"))
+                if(catalog && !failures.containsKey(template+".stick")) {
                     engine.fragmentContract(template).ifPresent(found::add);
+                    var declarations=engine.authoringCatalog(template);
+                    macros.addAll(declarations.macros());
+                    components.addAll(declarations.componentImports());
+                }
             }
             catch(IllegalArgumentException ex) {
                 String name=template+".stick";
@@ -145,8 +153,8 @@ public final class UiLint {
             }
         }
         if(templates.isEmpty()&&styles.isEmpty()&&failures.isEmpty())
-            return new Result(0,0,List.of(new Problem(null,"empty","No .stick or .css files found below assets/<namespace>/stick/")),List.of());
-        return new Result(templates.size(),styles.size(),List.copyOf(failures.values()),List.copyOf(found));
+            return new Result(0,0,List.of(new Problem(null,"empty","No .stick or .css files found below assets/<namespace>/stick/")),List.of(),List.of(),List.of());
+        return new Result(templates.size(),styles.size(),List.copyOf(failures.values()),List.copyOf(found),List.copyOf(macros),List.copyOf(components));
     }
 
     private static void writeJson(Result result,PrintStream out,boolean catalog) {
@@ -185,6 +193,29 @@ public final class UiLint {
                     out.print("{\"name\":"+json(slot.name())+",\"required\":"+slot.required()+",\"line\":"+slot.line()+",\"column\":"+slot.column()+"}");
                 }
                 out.print("]}");
+            }
+            out.print("],\"macros\":[");
+            first=true;
+            for(var macro:result.macros) {
+                if(!first) out.print(',');
+                first=false;
+                out.print("{\"resourceId\":"+json(macro.resourceId())+",\"name\":"+json(macro.name())
+                    +",\"line\":"+macro.line()+",\"column\":"+macro.column()+",\"variadic\":"+json(macro.variadic())+",\"parameters\":[");
+                boolean firstMember=true;
+                for(var param:macro.parameters()) {
+                    if(!firstMember) out.print(',');
+                    firstMember=false;
+                    out.print("{\"name\":"+json(param.name())+",\"required\":"+param.required()+"}");
+                }
+                out.print("]}");
+            }
+            out.print("],\"componentImports\":[");
+            first=true;
+            for(var reference:result.componentImports) {
+                if(!first) out.print(',');
+                first=false;
+                out.print("{\"resourceId\":"+json(reference.resourceId())+",\"alias\":"+json(reference.alias())
+                    +",\"target\":"+json(reference.target())+",\"line\":"+reference.line()+",\"column\":"+reference.column()+"}");
             }
             out.print(']');
         }

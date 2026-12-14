@@ -188,6 +188,37 @@ public final class TemplateEngine {
         return java.util.Optional.of(new FragmentContract(id,doc.inputs.loc.line,doc.inputs.loc.column,inputs,slots));
     }
 
+    /** A public signature, excluding default values and private template content. */
+    public record MacroContract(String resourceId, String name, int line, int column,
+                                List<ContractInput> parameters, String variadic) {
+        public MacroContract { parameters = List.copyOf(parameters); }
+    }
+
+    /** A template's alias registration, not a component invocation. */
+    public record ComponentImport(String resourceId, String alias, String target, int line, int column) {}
+
+    /** Deterministic author-facing catalogue metadata; requires no model and evaluates no Java helpers. */
+    public record AuthoringCatalog(List<MacroContract> macros, List<ComponentImport> componentImports) {
+        public AuthoringCatalog { macros = List.copyOf(macros); componentImports = List.copyOf(componentImports); }
+    }
+
+    public AuthoringCatalog authoringCatalog(String id) {
+        var doc = documentOrNull(requireId(id));
+        if (doc == null) throw new TemplateException("Missing STICK template " + id);
+        var macros=new java.util.TreeMap<>(doc.macros).entrySet().stream().map(entry -> {
+            var macro=entry.getValue();
+            var loc=macro.inputs.loc;
+            return new MacroContract(id,entry.getKey(),loc.line,loc.column,
+                macro.inputs.parameters.stream().map(input -> new ContractInput(input.name, input.fallback == Missing.VALUE)).toList(),
+                macro.variadic);
+        }).toList();
+        var components=new java.util.TreeMap<>(doc.components).entrySet().stream().map(entry -> {
+            var value=entry.getValue();
+            return new ComponentImport(id,entry.getKey(),value.id,value.loc.line,value.loc.column);
+        }).toList();
+        return new AuthoringCatalog(macros,components);
+    }
+
     public record TranslationReference(String attribute,String key,String kind,int line,int column) {}
 
     /** Inspect one source asset, including unexecuted branches; never resolves the model or the resource graph. */

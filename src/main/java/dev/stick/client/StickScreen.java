@@ -190,7 +190,7 @@ final class StickScreen extends Screen {
         }
         if (frameDirty && bundle!=null && lastView!=null) {
             frameDirty=false;
-            try {rebuild(lastView,bundle.style());}
+            try {rebuild(lastView,bundle.style(),inspectionSources);}
             catch (RuntimeException e) {error=compact(e);}
         }
         return viewValid && bundle!=null;
@@ -211,7 +211,7 @@ final class StickScreen extends Screen {
             var helpers=controller.templateExtensions();
             var traced=StickInspector.available()?candidate.templates().renderInspected(definition.template(),model,helpers):null;
             var rendered=traced==null?candidate.templates().render(definition.template(),model,helpers):traced.root();
-            rebuild(rendered,candidate.style());
+            rebuild(rendered,candidate.style(),traced);
             inspectionSources=traced;
             lastView=rendered;
             frameDirty=false;
@@ -268,7 +268,17 @@ final class StickScreen extends Screen {
         error="";
     }
 
-    private void validate(Node node,int[] count,Set<String> explicit) {
+    private void validate(Node node,int[] count,Set<String> explicit,
+                          dev.stick.template.TemplateEngine.InspectedView traced) {
+        try {
+            validateWidget(node,count,explicit);
+        } catch(IllegalArgumentException error) {
+            throw WidgetDiagnostics.at(definition.template(),node,traced==null?null:traced.sourceOf(node),error);
+        }
+        for(var child:node.children()) validate(child,count,explicit,traced);
+    }
+
+    private void validateWidget(Node node,int[] count,Set<String> explicit) {
         if (++count[0] > MAX_NODES) throw new IllegalArgumentException("Screen exceeds " + MAX_NODES + " widgets");
         if (!TAGS.contains(node.tag())) throw new IllegalArgumentException("Unknown widget: "+node.tag());
         if (LEAVES.contains(node.tag()) && !node.children().isEmpty())
@@ -277,29 +287,29 @@ final class StickScreen extends Screen {
         WidgetTextKeys.validate(node.tag(),a,node.text(),!node.children().isEmpty());
         TextWrap.lineLimit(node.tag(),a);
         ScrollBar.enabled(node.tag(),a);
-        if(node.tag().equals("menu-slot") && (menuHost==null || !a.containsKey("bind")))
-            throw new IllegalArgumentException("menu-slot requires a native container and bind name");
+        if(node.tag().equals("menu-slot")) {
+            if(menuHost==null) throw new IllegalArgumentException("menu-slot requires a StickContainerScreen.");
+            WidgetDiagnostics.require(node,"bind",menuHost.slotNames(),"the native menu's slot bindings");
+        }
         var key=a.get("key");
         if(key!=null && (key.isEmpty() || key.length()>160 || !explicit.add(key)))
             throw new IllegalArgumentException("Invalid or duplicate widget key: "+key);
-        if(node.tag().equals("text-field") && !controller.inputs().containsKey(a.getOrDefault("model","")))
-            throw new IllegalArgumentException("No registered writable model: "+a.get("model"));
+        if(node.tag().equals("text-field"))
+            WidgetDiagnostics.require(node,"model",controller.inputs().keySet(),"Controller.inputs");
         if(a.containsKey("submit") && (!node.tag().equals("text-field")
                 || a.get("submit").isBlank() || a.get("submit").length()>160))
             throw new IllegalArgumentException("'submit' on a text field must be an explicit button key");
-        if(node.tag().equals("button") && !controller.actions().containsKey(a.getOrDefault("action","")))
-            throw new IllegalArgumentException("No registered action: "+a.get("action"));
+        if(node.tag().equals("button"))
+            WidgetDiagnostics.require(node,"action",controller.actions().keySet(),"Controller.actions");
         if(node.tag().equals("widget")) {
-            if(!controller.customWidgets().containsKey(a.getOrDefault("type","")))
-                throw new IllegalArgumentException("No registered custom widget: "+a.get("type"));
-            if(a.containsKey("action") && !controller.actions().containsKey(a.get("action")))
-                throw new IllegalArgumentException("No registered custom action: "+a.get("action"));
+            WidgetDiagnostics.require(node,"type",controller.customWidgets().keySet(),"Controller.customWidgets");
+            if(a.containsKey("action"))
+                WidgetDiagnostics.require(node,"action",controller.actions().keySet(),"Controller.actions");
         }
-        for(var child:node.children()) validate(child,count,explicit);
     }
 
-    private void rebuild(Node node, StyleSheet style) {
-        validate(node,new int[]{0},new HashSet<>());
+    private void rebuild(Node node, StyleSheet style, dev.stick.template.TemplateEngine.InspectedView traced) {
+        validate(node,new int[]{0},new HashSet<>(),traced);
         int avail=Math.max(1,width-16);
         var css=style.resolve(List.of(element(node,Set.of())));
         int w=Math.min(avail,Math.max(1,size(css,"width",avail,Math.min(352,avail))));

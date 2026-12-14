@@ -89,6 +89,11 @@ public final class LintChecks {
             </panel>
             """);
         Files.writeString(dependency.resolve("base.stick"),"{% inputs %}<panel/>");
+        Files.writeString(dependency.resolve("macro.stick"),"""
+            {# banner #}
+            {% macro badge(name, role = 'private-role', ...rest) %}<text>{{ name }}</text>{% endmacro %}
+            """);
+        Files.writeString(assets.resolve("host.stick"),"{% component 'sample:card' as registered %}<panel/>");
         var roots=java.util.List.of(root,dep);
         out.reset();
         if(UiLint.contractsJson(roots,new PrintStream(out))!=0) throw new AssertionError(out);
@@ -98,7 +103,11 @@ public final class LintChecks {
         if(a<0 || b<=a || !report.contains("\"contracts\":[") || report.contains("template-only")
                 || report.contains("\"resourceId\":\"sample:valid\"")
                 || !report.contains("{\"name\":\"headline\",\"required\":true},{\"name\":\"accent\",\"required\":false}")
-                || !report.contains("{\"name\":\"body\",\"required\":true,\"line\":4,\"column\":3},{\"name\":\"footer\",\"required\":false,\"line\":5,\"column\":3}"))
+                || !report.contains("{\"name\":\"body\",\"required\":true,\"line\":4,\"column\":3},{\"name\":\"footer\",\"required\":false,\"line\":5,\"column\":3}")
+                || !report.contains("\"macros\":[{\"resourceId\":\"other:macro\",\"name\":\"badge\",\"line\":2,")
+                || !report.contains("\"variadic\":\"rest\",\"parameters\":[{\"name\":\"name\",\"required\":true},{\"name\":\"role\",\"required\":false}]")
+                || !report.contains("\"componentImports\":[{\"resourceId\":\"sample:host\",\"alias\":\"registered\",\"target\":\"sample:card\",\"line\":1,")
+                || report.contains("private-role"))
             throw new AssertionError(report);
         out.reset();
         if(UiLint.contractsJson(java.util.List.of(dep,root),new PrintStream(out))!=0 || !report.equals(out.toString()))

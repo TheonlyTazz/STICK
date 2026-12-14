@@ -55,6 +55,7 @@ tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
  'WindowedCatalogChecks':'dev.stick.client.WindowedCatalogChecks',
  'SubmitChecks':'dev.stick.client.SubmitChecks',
  'WidgetTextChecks':'dev.stick.client.WidgetTextChecks',
+ 'WidgetDiagnosticsChecks':'dev.stick.client.WidgetDiagnosticsChecks',
  'TranslationAuditChecks':'dev.stick.tool.TranslationAuditChecks',
  'TextWrapChecks':'dev.stick.client.TextWrapChecks',
  'RoundedFrameChecks':'dev.stick.client.RoundedFrameChecks',
@@ -73,7 +74,7 @@ tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
 // These are dependency-free executable checks, not JUnit classes.
 tasks.test {
     failOnNoDiscoveredTests = false
-    dependsOn('runTemplateChecks', 'runStyleChecks', 'runAliasChecks', 'runCatalogPagerChecks', 'runDemoResourceChecks', 'runScrollChecks', 'runScrollBarChecks', 'runPageFocusChecks', 'runFocusRequestChecks', 'runWindowGeometryChecks', 'runMenuPlacementChecks', 'runInspectorChecks', 'runWindowedCatalogChecks', 'runSubmitChecks', 'runWidgetTextChecks', 'runTranslationAuditChecks', 'runTextWrapChecks', 'runRoundedFrameChecks', 'runAuroraMotionChecks', 'runMapWidgetChecks', 'runLintChecks', 'runReloadProbeChecks')
+    dependsOn('runTemplateChecks', 'runStyleChecks', 'runAliasChecks', 'runCatalogPagerChecks', 'runDemoResourceChecks', 'runScrollChecks', 'runScrollBarChecks', 'runPageFocusChecks', 'runFocusRequestChecks', 'runWindowGeometryChecks', 'runMenuPlacementChecks', 'runInspectorChecks', 'runWindowedCatalogChecks', 'runSubmitChecks', 'runWidgetTextChecks', 'runWidgetDiagnosticsChecks', 'runTranslationAuditChecks', 'runTextWrapChecks', 'runRoundedFrameChecks', 'runAuroraMotionChecks', 'runMapWidgetChecks', 'runLintChecks', 'runReloadProbeChecks')
 }
 
 
