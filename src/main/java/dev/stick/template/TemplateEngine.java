@@ -4,6 +4,7 @@ import java.io.StringReader;
 import java.math.BigDecimal;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
@@ -95,6 +96,44 @@ public final class TemplateEngine {
      */
     public void validate(String id) {
         validateChain(requireId(id), new ArrayDeque<>(), new HashMap<>(), null, false);
+    }
+
+    public record TranslationReference(String attribute,String key,String kind,int line,int column) {}
+
+    /** Inspect one source asset, including unexecuted branches; never resolves the model or the resource graph. */
+    public static List<TranslationReference> translationReferences(String id,String source) {
+        requireId(id);
+        requireSource(id,source);
+        var tokens=scan(id,source);
+        // Keep a map back to authored positions after Jinja/Twig-style comments and trim controls.
+        int[] lineStarts=new int[source.length()+1];
+        int lineCount=1;
+        for(int i=0;i<source.length();i++) {
+            char c=source.charAt(i);
+            if(c=='\r' && i+1<source.length() && source.charAt(i+1)=='\n') i++;
+            if(c=='\r' || c=='\n') lineStarts[lineCount++]=i+1;
+        }
+        var flat=new StringBuilder(source.length());
+        var positions=new int[source.length()];
+        for(var token:tokens) {
+            int at=lineStarts[token.loc.line-1]+token.loc.column-1;
+            if(token.type==TokenType.RAW) {
+                for(int j=0;j<token.value.length();j++) positions[flat.length()+j]=at+j;
+                flat.append(token.value);
+            } else {
+                positions[flat.length()]=at;
+                flat.append(MARK);
+            }
+        }
+        var refs=new ArrayList<TranslationReference>();
+        for(var hit:TranslationRefs.read(flat.toString(),MARK)) {
+            int at=positions[hit.at()];
+            int line=Arrays.binarySearch(lineStarts,0,lineCount,at);
+            if(line<0) line=-line-2;
+            refs.add(new TranslationReference(hit.attribute(),hit.key(),hit.kind(),
+                    line+1,at-lineStarts[line]+1));
+        }
+        return List.copyOf(refs);
     }
 
     private int validateChain(String id, ArrayDeque<String> stack, Map<String,Integer> validated, Location caller, boolean optional) {
@@ -309,12 +348,16 @@ public final class TemplateEngine {
         return id;
     }
 
-    private Document documentOrNull(String id) {
-        String source = loader.apply(id);
-        if (source == null) return null;
+    private static void requireSource(String id,String source) {
         if (source.length() > MAX_SOURCE) throw new TemplateException("STICK template is too large: " + id);
         if (source.indexOf(MARK) >= 0 || source.indexOf(END) >= 0)
             throw new TemplateException("Reserved interpolation marker in STICK template " + id);
+    }
+
+    private Document documentOrNull(String id) {
+        String source = loader.apply(id);
+        if (source == null) return null;
+        requireSource(id,source);
         Cached previous = cache.get(id);
         if (previous != null && previous.source.equals(source)) return previous.document;
         Document parsed = new TemplateParser(id, source).parse();

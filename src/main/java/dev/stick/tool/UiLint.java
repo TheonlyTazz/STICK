@@ -151,7 +151,7 @@ public final class UiLint {
         out.println("]}");
     }
 
-    private static String json(String text) {
+    static String json(String text) {
         if(text==null) return "null";
         var out=new StringBuilder(text.length()+2).append('"');
         for(int i=0;i<text.length();i++) {

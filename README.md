@@ -164,6 +164,14 @@ A predicate can read the current view model but writes no state. The second para
 
 Add the keys to Minecraft's `assets/mymod/lang/en_us.json` and optional language files. STICK uses the client's language and resource-pack fallbacks; if no translation is present, the authored literal is used. For dynamic text, bind consecutive `text-arg-1` through `text-arg-4` (or `label-arg-*` / `placeholder-arg-*` for those channels). The translation and fallback can use `%s`, numbered placeholders such as `%2$s`, and `%%` for a literal percent. Arguments are inserted once as plain text, so translators can reorder them without changing application data. Malformed translations use the authored fallback. The text body is the fallback for a leaf label or button. On a button with an explicit narration `label`, use `label-key` to translate that label separately. Input values, widget keys, Java actions, and action arguments are never translated. The alias demo includes English and German labels, result counts, and save messages.
 
+### Audit translation coverage without launching Minecraft
+
+```sh
+java -cp stick.jar dev.stick.tool.TranslationAudit de_de path/to/assets [dependency/assets ...]
+```
+
+The versioned JSON report gives a source location and status for each authored `text-key`, `label-key`, and `placeholder-key`. A key can be present in the requested locale, covered only by a supplied `en_us` catalog, or not found in the supplied roots. It scans unexecuted branches as well as active ones. Interpolated keys are marked dynamic, not missing; entity-encoded or invalid literal keys are marked unsupported by the audit. The report never outputs translation text or renders the view model. It only audits the supplied catalogs, not game resources, resource-pack priority, or unused keys. Missing coverage does not change the exit code; malformed catalogs, invalid roots, and exceeded limits fail. No files are modified.
+
 ### Wrap long instructions and translations
 
 ```xml
