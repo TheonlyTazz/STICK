@@ -53,6 +53,11 @@ public final class TemplateEngine {
     private static final Pattern MACRO_IMPORT = Pattern.compile("(['\"])([^'\"]+)\\1\\s+as\\s+(" + NAME.pattern() + ")");
     private static final Pattern MACRO_DECL = Pattern.compile("(" + NAME.pattern() + ")\\s*\\((.*)\\)", Pattern.DOTALL);
     private static final Pattern MACRO_CALL = Pattern.compile("(" + NAME.pattern() + ")\\.(" + NAME.pattern() + ")\\s*\\((.*)\\)", Pattern.DOTALL);
+    private static final Pattern COMPONENT_BIND = Pattern.compile("(['\"])([^'\"]+)\\1\\s+as\\s+([a-z][a-z0-9-]{0,47})");
+    private static final Pattern COMPONENT_ATTRIBUTE = Pattern.compile("(:?[A-Za-z_][A-Za-z_0-9-]{0,63})\\s*=\\s*(['\"])(.*?)\\2", Pattern.DOTALL);
+    private static final Set<String> FORWARDABLE = Set.of("class", "help", "help-key", "narration", "narration-key");
+    private static final String MOUNT_WRAPPER = "_stick_mount";
+    private static final String COMPONENT_WRAPPER = "_stick_component";
     private static final String MACRO_WRAPPER = "_stick_macro";
     private static final Pattern RESOURCE_ARG = Pattern.compile("(['\"])([^'\"]+)\\1(?:\\s+with\\s+(.+))?", Pattern.DOTALL);
 
@@ -95,6 +100,21 @@ public final class TemplateEngine {
                 : inputScope(entry, model, ctx, entry.inputs.loc);
         renderDocument(id, entry, root, ctx);
         return readXml(id, ctx);
+    }
+
+    /** Render one named block (including inherited overrides) as immutable widget siblings, not XML. */
+    public List<Node> renderFragment(String id, String block, Map<String, ?> values) {
+        requireId(id);
+        if (block==null || !NAME.matcher(block).matches()) throw new IllegalArgumentException("Invalid block name");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> model = (Map<String, Object>) copy(Objects.requireNonNull(values), 0, new int[] {0, 0});
+        var ctx = new RenderContext();
+        var entry=documentOrNull(id);
+        var loc=new Location(id,1,1);
+        if (entry==null) throw loc.fail("Missing STICK template " + id);
+        requireSlotFills(entry,Set.of(),loc);
+        var scope=entry.inputs==null ? new Scope(model,null,ctx) : inputScope(entry,model,ctx,entry.inputs.loc);
+        return readWidgets(ctx,loc,() -> renderDocument(id,entry,scope,ctx,new HashMap<>(),block)).nodes;
     }
 
     /**
@@ -156,6 +176,21 @@ public final class TemplateEngine {
             }
         }
         var refs=new ArrayList<TranslationReference>();
+        for (var token : tokens) if (token.type==TokenType.COMPONENT) {
+            var matcher=COMPONENT_ATTRIBUTE.matcher(token.value);
+            while(matcher.find()) {
+                var attr=matcher.group(1);
+                boolean evaluated=attr.startsWith(":");
+                if(evaluated) attr=attr.substring(1);
+                if(!attr.equals("help-key") && !attr.equals("narration-key")) continue;
+                var loc=advanceSource(token.loc,token.value,0,matcher.start(3));
+                var keys=new java.util.LinkedHashSet<String>();
+                var expr=evaluated ? expression(matcher.group(3),loc) : new LiteralText(matcher.group(3));
+                if(knownTranslationKeys(expr,keys,0))
+                    for(var key:keys) refs.add(new TranslationReference(attr,key,"literal",loc.line,loc.column));
+                else refs.add(new TranslationReference(attr,null,"dynamic",loc.line,loc.column));
+            }
+        }
         for(var hit:TranslationRefs.read(flat.toString(),MARK)) {
             int at=positions[hit.at()];
             int line=Arrays.binarySearch(lineStarts,0,lineCount,at);
@@ -217,6 +252,15 @@ public final class TemplateEngine {
                 requireMacroLibrary(imported.id,imported.loc);
                 depth=Math.max(depth,validateChain(imported.id,stack,validated,imported.loc,false));
             }
+            for (var trait : doc.traits) {
+                requireTrait(trait);
+                depth=Math.max(depth,validateChain(trait.id,stack,validated,trait.loc,false));
+            }
+            sharedBlocks(doc);
+            for(var component:doc.components.values()) {
+                var target=componentTarget(component,component.loc);
+                depth=Math.max(depth,validateChain(target.id,stack,validated,component.loc,false));
+            }
             for(var macro:doc.macros.values())
                 depth=Math.max(depth,validateIncludes(macro.body,stack,validated));
             depth=Math.max(depth, validateIncludes(doc.body,stack,validated));
@@ -236,6 +280,13 @@ public final class TemplateEngine {
                     bindMacro(call,macro,null);
                     yield 0;
                 }
+                case ComponentCall call -> {
+                    if (call.name != null) {
+                        var target = componentTarget(call.bindings.get(call.name), call.loc);
+                        checkInputKeys(target, call.props.keySet(), call.loc);
+                    }
+                    yield 0;
+                }
                 case Compose compose -> {
                     Document target = documentOrNull(compose.id);
                     checkComposition(compose, target);
@@ -251,6 +302,7 @@ public final class TemplateEngine {
                     } finally { stack.removeLast(); }
                     yield nextDepth;
                 }
+                case Capture capture -> validateIncludes(capture.body,stack,validated);
                 case Slot slot -> validateIncludes(slot.body,stack,validated);
                 case Block block -> validateIncludes(block.body,stack,validated);
                 case WithScope with -> validateIncludes(with.body,stack,validated);
@@ -281,6 +333,31 @@ public final class TemplateEngine {
         }
         if(depth==0 && !include.optional) throw missingInclude(include);
         return depth;
+    }
+
+    private Document requireTrait(BlockImport ref) {
+        var target=documentOrNull(ref.id);
+        if (target==null || target.inputs!=null || target.parent!=null || !target.macros.isEmpty() || !target.traits.isEmpty()
+                || target.blocks.isEmpty() || target.body.stream().anyMatch(c -> !(c instanceof Block) && !(c instanceof Raw r && r.value.isBlank())))
+            throw ref.loc.fail("Shared block resource " + ref.id + " must contain only top-level blocks and optional component or macro imports");
+        return target;
+    }
+
+    private Map<String,Block> sharedBlocks(Document doc) {
+        var shared=new LinkedHashMap<String,Block>();
+        for (var ref : doc.traits) for (var entry : requireTrait(ref).blocks.entrySet())
+            if (shared.putIfAbsent(entry.getKey(),entry.getValue())!=null)
+                throw ref.loc.fail("Multiple shared resources define block '"+entry.getKey()+"'");
+        return shared;
+    }
+
+    private Document componentTarget(ComponentBinding binding, Location site) {
+        if (binding == null) throw site.fail("Component name is not registered in this template");
+        var target = documentOrNull(binding.id);
+        if (target == null || target.inputs == null)
+            throw site.fail("Component " + binding.id + " must be a standalone fragment with an inputs contract");
+        requireSlotFills(target, Set.of(), site);
+        return target;
     }
 
     private Document requireMacroLibrary(String id,Location site) {
@@ -374,7 +451,11 @@ public final class TemplateEngine {
 
     private record Cached(String source, Document document) {}
     private record Document(String id, List<Chunk> body, String parent, Map<String, Block> blocks, Inputs inputs, Map<String, Slot> slots, List<String> requiredSlots,
-                            Map<String, MacroImport> imports, Map<String, Macro> macros) {}
+                            Map<String, MacroImport> imports, Map<String, Macro> macros, Map<String,ComponentBinding> components, List<BlockImport> traits) {}
+    private record BlockImport(Location loc,String id) {}
+    private record ComponentBinding(Location loc, String id) {}
+    private record ComponentCall(Location loc, String name, Expression choice, Map<String,Expression> props,
+                                 Map<String,Expression> attrs, Map<String,ComponentBinding> bindings) implements Chunk {}
     private record MacroImport(Location loc, String id) {}
     private record Macro(Inputs inputs, List<Chunk> body) {}
     private record MacroArgs(List<Expression> positional, Map<String,Expression> named) {}
@@ -386,7 +467,7 @@ public final class TemplateEngine {
                 null, new Diagnostic(id, line, column, reason));
         }
     }
-    private sealed interface Chunk permits Raw, Value, If, Loop, Include, Block, SetValue, ParentContent, WithScope, Compose, Slot, MacroCall {
+    private sealed interface Chunk permits Raw, Value, If, Loop, Include, Block, SetValue, ParentContent, WithScope, Compose, Slot, MacroCall, ComponentCall, Capture, Mount {
         Location loc();
     }
     private record Raw(Location loc, String value) implements Chunk {}
@@ -397,6 +478,9 @@ public final class TemplateEngine {
     private record Compose(Location loc, String id, Expression with, Map<String, Block> fills) implements Chunk {}
     private record Slot(Location loc, String name, List<Chunk> body, boolean required) implements Chunk {}
     private record MacroCall(Location loc, String library, String name, MacroArgs args) implements Chunk {}
+    private record Capture(Location loc,String name,List<Chunk> body) implements Chunk {}
+    private record Mount(Location loc,Expression value) implements Chunk {}
+    private record WidgetFragment(List<Node> nodes,int count,int depth,int chars) {}
     private record WithScope(Location loc, Expression values, boolean only, List<Chunk> body) implements Chunk {}
     private record SetValue(Location loc, String name, Expression value) implements Chunk {}
     private record Block(Location loc, String name, List<Chunk> body) implements Chunk {}
@@ -526,10 +610,13 @@ public final class TemplateEngine {
     private record SourceSpan(int start, Location origin, boolean raw) {}
 
     private static final class RenderContext {
-        private final StringBuilder output = new StringBuilder();
-        private final List<SourceSpan> spans = new ArrayList<>();
+        private StringBuilder output = new StringBuilder();
+        private List<SourceSpan> spans = new ArrayList<>();
+        private int markupWork;
         private final List<String> values = new ArrayList<>();
-        private final Set<String> macroGuards = new HashSet<>();
+        private Map<String,Map<String,String>> componentGuards = new HashMap<>();
+        private Set<String> macroGuards = new HashSet<>();
+        private Map<String,WidgetFragment> mountGuards = new HashMap<>();
         private final ArrayDeque<String> active = new ArrayDeque<>();
         private int steps;
         private int valueChars;
@@ -558,7 +645,8 @@ public final class TemplateEngine {
             derivedChars += size;
         }
         void append(String text, Location location, boolean raw) {
-            if (output.length() + text.length() > MAX_OUTPUT) throw location.fail("Rendered template exceeds its size limit");
+            if (text.length() > MAX_OUTPUT - markupWork) throw location.fail("Rendered template exceeds its size limit");
+            markupWork += text.length();
             if (text.isEmpty()) return;
             spans.add(new SourceSpan(output.length(), location, raw));
             output.append(text);
@@ -597,6 +685,20 @@ public final class TemplateEngine {
             append(String.valueOf(MARK) + values.size() + END, location, false);
             values.add(text);
         }
+        void mount(WidgetFragment fragment,Location loc) {
+            String guard=String.valueOf(MARK)+values.size()+END;
+            values.add("");
+            mountGuards.put(guard,fragment);
+            append("<"+MOUNT_WRAPPER+" guard=\""+guard+"\"/>",loc,false);
+        }
+
+        void openComponent(Location loc, Map<String,String> attrs) {
+            String guard=String.valueOf(MARK)+values.size()+END;
+            values.add("");
+            componentGuards.put(guard,attrs);
+            append("<"+COMPONENT_WRAPPER+" guard=\""+guard+"\">",loc,false);
+        }
+
         void openMacro(Location loc) {
             String guard=String.valueOf(MARK)+values.size()+END;
             values.add("");
@@ -617,6 +719,11 @@ public final class TemplateEngine {
 
     private void renderDocument(String id, Document known, Scope scope, RenderContext ctx,
                                 Map<String, List<Block>> overrides) {
+        renderDocument(id,known,scope,ctx,overrides,null);
+    }
+
+    private void renderDocument(String id, Document known, Scope scope, RenderContext ctx,
+                                Map<String,List<Block>> overrides,String selectedBlock) {
         int originalDepth = ctx.active.size();
         try {
             for (String current = id; ; ) {
@@ -627,11 +734,26 @@ public final class TemplateEngine {
                 if (!doc.macros.isEmpty()) throw new Location(current,1,1).fail("Macro libraries must be imported, not rendered");
                 if (!current.equals(id) && doc.inputs != null)
                     throw new Location(id,1,1).fail("Cannot extend input-bound fragment " + current);
+                var shared=sharedBlocks(doc);
+                if (doc.parent!=null || selectedBlock!=null)
+                    doc.blocks.forEach((name,block)->{
+                        if (!shared.containsKey(name) || !TemplateParser.onlyWhitespace(block.body))
+                            overrides.computeIfAbsent(name,ignored->new ArrayList<>()).add(block);
+                    });
+                shared.forEach((name,block)->{
+                    if (doc.parent!=null || selectedBlock!=null || !doc.blocks.containsKey(name)
+                            || TemplateParser.onlyWhitespace(doc.blocks.get(name).body))
+                        overrides.computeIfAbsent(name,ignored->new ArrayList<>()).add(block);
+                });
                 if (doc.parent == null) {
-                    renderChunks(doc.body, scope, ctx, overrides, null);
+                    if (selectedBlock==null) renderChunks(doc.body,scope,ctx,overrides,null);
+                    else {
+                        var chain=overrides.get(selectedBlock);
+                        if (chain==null) throw new Location(id,1,1).fail("Unknown fragment block '"+selectedBlock+"'");
+                        renderChunks(chain.getFirst().body,scope,ctx,overrides,new BlockCursor(chain,0));
+                    }
                     return;
                 }
-                doc.blocks.forEach((name,block)->overrides.computeIfAbsent(name,ignored->new ArrayList<>()).add(block));
                 current = doc.parent;
             }
         } finally {
@@ -727,6 +849,17 @@ public final class TemplateEngine {
                         Object assigned=assignment.value.evaluate(scope);
                         locals.put(assignment.name, assigned == Missing.VALUE ? null : assigned);
                     }
+                    case Capture capture -> {
+                        if (locals==null) { locals=new LinkedHashMap<>(); scope=new Scope(locals,inherited,ctx); }
+                        Scope capturedScope=scope;
+                        var fragment=readWidgets(ctx,loc,() -> renderChunks(capture.body,capturedScope,ctx,overrides,cursor));
+                        locals.put(capture.name,fragment);
+                    }
+                    case Mount mount -> {
+                        if (!(mount.value.evaluate(scope) instanceof WidgetFragment fragment))
+                            throw loc.fail("mount expects a captured widget fragment");
+                        ctx.mount(fragment,loc);
+                    }
                     case Value value -> ctx.interpolate(string(value.expression.evaluate(scope), loc), loc);
                     case If branch -> renderChunks(truth(branch.guard.evaluate(scope)) ? branch.yes : branch.no, scope, ctx, overrides, cursor);
                     case Loop loop -> {
@@ -768,6 +901,31 @@ public final class TemplateEngine {
                                             : target.inputs.requiresMap ? null : Map.of(), ctx, loc);
                             renderDocument(target.id, target, bindings, ctx);
                         } else if(!include.optional) throw missingInclude(include);
+                    }
+                    case ComponentCall call -> {
+                        var selected = call.name != null ? call.name : call.choice.evaluate(scope);
+                        if (!(selected instanceof String name))
+                            throw loc.fail("Dynamic component selection must yield a registered name");
+                        var target = componentTarget(call.bindings.get(name),loc);
+                        checkInputKeys(target,call.props.keySet(),loc);
+                        var inputs = new LinkedHashMap<String,Object>();
+                        for (var prop : call.props.entrySet()) {
+                            var value=prop.getValue().evaluate(scope);
+                            if (value!=Missing.VALUE) inputs.put(prop.getKey(),value);
+                        }
+                        var attrs = new LinkedHashMap<String,String>();
+                        for (var attr : call.attrs.entrySet()) {
+                            var value = attr.getValue().evaluate(scope);
+                            if (!nil(value)) {
+                                var text = string(value,loc);
+                                if (text.length() > 1024) throw loc.fail("Component forwarded attribute is too long");
+                                ctx.deriveText(text.length(),loc);
+                                attrs.put(attr.getKey(),text);
+                            }
+                        }
+                        ctx.openComponent(loc,attrs);
+                        renderDocument(target.id,target,inputScope(target,inputs,ctx,loc),ctx);
+                        ctx.append("</"+COMPONENT_WRAPPER+">",loc,false);
                     }
                     case Compose compose -> {
                         Document target = documentOrNull(compose.id);
@@ -853,8 +1011,39 @@ public final class TemplateEngine {
         };
     }
 
+    private static WidgetFragment readWidgets(RenderContext ctx,Location loc,Runnable render) {
+        var original=ctx.output;
+        var spans=ctx.spans;
+        var macros=ctx.macroGuards;
+        var components=ctx.componentGuards;
+        var mounts=ctx.mountGuards;
+        ctx.output=new StringBuilder(); ctx.spans=new ArrayList<>();
+        ctx.macroGuards=new HashSet<>(); ctx.componentGuards=new HashMap<>(); ctx.mountGuards=new HashMap<>();
+        try {
+            ctx.append("<panel>",loc,false);
+            render.run();
+            ctx.append("</panel>",loc,false);
+            var wrapper=readXml(loc.id,ctx);
+            if (!wrapper.text.isBlank()) throw loc.fail("A widget fragment cannot emit loose text");
+            int[] totals={0,0,0};
+            for (var node : wrapper.children) measureFragment(node,1,totals);
+            return new WidgetFragment(wrapper.children,totals[0],totals[1],totals[2]);
+        } finally {
+            ctx.output=original; ctx.spans=spans;
+            ctx.macroGuards=macros; ctx.componentGuards=components; ctx.mountGuards=mounts;
+        }
+    }
+
+    private static void measureFragment(Node node,int depth,int[] totals) {
+        totals[0]++;
+        totals[1]=Math.max(totals[1],depth);
+        totals[2]+=node.text.length();
+        for (var attr : node.attrs.values()) totals[2]+=attr.length();
+        for (var child : node.children) measureFragment(child,depth+1,totals);
+    }
+
     private static Node readXml(String id, RenderContext ctx) {
-        var handler = new TreeHandler(ctx.values,ctx.macroGuards);
+        var handler = new TreeHandler(ctx.values,ctx.macroGuards,ctx.componentGuards,ctx.mountGuards);
         try {
             var factory = SAXParserFactory.newInstance();
             factory.setNamespaceAware(false);
@@ -869,6 +1058,8 @@ public final class TemplateEngine {
             parser.setProperty(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
             parser.parse(new InputSource(new StringReader(ctx.output.toString())), handler);
             if (!handler.macroGuards.isEmpty()) throw new TemplateException("A macro call must occur inside a widget's child content");
+            if (!handler.componentGuards.isEmpty() || !handler.mountGuards.isEmpty())
+                throw new TemplateException("Components and mounts must occur in widget content");
             if (handler.root == null) throw new TemplateException("Template " + id + " must produce one root widget");
             return handler.root;
         } catch (SAXParseException e) {
@@ -895,13 +1086,17 @@ public final class TemplateEngine {
     private static final class TreeHandler extends DefaultHandler {
         private final List<String> values;
         private final Set<String> macroGuards;
+        private final Map<String,Map<String,String>> componentGuards;
+        private final Map<String,WidgetFragment> mountGuards;
         private final ArrayDeque<TreeFrame> stack = new ArrayDeque<>();
         private Node root;
         private int nodes;
         private int decodedChars;
         private Locator locator;
-        TreeHandler(List<String> values,Set<String> macroGuards) {
+        TreeHandler(List<String> values,Set<String> macroGuards,Map<String,Map<String,String>> componentGuards,Map<String,WidgetFragment> mountGuards) {
             this.values = values;
+            this.componentGuards = new HashMap<>(componentGuards);
+            this.mountGuards = new HashMap<>(mountGuards);
             this.macroGuards = macroGuards.isEmpty() ? Collections.emptySet() : new HashSet<>(macroGuards);
         }
 
@@ -914,6 +1109,24 @@ public final class TemplateEngine {
         @Override
         public void startElement(String uri, String localName, String qName, Attributes attributes) throws SAXException {
             if (stack.size() >= MAX_DEPTH || ++nodes > MAX_XML_NODES) throw new SAXException("Widget tree exceeds its depth or node limit");
+            if (qName.equals(MOUNT_WRAPPER)) {
+                var fragment=attributes.getLength()==1?mountGuards.remove(attributes.getValue("guard")):null;
+                if (fragment==null || stack.isEmpty() || stack.peekLast().tag.equals(MOUNT_WRAPPER))
+                    throw new SAXException("A mount must occur in a widget's child content");
+                if ((nodes+=fragment.count)>MAX_XML_NODES || stack.size()+fragment.depth>MAX_DEPTH
+                    || (decodedChars+=fragment.chars)>MAX_OUTPUT)
+                    throw new SAXException("Mounted widgets exceed the tree limit");
+                stack.addLast(new TreeFrame(qName,Map.of(),new ArrayList<>(fragment.nodes),new StringBuilder()));
+                return;
+            }
+            if (!stack.isEmpty() && stack.peekLast().tag.equals(MOUNT_WRAPPER))
+                throw new SAXException("Invalid mount content");
+            if (qName.equals(COMPONENT_WRAPPER)) {
+                Map<String,String> attrs = attributes.getLength() == 1 ? componentGuards.remove(attributes.getValue("guard")) : null;
+                if (attrs == null) throw new SAXException("Invalid component expansion");
+                stack.addLast(new TreeFrame(qName,attrs,new ArrayList<>(),new StringBuilder()));
+                return;
+            }
             if (qName.equals(MACRO_WRAPPER)) {
                 if(stack.isEmpty() || attributes.getLength()!=1 || !macroGuards.remove(attributes.getValue("guard")))
                     throw new SAXException("A macro call must occur inside a widget's child content");
@@ -938,13 +1151,38 @@ public final class TemplateEngine {
         @Override
         public void endElement(String uri, String localName, String qName) throws SAXException {
             TreeFrame frame = stack.removeLast();
+            if (frame.tag.equals(MOUNT_WRAPPER)) {
+                if (!frame.text.isEmpty()) throw new SAXException("Invalid mount content");
+                stack.peekLast().children.addAll(frame.children);
+                return;
+            }
             if(frame.tag.equals(MACRO_WRAPPER)) {
                 if(!decode(frame.text.toString()).isBlank())
                     throw new SAXException("A macro must emit widgets, not loose text");
                 stack.peekLast().children.addAll(frame.children);
                 return;
             }
-            Node node = new Node(frame.tag, frame.attrs, frame.children, decode(frame.text.toString().strip()));
+            Node node;
+            if (frame.tag.equals(COMPONENT_WRAPPER)) {
+                if (frame.children.size()!=1 || !decode(frame.text.toString()).isBlank())
+                    throw new SAXException("A component must emit exactly one root widget and no loose text");
+                var original = frame.children.getFirst();
+                var attrs = new LinkedHashMap<>(original.attrs);
+                frame.attrs.forEach((key,value) -> {
+                    if (key.equals("class")) {
+                        var tokens = new java.util.LinkedHashSet<String>();
+                        for (String token : (attrs.getOrDefault("class","")+" "+value).split("\\s+"))
+                            if (!token.isEmpty()) tokens.add(token);
+                        attrs.put("class",String.join(" ",tokens));
+                    } else {
+                        // Translatable and literal forms are mutually exclusive.
+                        attrs.remove(key.endsWith("-key") ? key.substring(0,key.length()-4) : key+"-key");
+                        attrs.put(key,value);
+                    }
+                });
+                if (attrs.size()>64) throw new SAXException("Component widget has too many attributes");
+                node = new Node(original.tag,attrs,original.children,original.text);
+            } else node = new Node(frame.tag, frame.attrs, frame.children, decode(frame.text.toString().strip()));
             if (stack.isEmpty()) root = node;
             else stack.peekLast().children.add(node);
         }
@@ -972,7 +1210,7 @@ public final class TemplateEngine {
     }
     private record TreeFrame(String tag, Map<String, String> attrs, List<Node> children, StringBuilder text) {}
 
-    private enum TokenType { RAW, VALUE, TAG }
+    private enum TokenType { RAW, VALUE, TAG, COMPONENT }
     private record Token(TokenType type, Location loc, String value, Location valueLoc) {
         Token(TokenType type, Location loc, String value) { this(type, loc, value, loc); }
         String command() {
@@ -999,6 +1237,8 @@ public final class TemplateEngine {
         private final Map<String,Slot> slots = new LinkedHashMap<>();
         private final Map<String,MacroImport> imports = new LinkedHashMap<>();
         private final Map<String,Macro> macros = new LinkedHashMap<>();
+        private final Map<String,ComponentBinding> components = new LinkedHashMap<>();
+        private final List<BlockImport> traits = new ArrayList<>();
         private boolean insideMacro;
         private String parent;
         private Inputs inputs;
@@ -1024,7 +1264,7 @@ public final class TemplateEngine {
                 throw new Location(id,1,1).fail("A macro library may contain only imports and macro declarations");
             return new Document(id, List.copyOf(body), parent, Map.copyOf(blocks), inputs, Collections.unmodifiableMap(new LinkedHashMap<>(slots)),
                 slots.values().stream().filter(Slot::required).map(Slot::name).toList(),
-                Collections.unmodifiableMap(new LinkedHashMap<>(imports)), Collections.unmodifiableMap(new LinkedHashMap<>(macros)));
+                Collections.unmodifiableMap(new LinkedHashMap<>(imports)), Collections.unmodifiableMap(new LinkedHashMap<>(macros)), Map.copyOf(components), List.copyOf(traits));
         }
 
         private List<Chunk> sequence(int depth) {
@@ -1034,6 +1274,7 @@ public final class TemplateEngine {
                 Token t = tokens.get(index++);
                 switch (t.type) {
                     case RAW -> body.add(new Raw(t.loc, t.value));
+                    case COMPONENT -> body.add(componentCall(t));
                     case VALUE -> {
                         if(PARENT_CALL.matcher(t.value).matches()) {
                             if(parent==null || blockLevel==0 || slotOrFillLevel!=0)
@@ -1065,6 +1306,29 @@ public final class TemplateEngine {
                                 if(imports.size()>=16) throw t.loc.fail("A template supports at most 16 imports");
                                 if(imports.putIfAbsent(m.group(3),new MacroImport(t.loc,resource(m.group(2),t.loc)))!=null)
                                     throw t.loc.fail("Duplicate macro import '" + m.group(3) + "'");
+                            }
+                            case "use" -> {
+                                var match=RESOURCE_ARG.matcher(args);
+                                if (depth!=0 || !onlyWhitespace(body) || !match.matches() || match.group(3)!=null)
+                                    throw t.loc.fail("Expected: top-level use 'namespace:block-library' before markup");
+                                if (traits.size()>=8) throw t.loc.fail("A template supports at most eight shared block resources");
+                                traits.add(new BlockImport(t.loc,resource(match.group(2),t.loc)));
+                            }
+                            case "capture" -> {
+                                if (!NAME.matcher(args).matches() || RESERVED_BINDINGS.contains(args))
+                                    throw t.loc.fail("Expected: capture variableName");
+                                var inner=sequence(depth+1);
+                                closer("endcapture",t.loc);
+                                body.add(new Capture(t.loc,args,inner));
+                            }
+                            case "mount" -> body.add(new Mount(t.loc,expression(args,t.argumentLoc(0))));
+                            case "component" -> {
+                                var match=COMPONENT_BIND.matcher(args);
+                                if (depth!=0 || !onlyWhitespace(body) || !match.matches() || match.group(3).equals("component"))
+                                    throw t.loc.fail("Expected: top-level component 'namespace:path' as lowercase-name before markup");
+                                if (components.size()>=16) throw t.loc.fail("A template supports at most 16 component bindings");
+                                if (components.putIfAbsent(match.group(3),new ComponentBinding(t.loc,resource(match.group(2),t.loc)))!=null)
+                                    throw t.loc.fail("Duplicate component binding '" + match.group(3) + "'");
                             }
                             case "macro" -> {
                                 var m=MACRO_DECL.matcher(args);
@@ -1157,7 +1421,7 @@ public final class TemplateEngine {
                                 if (blocks.putIfAbsent(args, block) != null) throw t.loc.fail("Duplicate block '" + args + "'");
                                 body.add(block);
                             }
-                            case "else", "elseif", "endif", "endfor", "endblock", "endwith", "endfill", "endslot", "endmacro" -> {
+                            case "else", "elseif", "endif", "endfor", "endblock", "endwith", "endfill", "endslot", "endmacro", "endcapture" -> {
                                 index--;
                                 return List.copyOf(body);
                             }
@@ -1167,6 +1431,54 @@ public final class TemplateEngine {
                 }
             }
             return List.copyOf(body);
+        }
+
+        private ComponentCall componentCall(Token t) {
+            String tag=t.value;
+            int end=tag.length()-2, i=7;
+            while (i<end && !Character.isWhitespace(tag.charAt(i))) i++;
+            String name=tag.substring(7,i);
+            boolean dynamic=name.equals("component");
+            if (!dynamic && !components.containsKey(name))
+                throw t.loc.fail("Unknown component '" + name + "'");
+            if (components.isEmpty()) throw t.loc.fail("No component names are registered");
+            Expression choice=null;
+            var props=new LinkedHashMap<String,Expression>();
+            var attrs=new LinkedHashMap<String,Expression>();
+            var matcher=COMPONENT_ATTRIBUTE.matcher(tag);
+            while(i<end) {
+                if (!Character.isWhitespace(tag.charAt(i))) throw t.loc.fail("Separate component attributes with whitespace");
+                while (i<end && Character.isWhitespace(tag.charAt(i))) i++;
+                if (i==end) break;
+                matcher.region(i,end);
+                if (!matcher.lookingAt()) throw t.loc.fail("Component attributes require quoted values");
+                String attr=matcher.group(1);
+                boolean evaluated=attr.startsWith(":");
+                if (evaluated) attr=attr.substring(1);
+                String value=matcher.group(3);
+                var valueLoc=advanceSource(t.loc,tag,0,matcher.start(3));
+                Expression expr=evaluated ? expression(value,valueLoc) : new LiteralText(value);
+                if (attr.equals("is") && dynamic) {
+                    if (choice!=null) throw valueLoc.fail("Duplicate dynamic component selector");
+                    choice=expr;
+                } else {
+                    var dest=FORWARDABLE.contains(attr) ? attrs : props;
+                    if (dest.putIfAbsent(attr,expr)!=null) throw valueLoc.fail("Duplicate component attribute '"+attr+"'");
+                    if (props.size()>16) throw t.loc.fail("A component supports at most 16 props");
+                    String alternate=attr.endsWith("-key") ? attr.substring(0,attr.length()-4) : attr+"-key";
+                    if (dest==attrs && attrs.containsKey(alternate))
+                        throw valueLoc.fail("Use only one literal or translated form for '"+attr+"'");
+                }
+                i=matcher.end();
+            }
+            if (dynamic && choice==null) throw t.loc.fail("Dynamic component requires an is or :is selector");
+            if (choice instanceof LiteralText text) {
+                name=text.value;
+                if (!components.containsKey(name)) throw t.loc.fail("Unknown component '"+name+"'");
+                dynamic=false;
+            }
+            return new ComponentCall(t.loc,dynamic?null:name,choice,Collections.unmodifiableMap(props),
+                Collections.unmodifiableMap(attrs),Map.copyOf(components));
         }
 
         private static boolean onlyWhitespace(List<Chunk> body) {
@@ -1256,12 +1568,18 @@ public final class TemplateEngine {
         List<Token> tokens = new ArrayList<>();
         int i = 0, line = 1, column = 1;
         char trimRight = 0;
+        var xml = new ComponentMarkup();
         while (i < source.length()) {
             Location location = new Location(id, line, column);
             int start = i;
             char sigil = delimiter(source, i);
-            if (sigil == 0) {
-                do { i++; } while (i < source.length() && delimiter(source, i) == 0);
+            if (xml.componentAt(source,i)) {
+                i = componentEnd(source,i,location);
+                tokens.add(new Token(TokenType.COMPONENT,location,source.substring(start,i)));
+                trimRight=0;
+            } else if (sigil == 0) {
+                do { xml.consume(source,i++); }
+                while (i < source.length() && delimiter(source, i) == 0 && !xml.componentAt(source,i));
                 int content = start;
                 while (content < i && removable(source.charAt(content),trimRight)) content++;
                 trimRight = 0;
@@ -1309,6 +1627,45 @@ public final class TemplateEngine {
             if (tokens.size() > 8192) throw location.fail("Template exceeds its token limit");
         }
         return List.copyOf(tokens);
+    }
+
+    private static int componentEnd(String source,int start,Location loc) {
+        char quote=0;
+        for (int i=start+7;i<source.length() && i-start<=8192;i++) {
+            char ch=source.charAt(i);
+            if (quote!=0) { if (ch==quote) quote=0; }
+            else if (ch=='\'' || ch=='"') quote=ch;
+            else if (ch=='>') {
+                if (source.charAt(i-1)!='/') throw loc.fail("Component tags must be self-closing");
+                return i+1;
+            } else if (ch=='<') throw loc.fail("Unclosed component tag");
+        }
+        throw loc.fail("Unclosed or oversized component tag");
+    }
+
+    // Only scan component calls in authored element content, never in quoted attributes, comments or CDATA.
+    private static final class ComponentMarkup {
+        private boolean inside;
+        private char quote;
+        private int opaqueUntil;
+        boolean componentAt(String source,int i) {
+            return !inside && i>=opaqueUntil && source.startsWith("<stick:",i);
+        }
+        void consume(String source,int i) {
+            if (i<opaqueUntil) return;
+            char ch=source.charAt(i);
+            if (!inside) {
+                if (ch!='<') return;
+                String close = source.startsWith("<!--",i) ? "-->" : source.startsWith("<![CDATA[",i) ? "]]>" : null;
+                if (close!=null) {
+                    int end=source.indexOf(close,i+4);
+                    opaqueUntil=end<0?source.length():end+close.length();
+                } else inside=true;
+            } else if (quote!=0) {
+                if (ch==quote) quote=0;
+            } else if (ch=='\'' || ch=='"') quote=ch;
+            else if (ch=='>') inside=false;
+        }
     }
 
     private static Location advanceSource(Location origin,String source,int start,int end) {

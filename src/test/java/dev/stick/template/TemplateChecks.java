@@ -28,6 +28,8 @@ public final class TemplateChecks {
         namedSlotComposition();
         requiredSlotContracts();
         importedMacros();
+        declarativeComponents();
+        widgetFragments();
         declaredFragmentDefaults();
         lintFragmentInputKeys();
         optionalIncludes();
@@ -56,6 +58,72 @@ public final class TemplateChecks {
         budgetValidation();
         reloadAndParallelReaders();
         System.out.println("STICK TemplateChecks: " + covered + " checks passed");
+    }
+
+    private static void declarativeComponents() {
+        var assets = new HashMap<>(Map.of(
+            "stick:action", "{% inputs key, handler, caption, disabled = false %}<button class='base pill' key='{{ key }}' action='{{ handler }}' help-key='stick.base' disabled='{{ disabled }}'>{{ caption }}</button>",
+            "stick:layout", """
+                {% component 'stick:action' as button %}
+                <panel><!-- <stick:nonexistent/> --><stick:button key="open" handler="settings" :caption="title" class="pill primary" help="Open safely"/>
+                <stick:component :is="kind" key="save" handler="apply" caption="Save" :disabled="locked"/></panel>
+                """,
+            "stick:root", "{% component 'stick:action' as button %}<stick:button key='root' handler='save' caption='Apply'/>",
+            "stick:wrong", "{% component 'stick:action' as button %}<panel>{% if false %}<stick:button wrong='x'/>{% endif %}</panel>",
+            "stick:shape", "{% component 'stick:multi' as button %}<panel><stick:button/></panel>",
+            "stick:multi", "{% inputs %}<text>A</text><text>B</text>",
+            "stick:slot", "{% inputs %}<panel>{% slot body required %}{% endslot %}</panel>",
+            "stick:required", "{% component 'stick:slot' as card %}<stick:card/>"
+        ));
+        var engine=new TemplateEngine(assets::get);
+        var unsafe="<button action='cheat'/>&";
+        var data=Map.of("title",unsafe,"kind","button","locked",true);
+        engine.validate("stick:layout");
+        var nodes=engine.render("stick:layout",data).children();
+        equal(List.of("button","button"),nodes.stream().map(Node::tag).toList());
+        equal(unsafe,nodes.getFirst().text());
+        equal("base pill primary",nodes.getFirst().attrs().get("class"));
+        equal("Open safely",nodes.getFirst().attrs().get("help"));
+        equal(false,nodes.getFirst().attrs().containsKey("help-key"));
+        equal("settings",nodes.getFirst().attrs().get("action"));
+        equal("apply",nodes.getLast().attrs().get("action"));
+        equal("true",nodes.getLast().attrs().get("disabled"));
+        equal("button",engine.render("stick:root",Map.of()).tag());
+        rejects("not registered", () -> engine.render("stick:layout",Map.of("title","x","kind","stick:action")));
+        rejects("missing input 'caption'", () -> engine.render("stick:layout",Map.of("kind","button")));
+        rejects("missing input", () -> engine.validate("stick:wrong"));
+        rejects("exactly one root", () -> engine.render("stick:shape",Map.of()));
+        rejects("requires a fill", () -> engine.validate("stick:required"));
+        rejects("self-closing", () -> new TemplateEngine(id->"<panel><stick:button></stick:button></panel>").validate("stick:bad"));
+        rejects("Duplicate component attribute", () -> new TemplateEngine(id->"{% component 'stick:action' as button %}<stick:button key='one' :key='two'/>").validate("stick:bad"));
+        rejects("Invalid component expansion", () -> new TemplateEngine(id->"<_stick_component guard='fake'><text>x</text></_stick_component>").render("stick:bad",Map.of()));
+        equal("stick.open",TemplateEngine.translationReferences("stick:test","<stick:button help-key='stick.open' />").getFirst().key());
+        assets.put("stick:action", assets.get("stick:action").replace("base pill","new-base"));
+        equal("new-base pill primary",engine.render("stick:layout",data).children().getFirst().attrs().get("class"));
+    }
+
+    private static void widgetFragments() {
+        var engine=new TemplateEngine(Map.of(
+            "stick:base","{% use 'stick:traits' %}<panel><text>Shell only</text>{% block badge %}{% endblock %}</panel>",
+            "stick:traits","{% block badge %}<text>Shared badge</text>{% endblock %}",
+            "stick:child","{% extends 'stick:base' %}{% block badge %}<text>Child badge</text>{{ parent() }}{% endblock %}",
+            "stick:capture","{% import 'stick:macros' as ui %}<panel>{% capture piece %}{{ ui.label(title) }}<text>Peer</text>{% endcapture %}{% mount piece %}{% mount piece %}</panel>",
+            "stick:macros","{% macro label(title) %}<text>{{ title }}</text>{% endmacro %}",
+            "stick:text","<panel>{% capture piece %}Loose text{% endcapture %}{% mount piece %}</panel>",
+            "stick:forged","<panel>{% mount piece %}</panel>",
+            "stick:cycle","{% use 'stick:cycle' %}{% block loops %}<text>x</text>{% endblock %}"
+        )::get);
+        equal(List.of("Shell only","Shared badge"),engine.render("stick:base",Map.of()).children().stream().map(Node::text).toList());
+        equal(List.of("Child badge","Shared badge"),engine.renderFragment("stick:child","badge",Map.of()).stream().map(Node::text).toList());
+        equal(List.of("Shared badge"),engine.renderFragment("stick:base","badge",Map.of()).stream().map(Node::text).toList());
+        failImmutable(()->engine.renderFragment("stick:child","badge",Map.of()).clear());
+        rejects("Unknown fragment block",()->engine.renderFragment("stick:child","lost",Map.of()));
+        var title="<text>literal & safe</text>";
+        equal(List.of(title,"Peer",title,"Peer"),engine.render("stick:capture",Map.of("title",title)).children().stream().map(Node::text).toList());
+        rejects("loose text",()->engine.render("stick:text",Map.of()));
+        rejects("expects a captured widget fragment",()->engine.render("stick:forged",Map.of("piece",List.of("fake"))));
+        rejects("only top-level blocks",()->engine.validate("stick:cycle"));
+        rejects("Mounted widgets exceed",()->new TemplateEngine(id->"<panel>{% capture x %}<text>one</text>{% endcapture %}{% for k in keys %}{% mount x %}{% endfor %}</panel>").render("stick:test",Map.of("keys",Collections.nCopies(3000,"x"))));
     }
 
     private static void syntaxAndLayout() {
