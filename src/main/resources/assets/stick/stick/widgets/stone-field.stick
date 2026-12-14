@@ -1,0 +1,8 @@
+{% inputs key, model, label, value, placeholder = '', error = '', submit = '', length = 30 %}
+<column class="stone-field">
+  <text wrap="true" max-lines="2">{{ label }}</text>
+  <text-field key="{{ key }}" model="{{ model }}" label="{{ label }}" value="{{ value }}"
+              placeholder="{{ placeholder }}" field-error="{{ error }}" max-length="{{ length }}"
+              {% if submit %}submit="{{ submit }}"{% endif %} />
+  <text class="stone-error" wrap="true" max-lines="2" reserve-lines="2">{{ error }}</text>
+</column>

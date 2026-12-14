@@ -71,7 +71,24 @@ public final class DemoResourceChecks {
         assertValue(find(idsOff,"toggle-ids").attrs().get("checked").equals("false"),"controller can uncheck the native toggle");
         assertValue(find(idsOff,"toggle-ids").text().equals("IDs: off") && !contains(idsOff,"minecraft:enchanted_golden_apple"),"IDs disappear, not the item");
         assertValue(find(idsOff,"minecraft:enchanted_golden_apple")!=null,"toggle preserves row key and position");
-        System.out.println("STICK: 33 bundled demo asset checks passed");
+        var stone=engine.render("stick:demo/stone",Map.of(
+            "caption","Lantern","draft","<night>","error","Try again","canSave",false));
+        var field=find(stone,"name");
+        assertValue(field.attrs().get("label").equals("Display name"),"Stone labels native input");
+        assertValue(field.attrs().get("value").equals("<night>"),"Stone passes text without creating markup");
+        assertValue(field.attrs().get("field-error").equals("Try again"),"Stone conveys errors to native narration");
+        assertValue(field.attrs().get("submit").equals("save"),"Stone uses explicit enter target");
+        assertValue(find(stone,"save").attrs().get("disabled").equals("true"),"Stone gates primary action");
+        var palette=StyleSheet.parse(read("stick:themes/stone",".css"));
+        var root=new StyleSheet.Element("panel","",Set.of("stone"),Set.of());
+        var disabled=new StyleSheet.Element("button","",Set.of("stone-primary"),Set.of("disabled","hover"));
+        assertValue(palette.resolve(List.of(root,disabled)).get("background-color").equals("#b7b7b7"),
+            "Stone disabled treatment wins over primary hover");
+        var invalid=new StyleSheet.Element("text-field","",Set.of(),Set.of("invalid","focus"));
+        assertValue(palette.resolve(List.of(root,invalid)).get("border-color").equals("#ac4635"),
+            "Stone focused field retains validation emphasis");
+        assertValue(!palette.resolve(List.of(disabled)).containsKey("background-color"),"Stone does not leak to other screens");
+        System.out.println("STICK: 41 bundled demo asset checks passed");
     }
     private static String read(String id,String suffix){
         var parts=id.split(":");

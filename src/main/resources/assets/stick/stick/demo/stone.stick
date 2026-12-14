@@ -1,0 +1,14 @@
+{% component 'stick:widgets/stone-button' as action %}
+{% component 'stick:widgets/stone-field' as field %}
+<panel class="stone">
+  <column class="stone-inset">
+    <text>Lantern label</text>
+    <text class="stone-muted" wrap="true" max-lines="2">{{ caption }}</text>
+  </column>
+  <stick:field key="name" model="name" label="Display name" :value="draft"
+               placeholder="Type a name" :error="error" submit="save" />
+  <row class="stone-actions">
+    <stick:action key="reset" handler="reset" caption="Reset" />
+    <stick:action key="save" handler="apply" caption="Apply label" :primary="true" :disabled="not canSave" />
+  </row>
+</panel>

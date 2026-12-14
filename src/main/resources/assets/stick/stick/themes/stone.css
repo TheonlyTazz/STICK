@@ -1,0 +1,28 @@
+/* Stone v1: opt in through the stylesheet asset and a .stone root. */
+.stone {
+  width: 204px; padding: 8px; gap: 6px;
+  color: #252525; background-color: #c6c6c6;
+  backdrop-color: #11111166; border: 1px solid #5b5b5b;
+}
+.stone text, .stone button { color: #252525; text-shadow: none; }
+.stone .stone-inset { padding: 5px; gap: 4px; background-color: #d7d3c8; border: 1px solid #827d70; }
+.stone .stone-muted { color: #47443b; }
+.stone .stone-actions { gap: 5px; }
+.stone .stone-field { gap: 3px; }
+.stone .stone-error { color: #752b24; }
+.stone text-field {
+  height: 20px; color: #ffffff; background-color: #3b3b3b; border: 1px solid #202020;
+}
+.stone text-field:focus { border-color: #537846; }
+.stone text-field:invalid, .stone text-field:invalid:focus { border-color: #ac4635; }
+.stone text-field:disabled { background-color: #555555; }
+.stone button { height: 20px; background-color: #e0e0e0; border: 1px solid #5b5b5b; }
+.stone button:hover { background-color: #f3f3f3; }
+.stone button:focus, .stone button:hover:focus { border-color: #385331; }
+.stone button.stone-primary { color: #1c3119; background-color: #b6ca96; }
+.stone button.stone-primary:hover { background-color: #c8d9ad; }
+.stone button:checked { background-color: #d3ddc4; }
+.stone button:disabled, .stone button:disabled:hover {
+  color: #494949; background-color: #b7b7b7; border-color: #777777;
+}
+.stone menu-slot { width: 18px; height: 18px; background-color: #909090; border: 1px solid #575757; }
