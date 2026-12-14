@@ -143,7 +143,7 @@ For other mods, pass dependency asset roots with `-PstickDependencyAssets=<paths
 {% endfor %}
 ```
 
-A predicate can read the current view model but writes no state. The second parameter, when used, is the source map key or zero-based source list index. Map keys and order are retained; lists are compacted. Loop counters reflect the filtered results. Only `filter()` accepts these local arrows, and every evaluated entry is charged to the render budget.
+A predicate can read the current view model but writes no state. The second parameter, when used, is the source map key or zero-based source list index. Map keys and order are retained; lists are compacted. Loop counters reflect the filtered results. Use `map()` with the same arrow syntax to derive a presentation value for every entry, without changing its map key or list position. For example, `shelves | filter(s => s.blocked) | map(s => s.label) | join(", ")` produces a blocked-shelf summary. An absent mapping result becomes an explicit null; it does not remove a row. These arrows exist only inside `filter()` and `map()`, and every evaluated entry is charged to the render budget.
 
 ## SCSS and live edits
 

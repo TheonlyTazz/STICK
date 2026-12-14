@@ -41,6 +41,7 @@ public final class TemplateChecks {
         joinedText();
         replaceText();
         filterCollections();
+        mapCollections();
         whitespaceControl();
         interpolationIsData();
         resourceValidation();
@@ -358,13 +359,32 @@ public final class TemplateChecks {
         equal("0",expressionText("[] | filter(x => 1 | slice(0)) | length",model));
         equal("true",expressionText("{} | filter(x => true) is iterable",model));
         rejects("'filter' expects a list or a map",()->expressionText("'shelf' | filter(x => true)",model));
-        rejects("non-reserved filter parameter",()->expressionText("[1] | filter(loop => true)",model));
+        rejects("non-reserved collection parameter",()->expressionText("[1] | filter(loop => true)",model));
         rejects("different names",()->expressionText("[1] | filter((x,x) => true)",model));
         rejects("Expected '=>'",()->expressionText("[1] | filter(x = x)",model));
         rejects("Unexpected expression token '=>'",()->expressionText("item => item",model));
         var input=java.util.Collections.nCopies(300,1);
         rejects("evaluation limit",()->expressionText("values | filter(x => (values | filter(y => false)) is not empty) | length",Map.of("values",input)));
         rejects("derived collection limit",()->expressionText("values | filter(x => (values | filter(y => true)) is not empty) | length",Map.of("values",input)));
+    }
+
+    private static void mapCollections() {
+        var model=Map.<String,Object>of("fallback","external","x","unchanged");
+        equal("OAK, ASH",expressionText("['oak','ash'] | map(x => x | upper) | join(', ')",model));
+        equal("0, 1",expressionText("['oak','ash'] | map((x,i) => i) | join(', ')",model));
+        equal("oak, ash",expressionText("{oak:3, ash:5} | map((value,key) => key) | join(', ')",model));
+        equal("oak, ash",expressionText("{oak:3, ash:5} | map(x => null) | keys | join(', ')",model));
+        equal("external",expressionText("['oak'] | map((x) => fallback) | first",model));
+        equal("unchanged",expressionText("([1] | map(x => 2) | first) == 2 ? x : 'wrong'",model));
+        equal("true",expressionText("([1] | map(x => unknown))[0] === null",model));
+        equal("true",expressionText("({oak:1} | map(x => null)).oak === null",model));
+        equal("B, C",expressionText("['a','b','c'] | filter(v => v != 'a') | map(v => v | upper) | join(', ')",model));
+        equal("<OAK & ASH>",expressionText("['<oak & ash>'] | map(x => x | upper) | first",model));
+        equal("0",expressionText("[] | map(x => 1 | slice(0)) | length",model));
+        rejects("'map' expects a list or a map",()->expressionText("'wood' | map(x => x)",model));
+        rejects("different names",()->expressionText("[1] | map((x,x) => x)",model));
+        var input=java.util.Collections.nCopies(300,1);
+        rejects("derived collection limit",()->expressionText("values | map(x => values | map(y => y)) | length",Map.of("values",input)));
     }
 
     private static void replaceText() {

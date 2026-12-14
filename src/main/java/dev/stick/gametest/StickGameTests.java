@@ -134,6 +134,8 @@ public final class StickGameTests {
 
         var filtered = engine.render("stick:keyed", Map.of(
                 "choices", choices, "shown", List.of("minecraft:amethyst_block", "minecraft:diamond")));
+        test.assertTrue(filtered.children().stream().anyMatch(n -> "shown-labels".equals(n.attrs().get("key"))
+                && n.text().equals("minecraft:amethyst_block")), "Mapped data uses the real filtered registry key");
         var filteredRows = filtered.children().stream().filter(n -> n.tag().equals("button")).toList();
         test.assertValueEqual(filteredRows.stream().map(n -> n.attrs().get("key")).toList(),
                 List.of("minecraft:amethyst_block"), "Template filtering retains the registry key and cannot invent an entry");

@@ -1173,10 +1173,11 @@ public final class TemplateEngine {
                         Object value = base.evaluate(s);
                         return nil(value) ? fallback.evaluate(s) : value;
                     };
-                } else if (name.text.equals("filter")) {
-                    var arrow=filterArrow();
+                } else if (name.text.equals("filter") || name.text.equals("map")) {
+                    var arrow=collectionArrow();
+                    boolean mapping=name.text.equals("map");
                     Location source=advanceSource(loc,input,0,name.offset);
-                    e=scope->filterCollection(base.evaluate(scope),arrow,scope,source);
+                    e=scope->transformCollection(base.evaluate(scope),arrow,mapping,scope,source);
                 } else if (name.text.equals("merge")) {
                     need("(");
                     Expression right = conditional();
@@ -1219,27 +1220,29 @@ public final class TemplateEngine {
             return e;
         }
 
-        private FilterArrow filterArrow() {
+        private CollectionArrow collectionArrow() {
             need("(");
-            boolean pair=accept("(");
+            boolean grouped=accept("(");
             var value=arrowParameter();
             String key=null;
-            if(pair) {
-                need(",");
-                key=arrowParameter();
-                if(key.equals(value)) throw error(head().offset,"Filter parameters must have different names");
+            if(grouped) {
+                if(accept(",")) {
+                    var keyToken=head();
+                    key=arrowParameter();
+                    if(key.equals(value)) throw error(keyToken.offset,"Collection arrow parameters must have different names");
+                }
                 need(")");
             }
             need("=>");
-            var predicate=conditional();
+            var body=conditional();
             need(")");
-            return new FilterArrow(value,key,predicate);
+            return new CollectionArrow(value,key,body);
         }
 
         private String arrowParameter() {
             var name=head();
             if(name.kind!=ExprKind.WORD || RESERVED_BINDINGS.contains(name.text))
-                throw error(name.offset,"Expected a non-reserved filter parameter");
+                throw error(name.offset,"Expected a non-reserved collection parameter");
             index++;
             return name.text;
         }
@@ -1435,41 +1438,45 @@ public final class TemplateEngine {
         private static boolean digit(char c) { return c >= '0' && c <= '9'; }
     }
 
-    /** Arrow syntax is local to filter(): no generic callable values or host methods. */
-    private record FilterArrow(String value,String key,Expression predicate) {
-        boolean matches(Map<String,Object> bindings,Scope child,Object item,Object index,Location source) {
+    /** Arrow syntax belongs to collection filters, not generic callable values or host methods. */
+    private record CollectionArrow(String value,String key,Expression body) {
+        Object evaluate(Map<String,Object> bindings,Scope child,Object item,Object index,Location source) {
             child.context.step(source);
             bindings.put(value,item);
             if(key!=null) bindings.put(key,index);
-            return truth(predicate.evaluate(child));
+            return body.evaluate(child);
         }
     }
 
-    private static Object filterCollection(Object input,FilterArrow arrow,Scope scope,Location source) {
+    private static Object transformCollection(Object input,CollectionArrow arrow,boolean mapping,Scope scope,Location source) {
+        if(!(input instanceof List<?> || input instanceof Map<?,?>))
+            throw source.fail((mapping?"'map'":"'filter'")+" expects a list or a map");
         var parameters=new HashMap<String,Object>();
         var child=new Scope(parameters,scope,scope.context);
         if(input instanceof List<?> list) {
-            var kept=new ArrayList<>();
+            if(list.isEmpty()) return List.of();
+            var out=new ArrayList<>();
             for(int i=0;i<list.size();i++) {
                 Object item=list.get(i);
-                if(!arrow.matches(parameters,child,item,arrow.key==null?null:BigDecimal.valueOf(i),source)) continue;
+                Object result=arrow.evaluate(parameters,child,item,arrow.key==null?null:BigDecimal.valueOf(i),source);
+                if(!mapping && !truth(result)) continue;
                 scope.context.deriveCollection(1,source);
-                kept.add(item);
+                out.add(mapping?(result==Missing.VALUE?null:result):item);
             }
-            return Collections.unmodifiableList(kept);
+            return Collections.unmodifiableList(out);
         }
-        if(input instanceof Map<?,?> map) {
-            var kept=new LinkedHashMap<String,Object>();
-            for(var entry:map.entrySet()) {
-                String key=(String)entry.getKey(); // All model and engine maps have text keys.
-                Object item=entry.getValue();
-                if(!arrow.matches(parameters,child,item,key,source)) continue;
-                scope.context.deriveCollection(1,source);
-                kept.put(key,item);
-            }
-            return Collections.unmodifiableSequencedMap(kept);
+        var map=(Map<?,?>)input;
+        if(map.isEmpty()) return Map.of();
+        var out=new LinkedHashMap<String,Object>();
+        for(var entry:map.entrySet()) {
+            String key=(String)entry.getKey(); // All model and engine maps have text keys.
+            Object item=entry.getValue();
+            Object result=arrow.evaluate(parameters,child,item,key,source);
+            if(!mapping && !truth(result)) continue;
+            scope.context.deriveCollection(1,source);
+            out.put(key,mapping?(result==Missing.VALUE?null:result):item);
         }
-        throw source.fail("'filter' expects a list or a map");
+        return Collections.unmodifiableSequencedMap(out);
     }
 
     private static boolean textEdge(Object input, Object edge, boolean prefix) {

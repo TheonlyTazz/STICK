@@ -40,6 +40,7 @@ public final class DemoResourceChecks {
                 "activeCount",1,"blockedCount",1,"blockedOnly",true));
         assertValue(find(filtered,"shelves-blocked")!=null && find(filtered,"shelves")==null,"filter resets scroll identity");
         assertValue(find(filtered,"west")==null && find(filtered,"east").attrs().get("arg").equals("east"),"display filter preserves stable action keys");
+        assertValue(find(filtered,"east").text().equals("East center [blocked]"),"mapped row marks the blocked shelf without changing its action ID");
         assertValue(find(filtered,"map").attrs().get("selected").equals("west"),"filtered list never changes selection by itself");
         assertValue(find(filtered,"blocked-only").attrs().get("checked").equals("true"),"toggle announces its checked state");
         var noBlocked=engine.render("stick:demo/map",Map.of("selected",west,"shelves",List.of(west),
@@ -62,7 +63,7 @@ public final class DemoResourceChecks {
         assertValue(find(idsOff,"toggle-ids").attrs().get("checked").equals("false"),"controller can uncheck the native toggle");
         assertValue(find(idsOff,"toggle-ids").text().equals("IDs: off") && !contains(idsOff,"minecraft:enchanted_golden_apple"),"IDs disappear, not the item");
         assertValue(find(idsOff,"minecraft:enchanted_golden_apple")!=null,"toggle preserves row key and position");
-        System.out.println("STICK: 29 bundled demo asset checks passed");
+        System.out.println("STICK: 30 bundled demo asset checks passed");
     }
     private static String read(String id,String suffix){
         var parts=id.split(":");

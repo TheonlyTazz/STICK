@@ -95,3 +95,7 @@ Twig composes markup and passes model data into its fragments; a STICK styleshee
 ### Alpha.42: Filter collection rows before rendering
 
 [Twig's collection filter](https://twig.symfony.com/doc/3.x/filters/filter.html) uses a local arrow predicate. STICK now accepts the same value or value/key shape inside `filter()` for lists and maps. It exposes no general function values or Java calls. Maps keep their keys and presentation order, while list results are compacted to a normal zero-based list. For stable list widgets, keep a controller-owned ID on each entry; do not key a row by the post-filter index.
+
+### Alpha.43: Derive row labels without copying controller logic
+
+[Twig's collection map](https://twig.symfony.com/doc/3.x/filters/map.html) transforms each input value and optionally reads the original key. STICK's `map()` preserves the input's order, keys and cardinality, shares the bounded arrow evaluator with `filter()`, and exposes no general callables. The shelf demo now adds a visible blocked label with a template transformation while keeping the original Java action argument.
