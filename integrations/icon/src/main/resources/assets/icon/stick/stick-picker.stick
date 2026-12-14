@@ -1,0 +1,27 @@
+<panel class="alias-editor picker">
+  <text class="hint">Search by item, registry ID or mod. Choose a result to return.</text>
+  <row class="fields">
+    <text-field class="search" key="search" model="search" label="Search items" value="{{ search }}" max-length="80" />
+    <button class="filter" key="filter" action="filter">{{ blocksOnly ? 'Blocks only' : 'All items' }}</button>
+  </row>
+  {% if results %}
+    {% for row in results %}
+      <row class="candidate">
+        {% if row.preview %}<item-icon class="tile" item="{{ row.id }}" />{% endif %}
+        <column class="candidate-info">
+          <text class="result-name" wrap="true" max-lines="1">{{ row.label }}</text>
+          <text class="hint" wrap="true" max-lines="1">{{ row.id }}</text>
+        </column>
+        <button class="choose" key="{{ row.id }}" action="pick-target" arg="{{ row.id }}" help="{{ row.id }}">Choose</button>
+      </row>
+    {% endfor %}
+  {% else %}
+    <text class="empty">No matching targets. Change the search or filter.</text>
+  {% endif %}
+  <row class="tools">
+    <button class="arrow" key="prev" action="browse" arg="prev" disabled="{{ not prev }}" help="Previous item page">‹</button>
+    <button class="arrow" key="next" action="browse" arg="next" disabled="{{ not next }}" help="Next item page">›</button>
+    <text class="page">{{ summary }}</text>
+    <button key="back" action="back">Back</button>
+  </row>
+</panel>

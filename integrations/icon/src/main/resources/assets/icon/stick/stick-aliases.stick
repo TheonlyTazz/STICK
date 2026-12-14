@@ -1,0 +1,54 @@
+<panel class="alias-editor">
+  <row class="strip">
+    {% if headerIcon %}<item-icon class="tile" item="minecraft:name_tag" />{% endif %}
+    <column class="header">
+      <text class="title">Shared shortcodes</text>
+      <text class="hint" wrap="true" max-lines="2">Turn long registry names into compact chat and sign tokens.</text>
+    </column>
+    <text class="state">{{ state }}</text>
+  </row>
+  <row class="fields">
+    <column class="alias-field">
+      <text>Alias</text>
+      <text-field key="alias-name" model="name" value="{{ name }}" max-length="27" label="Alias" />
+    </column>
+    <column class="target-field">
+      <text>Target</text>
+      <button key="pick" action="pick" help="{{ chosen }}">{{ chosen ? 'Change item…' : 'Pick item or block…' }}</button>
+    </column>
+    <column class="stage-field">
+      <text>Draft</text>
+      <button key="stage" action="stage" disabled="{{ not canStage }}">{{ editing ? 'Update' : 'Stage' }}</button>
+    </column>
+  </row>
+  <row class="token-summary">
+    <text class="token">{{ token }}</text>
+    <text class="target" wrap="true" max-lines="1">{{ chosen ? chosen : 'No target selected' }}</text>
+    <button class="clear" key="clear" action="reset-entry" disabled="{{ not pending }}">Clear</button>
+  </row>
+  <text class="status" wrap="true" max-lines="2" reserve-lines="1">{{ status }}</text>
+  {% if entries %}
+    {% for row in entries %}
+      <row class="alias-row">
+        {% if row.available %}<item-icon class="tile small" item="{{ row.id }}" />{% endif %}
+        <button class="mapping" key="{{ 'edit-' ~ row.key }}" action="edit" arg="{{ row.key }}" help="{{ row.id }}"
+                disabled="{{ pending }}">{{ row.label }}</button>
+        <text class="target" wrap="true" max-lines="1">{{ row.id }}</text>
+        <button class="remove" key="{{ 'remove-' ~ row.key }}" action="remove" arg="{{ row.key }}"
+                help="{{ 'Remove ' ~ row.label }}">{{ '×' }}</button>
+      </row>
+    {% endfor %}
+  {% else %}
+    <text class="empty">No aliases yet. Stage your first one above.</text>
+  {% endif %}
+  <row class="tools">
+    <button class="arrow" key="prev" action="page" arg="prev" disabled="{{ not prev }}" help="Previous aliases page">‹</button>
+    <button class="arrow" key="next" action="page" arg="next" disabled="{{ not next }}" help="Next aliases page">›</button>
+    <text class="page">{{ pageLabel }}</text>
+  </row>
+  <row class="actions">
+    <button key="classic" action="classic" disabled="{{ not canClassic }}" help="Open the original editor for clipboard import/export or chat display.">Classic…</button>
+    <button key="cancel" action="close">Cancel</button>
+    <button class="accent" key="apply" action="apply" disabled="{{ not canApply }}">Apply</button>
+  </row>
+</panel>

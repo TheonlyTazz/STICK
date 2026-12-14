@@ -1,0 +1,33 @@
+.alias-editor { padding: 5px 6px; gap: 4px; background-color: #c6c6c6; backdrop-color: #0c151747; }
+.alias-editor text, .alias-editor button { color: #242927; text-shadow: none; }
+.alias-editor .strip, .alias-editor .candidate { gap: 5px; align-items: center; padding: 3px 4px; }
+.alias-editor .strip { background-color: #c5d8ce; border: 1px solid #67877b; }
+.alias-editor .tile { width: 23px; height: 23px; background-color: #929e96; border: 1px solid #596b63; }
+.alias-editor .tile.small { width: 17px; height: 17px; }
+.alias-editor .header, .alias-editor .candidate-info { gap: 2px; width: 57%; }
+.alias-editor .title, .alias-editor .result-name, .alias-editor .token { color: #204e48; }
+.alias-editor .hint, .alias-editor .target, .alias-editor .page { color: #4a5651; }
+.alias-editor .state { padding: 2px 3px; background-color: #e7e5cd; border: 1px solid #a6a17d; }
+.alias-editor .fields, .alias-editor .actions, .alias-editor .tools, .alias-editor .token-summary, .alias-editor .alias-row { gap: 4px; }
+.alias-editor .tools, .alias-editor .token-summary, .alias-editor .alias-row { align-items: center; }
+.alias-editor .alias-field, .alias-editor .target-field, .alias-editor .stage-field { gap: 2px; }
+.alias-editor .alias-field { width: 32%; }
+.alias-editor .target-field { width: 39%; }
+.alias-editor .stage-field { width: 50px; }
+.alias-editor .search { width: 63%; }
+.alias-editor text-field { height: 18px; color: #ffffff; background-color: #424a45; border: 1px solid #1c2320; }
+.alias-editor text-field:focus { border-color: #287c69; }
+.alias-editor button { height: 18px; background-color: #e1e3df; border: 1px solid #616660; }
+.alias-editor button:hover { background-color: #fcfffa; }
+.alias-editor button:focus { border-color: #207d6b; }
+.alias-editor button:disabled, .alias-editor button:disabled:hover { color: #555955; background-color: #b7bab6; border-color: #828782; }
+.alias-editor button.accent { background-color: #a7d6c3; border-color: #427769; }
+.alias-editor button.accent:hover { background-color: #c7efde; }
+.alias-editor .alias-row, .alias-editor .candidate { padding: 2px 3px; background-color: #d3d9d4; border: 1px solid #939d95; }
+.alias-editor .mapping { width: 79px; }
+.alias-editor .target, .alias-editor .page { width: 48%; }
+.alias-editor .remove, .alias-editor .arrow { width: 22px; }
+.alias-editor .filter, .alias-editor .choose, .alias-editor .actions button { width: 68px; }
+.alias-editor .clear { width: 40px; }
+.alias-editor .status { color: #753b2e; }
+.alias-editor .empty { color: #4a5651; padding: 5px; }
