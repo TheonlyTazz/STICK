@@ -34,6 +34,27 @@ public final class TranslationAuditChecks {
         expect(refs.get(6).key().equals("demo.splice") && refs.get(6).line()==11);
         expect(refs.get(7).key().equals("demo.optional"));
         expect(TemplateEngine.translationReferences("m:widget","<panel>\r<text text-key='demo.cr'>X</text></panel>").getFirst().line()==2);
+        var choices=TemplateEngine.translationReferences("demo:choices","""
+                <panel>
+                <text text-key="{{ logins == 1 ? 'demo.one' : 'demo.many' }}">Count</text>
+                <text text-key="{{ choose ? (detail ? 'demo.a' : 'demo.b') : 'demo.b' }}">Choices</text>
+                <text text-key="{{ choose ? 'demo.known' : model.dynamic }}">Mixed</text>
+                <text text-key="{{ 'demo.constant' }}">Constant</text>
+                <text text-key="demo.{{ suffix }}">Prefix</text>
+                <text text-key="{{ 'invalid key' }}">Invalid</text>
+                </panel>
+                """);
+        expect(choices.size()==8);
+        expect(choices.get(0).key().equals("demo.one") && choices.get(1).key().equals("demo.many"));
+        expect(choices.get(0).line()==2 && choices.get(1).column()==7);
+        expect(choices.get(2).key().equals("demo.a") && choices.get(3).key().equals("demo.b"));
+        expect(choices.get(4).kind().equals("dynamic"));
+        expect(choices.get(5).key().equals("demo.constant"));
+        expect(choices.get(6).kind().equals("dynamic") && choices.get(7).kind().equals("dynamic"));
+        String deep="'demo.key'";
+        for(int i=0;i<10;i++) deep="flag ? ("+deep+") : 'demo.other'";
+        expect(TemplateEngine.translationReferences("demo:limit","<text text-key=\"{{ "+deep+" }}\">Key</text>")
+                .getFirst().kind().equals("dynamic"));
         expect(LanguageCatalog.nonblankKeys("{\"a\":\"\\u2605\", \"blank\":\" \\t\"}").equals(java.util.Set.of("a")));
         rejects(()->LanguageCatalog.nonblankKeys("{\"a\":\"A\",\"a\":\"B\"}"));
         rejects(()->LanguageCatalog.nonblankKeys("{\"a\":1}"));

@@ -114,6 +114,7 @@ public final class TemplateEngine {
             if(c=='\r' || c=='\n') lineStarts[lineCount++]=i+1;
         }
         var flat=new StringBuilder(source.length());
+        var expressions=new HashMap<Integer,Token>();
         var positions=new int[source.length()];
         for(var token:tokens) {
             int at=lineStarts[token.loc.line-1]+token.loc.column-1;
@@ -122,6 +123,7 @@ public final class TemplateEngine {
                 flat.append(token.value);
             } else {
                 positions[flat.length()]=at;
+                if(token.type==TokenType.VALUE) expressions.put(flat.length(),token);
                 flat.append(MARK);
             }
         }
@@ -130,10 +132,31 @@ public final class TemplateEngine {
             int at=positions[hit.at()];
             int line=Arrays.binarySearch(lineStarts,0,lineCount,at);
             if(line<0) line=-line-2;
-            refs.add(new TranslationReference(hit.attribute(),hit.key(),hit.kind(),
-                    line+1,at-lineStarts[line]+1));
+            int column=at-lineStarts[line]+1;
+            var expression=expressions.get(hit.singleExpression());
+            if(expression!=null && !PARENT_CALL.matcher(expression.value).matches()) {
+                var keys=new java.util.LinkedHashSet<String>();
+                var tree=expression(expression.value,expression.valueLoc);
+                if(knownTranslationKeys(tree,keys,0)) {
+                    for(String key:keys) refs.add(new TranslationReference(hit.attribute(),key,"literal",line+1,column));
+                    continue;
+                }
+            }
+            refs.add(new TranslationReference(hit.attribute(),hit.key(),hit.kind(),line+1,column));
         }
         return List.copyOf(refs);
+    }
+
+    private static boolean knownTranslationKeys(Expression expression,Set<String> keys,int depth) {
+        if(depth>8) return false;
+        if(expression instanceof LiteralText text && TranslationRefs.literalKey(text.value)) {
+            keys.add(text.value);
+            return keys.size()<=16;
+        }
+        // Both result arms must be known. Never evaluate the predicate or a model-dependent arm.
+        return expression instanceof ChoiceExpression choice
+                && knownTranslationKeys(choice.yes,keys,depth+1)
+                && knownTranslationKeys(choice.no,keys,depth+1);
     }
 
     private int validateChain(String id, ArrayDeque<String> stack, Map<String,Integer> validated, Location caller, boolean optional) {
@@ -272,6 +295,14 @@ public final class TemplateEngine {
     }
     @FunctionalInterface
     private interface Expression { Object evaluate(Scope scope); }
+    private record LiteralText(String value) implements Expression {
+        @Override public Object evaluate(Scope scope) { return value; }
+    }
+    private record ChoiceExpression(Expression test,Expression yes,Expression no) implements Expression {
+        @Override public Object evaluate(Scope scope) {
+            return truth(test.evaluate(scope)) ? yes.evaluate(scope) : no.evaluate(scope);
+        }
+    }
     private record MapLiteral(SequencedMap<String,Expression> fields, Location loc) implements Expression {
         @Override public Object evaluate(Scope scope) {
             if (fields.isEmpty()) return Map.of();
@@ -1111,7 +1142,7 @@ public final class TemplateEngine {
                 Expression yes = conditional();
                 need(":");
                 Expression no = coalesce();
-                expr = scope -> truth(guard.evaluate(scope)) ? yes.evaluate(scope) : no.evaluate(scope);
+                expr = new ChoiceExpression(guard,yes,no);
             }
             return expr;
         }
@@ -1350,7 +1381,8 @@ public final class TemplateEngine {
             if (t.kind == ExprKind.END) throw error(t.offset, "Expected an expression value");
             index++;
             return switch (t.kind) {
-                case NUMBER, TEXT -> ignored -> t.value;
+                case NUMBER -> ignored -> t.value;
+                case TEXT -> new LiteralText((String)t.value);
                 case WORD -> switch (t.text) {
                     case "true" -> ignored -> true;
                     case "false" -> ignored -> false;

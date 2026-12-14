@@ -9,7 +9,7 @@ import java.util.regex.Pattern;
 final class TranslationRefs {
     private static final Set<String> ATTRS=Set.of("text-key","label-key","placeholder-key");
     private static final Pattern KEY=Pattern.compile("[A-Za-z0-9][A-Za-z0-9_.-]{0,127}");
-    record Hit(int at,String attribute,String key,String kind) {}
+    record Hit(int at,int singleExpression,String attribute,String key,String kind) {}
     private TranslationRefs() {}
 
     static List<Hit> read(String text,char marker) {
@@ -45,8 +45,9 @@ final class TranslationRefs {
                 if(ATTRS.contains(attr)) {
                     String value=text.substring(i+1,end);
                     String kind=value.indexOf(marker)>=0 ? "dynamic" :
-                            KEY.matcher(value).matches() ? "literal" : "unsupported";
-                    hits.add(new Hit(at,attr,kind.equals("literal")?value:null,kind));
+                            literalKey(value) ? "literal" : "unsupported";
+                    int single=value.length()==1 && value.charAt(0)==marker ? i+1 : -1;
+                    hits.add(new Hit(at,single,attr,kind.equals("literal")?value:null,kind));
                 }
                 i=end+1;
                 // Quoted values cannot introduce markup, even if an author wrote a raw '<' there.
@@ -55,6 +56,8 @@ final class TranslationRefs {
         }
         return List.copyOf(hits);
     }
+
+    static boolean literalKey(String value) { return KEY.matcher(value).matches(); }
 
     private static boolean space(char ch,char marker) {
         return ch==marker || ch==' ' || ch=='\t' || ch=='\r' || ch=='\n';
