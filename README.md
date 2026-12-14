@@ -356,7 +356,9 @@ Parent-dependent input styles work during painting. For example, `.controls:focu
 Add `scrollbar="true"` to a `<scroll-list>` to reserve a narrow gutter. The thumb appears only when there is overflow, tracks wheel and keyboard movement, and can be dragged or repositioned by clicking the track. The gutter stays reserved when a filter leaves fewer items, so the results do not shift sideways. It is not a Tab stop; keyboard focus still moves directly among controls. Page Up and Page Down move about one viewport while keeping the same column when possible. Navigation never activates an action. Narrow lists without room for the gutter keep their original layout.
 
 For multi-column button lists, set `navigation="grid"` on the `<scroll-list>`.
-Use Twig-style `batch(...)` to build rows if your controller supplies a flat list.
+Use [Twig-style `batch(...)`](https://twig.symfony.com/doc/3.x/filters/batch.html)
+to build rows when the controller supplies a flat list. Row grouping stays
+in the template; focus movement and activation remain native to Minecraft.
 Plain Left/Right moves within the current row without wrapping. Up/Down
 prefers the same column, then the closest available row when the column has
 no reachable button. Disabled buttons are skipped and clipped rows scroll
@@ -366,6 +368,22 @@ slider, native inventory, and window shortcuts are unchanged. Try it in
 `/stick map`. This native behavior is informed by the
 [APG layout grid pattern](https://www.w3.org/WAI/ARIA/apg/patterns/grid/);
 it does not implement web ARIA roles.
+
+### Keep focus distinct from selection
+
+```scss
+.choice:selected { background-color: #514024; border-color: #ffd78f; }
+.choice:focus { focus-ring-color: #8af3ec; }
+```
+
+`focus-ring-color` is a STICK-specific property: one opaque color (or a scoped
+`var()`) for the inset ring on a focused native STICK control. It does not
+replace the outer border, change layout, or style native Minecraft inventory
+slots. Existing styles keep their default ring unless they opt in. In
+`/stick map`, the brown fill marks the selected shelf and the cyan outline shows
+what Enter would activate. Both can appear together. This follows the
+[focus versus selection distinction](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/#kbd_focus_vs_selection)
+without introducing web roles into Minecraft.
 
 ### Scoped theme tokens
 

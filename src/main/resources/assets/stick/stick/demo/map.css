@@ -54,7 +54,12 @@
 }
 
 .choice:selected {
+  background-color: #514024;
   border-color: #ffd78f;
+}
+
+.choice:focus {
+  focus-ring-color: #8af3ec;
 }
 
 .primary {

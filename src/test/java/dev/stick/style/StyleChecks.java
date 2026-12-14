@@ -27,7 +27,31 @@ public final class StyleChecks {
         styleCache();
         customProperties();
         focusedFieldInk();
+        focusRing();
         System.out.println("STICK style checks passed (" + cases + " assertions)");
+    }
+
+    private static void focusRing() {
+        var sheet=StyleSheet.parse("""
+            .panel { --ring: #8af3ec; }
+            button:selected { background-color: #514024; border-color: gold; }
+            button:focus { focus-ring-color: var(--ring, white); }
+            """);
+        var panel=el("panel",null,Set.of("panel"));
+        eq(sheet.resolve(List.of(panel,el("button",null,Set.of()))), Map.of(),"unfocused unselected remains unchanged");
+        eq(sheet.resolve(List.of(panel,el("button",null,Set.of(),"selected"))), Map.of(
+                "background-color","#514024", "border-color","gold"),"selected retains its face independently");
+        eq(sheet.resolve(List.of(panel,el("button",null,Set.of(),"focus"))), Map.of(
+                "focus-ring-color","#8af3ec"),"focus resolves its own color from ancestor tokens");
+        eq(sheet.resolve(List.of(panel,el("button",null,Set.of(),"selected","focus"))), Map.of(
+                "background-color","#514024", "border-color","gold","focus-ring-color","#8af3ec"),"focus and selection coexist");
+        eq(sheet.resolve(List.of(el("button",null,Set.of(),"focus"))).get("focus-ring-color"), "white","token fallback");
+        for (String value:List.of("transparent", "rgba(12, 14, 16, 0.6)", "999px")) {
+            try { StyleSheet.parse("button:focus { focus-ring-color:"+value+" }"); throw new AssertionError("invalid ring "+value); }
+            catch (StyleSheet.StyleException expected) {eq(expected.line(),1,"invalid ring reports source line");}
+        }
+        eq(StyleSheet.parse(".panel {--ring:transparent} button:focus {focus-ring-color:var(--ring)}")
+                .resolve(List.of(panel,el("button",null,Set.of(),"focus"))), Map.of(), "invalid computed ring leaves native fallback");
     }
 
     private static void customProperties() {

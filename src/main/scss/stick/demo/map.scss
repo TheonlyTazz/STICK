@@ -30,7 +30,11 @@ $warn:#ffba7b;
     @include theme.surface(#22342b,2px,$edge);
     height: 18px;
 }
-.choice:selected { border-color: $gold; }
+.choice:selected {
+    background-color: #514024;
+    border-color: $gold;
+}
+.choice:focus { focus-ring-color: #8af3ec; }
 .primary {
     background-color: $gold;
     border-color: $gold;

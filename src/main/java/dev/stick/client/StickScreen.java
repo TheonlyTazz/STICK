@@ -941,7 +941,7 @@ final class StickScreen extends Screen {
             AuroraMotion.paint(g::fill,r.x,r.y,r.w,r.h,phase,color(css,"motion-color",0x4562ddd6));
         }
         if(focus && controls!=null && !(controls instanceof StickRangeField) && r.w>4 && r.h>4) {
-            int ring=brightness(bg)>=135?0xff312639:FOCUS;
+            int ring=color(css,"focus-ring-color",brightness(bg)>=135?0xff312639:FOCUS);
             if(radius>0) RoundedFrame.paint(g::fill,r.x+1,r.y+1,r.w-2,r.h-2,radius-1,1,0,ring);
             else drawOutline(g,new Rect(r.x+1,r.y+1,r.w-2,r.h-2),1,ring);
         }
@@ -998,7 +998,7 @@ final class StickScreen extends Screen {
             if (mx == INACTIVE_POINTER) range.extractWidgetRenderState(g,mx,my,dt);
             else range.extractRenderState(g,mx,my,dt);
             if (focus && r.w > 4 && r.h > 4)
-                drawOutline(g,new Rect(r.x+1,r.y+1,r.w-2,r.h-2),1,outline);
+                drawOutline(g,new Rect(r.x+1,r.y+1,r.w-2,r.h-2),1,color(css,"focus-ring-color",outline));
         } else if(mx!=INACTIVE_POINTER && controls instanceof ActionButton action && action.visible && tooltipText.containsKey(action)) {
             // The native button keeps its cursor feedback; STICK positions authored help separately.
             action.extractRenderState(g,mx,my,dt);

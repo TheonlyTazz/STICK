@@ -286,8 +286,8 @@ public final class StyleSheet {
         if (value.length() > 200) throw new IllegalArgumentException("value is too long");
         switch (key) {
             case "color", "background-color", "border-color", "backdrop-color" -> argb(value);
-            case "placeholder-color" -> {
-                if((argb(value)>>>24)!=255) throw new IllegalArgumentException("expected an opaque placeholder color");
+            case "placeholder-color", "focus-ring-color" -> {
+                if((argb(value)>>>24)!=255) throw new IllegalArgumentException("expected an opaque " + (key.equals("placeholder-color") ? "placeholder" : "focus ring") + " color");
             }
             case "background-motion" -> {
                 if(!value.equals("aurora") && !value.equals("none"))
@@ -347,7 +347,7 @@ public final class StyleSheet {
         return switch(key) {
             case "border" -> List.of(new Declaration("border-width",null,expression,key),
                     new Declaration("border-color",null,expression,key));
-            case "color","background-color","border-color","backdrop-color","placeholder-color","border-width","border-radius","font-family","text-shadow","motion-color","motion-period","background-motion","gap","font-size","padding",
+            case "color","background-color","border-color","backdrop-color","placeholder-color","focus-ring-color","border-width","border-radius","font-family","text-shadow","motion-color","motion-period","background-motion","gap","font-size","padding",
                     "opacity","align-items","justify-content" -> List.of(new Declaration(key,null,expression,key));
             default -> {
                 if(!SIZE.contains(key)) throw new IllegalArgumentException("unsupported property");
