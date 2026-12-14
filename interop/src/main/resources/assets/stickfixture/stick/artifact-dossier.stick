@@ -29,15 +29,15 @@
         <text class="paragraph" wrap="true" max-lines="4">{{ story }}</text>
         <text class="eyebrow featured" text-key="stickfixture.archive.featured">FEATURED SPECIMENS</text>
         <row class="featured-items">
-          <button key="featured-echo" action="featured" arg="minecraft:echo_shard" help="Echo Shard" narration="Echo Shard"
+          <button key="featured-echo" action="featured" arg="minecraft:echo_shard" help="Echo Shard" help-key="item.minecraft.echo_shard" label="Echo Shard" label-key="item.minecraft.echo_shard"
             checked="{{ selected.id == 'minecraft:echo_shard' }}">
             <item-icon item="minecraft:echo_shard" />
           </button>
-          <button key="featured-amethyst" action="featured" arg="minecraft:amethyst_shard" help="Amethyst Shard" narration="Amethyst Shard"
+          <button key="featured-amethyst" action="featured" arg="minecraft:amethyst_shard" help="Amethyst Shard" help-key="item.minecraft.amethyst_shard" label="Amethyst Shard" label-key="item.minecraft.amethyst_shard"
             checked="{{ selected.id == 'minecraft:amethyst_shard' }}">
             <item-icon item="minecraft:amethyst_shard" />
           </button>
-          <button key="featured-pearl" action="featured" arg="minecraft:ender_pearl" help="Ender Pearl" narration="Ender Pearl"
+          <button key="featured-pearl" action="featured" arg="minecraft:ender_pearl" help="Ender Pearl" help-key="item.minecraft.ender_pearl" label="Ender Pearl" label-key="item.minecraft.ender_pearl"
             checked="{{ selected.id == 'minecraft:ender_pearl' }}">
             <item-icon item="minecraft:ender_pearl" />
           </button>
@@ -50,12 +50,12 @@
       {% else %}
         <text-field class="query" key="catalog-search" model="query" label="Find item" label-key="stickfixture.archive.search"
                     value="{{ query }}" max-length="96" placeholder="Search title or item ID" placeholder-key="stickfixture.archive.placeholder" />
-        {% if rows %}
+        {% if total > 0 %}
           <row class="catalog-list">
             <column class="results">
               {% for row in rows %}
                 <button class="result" key="{{ 'result:' ~ row.id }}" action="select" arg="{{ row.id }}"
-                        checked="{{ selected.id == row.id }}" narration="{{ row.name }}" help="{{ row.id }}">
+                        checked="{{ selected.id == row.id }}" label="{{ row.name }}" help="{{ row.id }}">
                   <row>
                     <item-icon class="row-icon" item="{{ row.id }}" />
                     <text>{{ row.name }}</text>
@@ -64,15 +64,15 @@
               {% endfor %}
             </column>
             <widget class="track" key="catalog-track" type="stickfixture:catalog-track" action="seek"
-                    arg="0" narration="Jump to start of catalogue" />
+                    arg="0" label="Jump to start of catalogue" />
           </row>
         {% else %}
           <text class="no-results" text-key="stickfixture.archive.no_results">No matching items</text>
         {% endif %}
         <row class="navigation">
-          <button class="arrow" key="rows-back" action="prev" disabled="{{ not back }}" narration="Previous six items">&lt;</button>
+          <button class="arrow" key="rows-back" action="prev" disabled="{{ not back }}" label="Previous six items">&lt;</button>
           <text class="range">{{ first ~ '–' ~ end ~ ' / ' ~ total }}</text>
-          <button class="arrow" key="rows-next" action="next" disabled="{{ not forward }}" narration="Next six items">&gt;</button>
+          <button class="arrow" key="rows-next" action="next" disabled="{{ not forward }}" label="Next six items">&gt;</button>
         </row>
       {% endif %}
     </column>
