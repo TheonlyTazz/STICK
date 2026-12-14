@@ -13,6 +13,7 @@ neoForge {
         server { server() }
         client {
             client()
+            if (project.hasProperty('stickInspector')) systemProperty 'stick.inspector', 'true'
             if (project.hasProperty('stickDevResources')) {
                 systemProperty 'stick.devResources', project.file(project.property('stickDevResources')).absolutePath
             }
@@ -48,6 +49,7 @@ tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
  'ScrollBarChecks':'dev.stick.client.ScrollBarChecks',
  'PageFocusChecks':'dev.stick.client.PageFocusChecks',
  'FocusRequestChecks':'dev.stick.client.FocusRequestChecks',
+ 'InspectorChecks':'dev.stick.client.InspectorChecks',
  'WindowGeometryChecks':'dev.stick.client.WindowGeometryChecks',
  'MenuPlacementChecks':'dev.stick.client.MenuPlacementChecks',
  'WindowedCatalogChecks':'dev.stick.client.WindowedCatalogChecks',
@@ -71,7 +73,7 @@ tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
 // These are dependency-free executable checks, not JUnit classes.
 tasks.test {
     failOnNoDiscoveredTests = false
-    dependsOn('runTemplateChecks', 'runStyleChecks', 'runAliasChecks', 'runCatalogPagerChecks', 'runDemoResourceChecks', 'runScrollChecks', 'runScrollBarChecks', 'runPageFocusChecks', 'runFocusRequestChecks', 'runWindowGeometryChecks', 'runMenuPlacementChecks', 'runWindowedCatalogChecks', 'runSubmitChecks', 'runWidgetTextChecks', 'runTranslationAuditChecks', 'runTextWrapChecks', 'runRoundedFrameChecks', 'runAuroraMotionChecks', 'runMapWidgetChecks', 'runLintChecks', 'runReloadProbeChecks')
+    dependsOn('runTemplateChecks', 'runStyleChecks', 'runAliasChecks', 'runCatalogPagerChecks', 'runDemoResourceChecks', 'runScrollChecks', 'runScrollBarChecks', 'runPageFocusChecks', 'runFocusRequestChecks', 'runWindowGeometryChecks', 'runMenuPlacementChecks', 'runInspectorChecks', 'runWindowedCatalogChecks', 'runSubmitChecks', 'runWidgetTextChecks', 'runTranslationAuditChecks', 'runTextWrapChecks', 'runRoundedFrameChecks', 'runAuroraMotionChecks', 'runMapWidgetChecks', 'runLintChecks', 'runReloadProbeChecks')
 }
 
 

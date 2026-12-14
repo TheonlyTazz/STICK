@@ -98,10 +98,39 @@ public final class TemplateEngine {
 
     /** Render with this screen's explicitly supplied, immutable Java helper registry. */
     public Node render(String id, Map<String, ?> values, TemplateExtensions extensions) {
+        return renderTree(id,values,extensions,null);
+    }
+
+    /** Source of an authored opening tag. Synthetic or untracked nodes have no source. */
+    public record SourceLocation(String template, int line, int column) {
+        @Override public String toString() { return template+":"+line+":"+column; }
+    }
+
+    /** Inspect nodes by identity: repeated instances of an identical template are distinct. */
+    public static final class InspectedView {
+        private final Node root;
+        private final Map<Node,SourceLocation> sources;
+        private InspectedView(Node root, Map<Node,SourceLocation> sources) {
+            this.root=root;
+            this.sources=Collections.unmodifiableMap(sources);
+        }
+        public Node root() { return root; }
+        public SourceLocation sourceOf(Node node) { return sources.get(node); }
+    }
+
+    /** Opt-in provenance for a developer renderer; normal rendering does not construct a node source map. */
+    public InspectedView renderInspected(String id,Map<String,?> values,TemplateExtensions extensions) {
+        Map<Node,SourceLocation> sources=new java.util.IdentityHashMap<>();
+        return new InspectedView(renderTree(id,values,extensions,sources),sources);
+    }
+
+    private Node renderTree(String id,Map<String,?> values,TemplateExtensions extensions,
+                            Map<Node,SourceLocation> sources) {
         requireId(id);
         @SuppressWarnings("unchecked")
         Map<String, Object> model = (Map<String, Object>) copy(Objects.requireNonNull(values), 0, new int[] {0, 0});
         var ctx = new RenderContext(Objects.requireNonNull(extensions));
+        ctx.nodeSources=sources;
         Document entry = documentOrNull(id);
         if (entry == null) throw new TemplateException("Missing STICK template " + id);
         requireSlotFills(entry, Set.of(), new Location(id,1,1));
@@ -633,6 +662,7 @@ public final class TemplateEngine {
     private static final class RenderContext {
         private StringBuilder output = new StringBuilder();
         private List<SourceSpan> spans = new ArrayList<>();
+        private Map<Node,SourceLocation> nodeSources;
         private int markupWork;
         final TemplateExtensions extensions;
         int helperCalls;
@@ -690,6 +720,9 @@ public final class TemplateEngine {
                 }
             }
             offset = Math.min(output.length() - 1, offset + column - 1);
+            return sourceAtOffset(offset,null);
+        }
+        Location sourceAtOffset(int offset,int[] starts) {
             int lo = 0, hi = spans.size();
             while (lo + 1 < hi) {
                 int mid = (lo + hi) / 2;
@@ -698,6 +731,11 @@ public final class TemplateEngine {
             SourceSpan span = spans.get(lo);
             if (!span.raw) return span.origin;
             int originLine = span.origin.line, originColumn = span.origin.column;
+            if(starts!=null) {
+                int first=lineAt(starts,span.start), last=lineAt(starts,offset);
+                return new Location(span.origin.id,originLine+last-first,
+                    first==last?originColumn+offset-span.start:1+offset-starts[last]);
+            }
             for (int j = span.start; j < offset; j++) {
                 char c = output.charAt(j);
                 if (c == '\r' || c == '\n') {
@@ -1083,7 +1121,7 @@ public final class TemplateEngine {
     }
 
     private static Node readXml(String id, RenderContext ctx) {
-        var handler = new TreeHandler(ctx.values,ctx.macroGuards,ctx.componentGuards,ctx.mountGuards);
+        var handler = new TreeHandler(ctx);
         try {
             var factory = SAXParserFactory.newInstance();
             factory.setNamespaceAware(false);
@@ -1133,11 +1171,29 @@ public final class TemplateEngine {
         private int nodes;
         private int decodedChars;
         private Locator locator;
-        TreeHandler(List<String> values,Set<String> macroGuards,Map<String,Map<String,String>> componentGuards,Map<String,WidgetFragment> mountGuards) {
-            this.values = values;
-            this.componentGuards = new HashMap<>(componentGuards);
-            this.mountGuards = new HashMap<>(mountGuards);
-            this.macroGuards = macroGuards.isEmpty() ? Collections.emptySet() : new HashSet<>(macroGuards);
+        private final RenderContext context;
+        private final int[] starts;
+        TreeHandler(RenderContext ctx) {
+            this.context=ctx;
+            this.starts=ctx.nodeSources==null?null:lineStarts(ctx.output);
+            this.values = ctx.values;
+            this.componentGuards = new HashMap<>(ctx.componentGuards);
+            this.mountGuards = new HashMap<>(ctx.mountGuards);
+            this.macroGuards = ctx.macroGuards.isEmpty() ? Collections.emptySet() : new HashSet<>(ctx.macroGuards);
+        }
+
+        private SourceLocation openingSource() {
+            if(starts==null || locator==null) return null;
+            int line=locator.getLineNumber(), column=locator.getColumnNumber();
+            if(line<1 || line>starts.length || column<1) return null;
+            // SAX reports the position just after the opening tag. Literal '<' cannot occur in
+            // any well-formed attribute, and interpolations are still opaque markers here.
+            var output=context.output;
+            int after=starts[line-1]+column-1;
+            int open=output.lastIndexOf("<",Math.min(output.length()-1,after-1));
+            if(open<0) return null;
+            var loc=context.sourceAtOffset(open,starts);
+            return new SourceLocation(loc.id,loc.line,loc.column);
         }
 
         @Override public void setDocumentLocator(Locator locator) { this.locator = locator; }
@@ -1156,7 +1212,7 @@ public final class TemplateEngine {
                 if ((nodes+=fragment.count)>MAX_XML_NODES || stack.size()+fragment.depth>MAX_DEPTH
                     || (decodedChars+=fragment.chars)>MAX_OUTPUT)
                     throw new SAXException("Mounted widgets exceed the tree limit");
-                stack.addLast(new TreeFrame(qName,Map.of(),new ArrayList<>(fragment.nodes),new StringBuilder()));
+                stack.addLast(new TreeFrame(qName,Map.of(),new ArrayList<>(fragment.nodes),new StringBuilder(),null));
                 return;
             }
             if (!stack.isEmpty() && stack.peekLast().tag.equals(MOUNT_WRAPPER))
@@ -1164,13 +1220,13 @@ public final class TemplateEngine {
             if (qName.equals(COMPONENT_WRAPPER)) {
                 Map<String,String> attrs = attributes.getLength() == 1 ? componentGuards.remove(attributes.getValue("guard")) : null;
                 if (attrs == null) throw new SAXException("Invalid component expansion");
-                stack.addLast(new TreeFrame(qName,attrs,new ArrayList<>(),new StringBuilder()));
+                stack.addLast(new TreeFrame(qName,attrs,new ArrayList<>(),new StringBuilder(),null));
                 return;
             }
             if (qName.equals(MACRO_WRAPPER)) {
                 if(stack.isEmpty() || attributes.getLength()!=1 || !macroGuards.remove(attributes.getValue("guard")))
                     throw new SAXException("A macro call must occur inside a widget's child content");
-                stack.addLast(new TreeFrame(qName,Map.of(),new ArrayList<>(),new StringBuilder()));
+                stack.addLast(new TreeFrame(qName,Map.of(),new ArrayList<>(),new StringBuilder(),null));
                 return;
             }
             if (!XML_NAME.matcher(qName).matches()) throw new SAXException("Invalid widget tag name");
@@ -1181,7 +1237,7 @@ public final class TemplateEngine {
                 if (!XML_NAME.matcher(name).matches()) throw new SAXException("Invalid widget attribute name");
                 attrs.put(name, decode(attributes.getValue(i)));
             }
-            stack.addLast(new TreeFrame(qName, attrs, new ArrayList<>(), new StringBuilder()));
+            stack.addLast(new TreeFrame(qName, attrs, new ArrayList<>(), new StringBuilder(), openingSource()));
         }
 
         @Override public void characters(char[] ch, int start, int length) {
@@ -1222,7 +1278,14 @@ public final class TemplateEngine {
                 });
                 if (attrs.size()>64) throw new SAXException("Component widget has too many attributes");
                 node = new Node(original.tag,attrs,original.children,original.text);
-            } else node = new Node(frame.tag, frame.attrs, frame.children, decode(frame.text.toString().strip()));
+                if(starts!=null) {
+                    var origin=context.nodeSources.get(original);
+                    if(origin!=null) context.nodeSources.put(node,origin);
+                }
+            } else {
+                node = new Node(frame.tag, frame.attrs, frame.children, decode(frame.text.toString().strip()));
+                if(frame.source!=null) context.nodeSources.put(node,frame.source);
+            }
             if (stack.isEmpty()) root = node;
             else stack.peekLast().children.add(node);
         }
@@ -1248,7 +1311,24 @@ public final class TemplateEngine {
             return result.toString();
         }
     }
-    private record TreeFrame(String tag, Map<String, String> attrs, List<Node> children, StringBuilder text) {}
+    private record TreeFrame(String tag, Map<String, String> attrs, List<Node> children, StringBuilder text,
+                             SourceLocation source) {}
+
+    private static int[] lineStarts(CharSequence markup) {
+        var lines=new ArrayList<Integer>();
+        lines.add(0);
+        for(int i=0;i<markup.length();i++) {
+            char c=markup.charAt(i);
+            if(c=='\r' && i+1<markup.length() && markup.charAt(i+1)=='\n')i++;
+            if(c=='\r' || c=='\n')lines.add(i+1);
+        }
+        return lines.stream().mapToInt(Integer::intValue).toArray();
+    }
+
+    private static int lineAt(int[] starts,int offset) {
+        int i=java.util.Arrays.binarySearch(starts,offset);
+        return i>=0?i:-i-2;
+    }
 
     private enum TokenType { RAW, VALUE, TAG, COMPONENT }
     private record Token(TokenType type, Location loc, String value, Location valueLoc) {

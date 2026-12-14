@@ -1,6 +1,7 @@
 package dev.stick.client;
 
 import dev.stick.style.StyleSheet;
+import dev.stick.template.TemplateEngine.InspectedView;
 import dev.stick.template.TemplateEngine.Node;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -73,6 +74,8 @@ final class StickScreen extends Screen {
     private final ReloadProbe reloadProbe;
     private boolean dirty, pending, frameDirty;
     private Node lastView;
+    private InspectedView inspectionSources;
+    private final StickInspector inspector=new StickInspector();
     private int ticks;
     private record Rect(int x,int y,int w,int h) {
         boolean contains(double a,double b) {return a>=x && b>=y && a<x+w && b<y+h;}
@@ -84,7 +87,17 @@ final class StickScreen extends Screen {
     private record BarTarget(Rect track,Rect hit,ScrollBar geometry) {}
     private record BarGrab(WidgetKey key,double offsetInThumb) {}
     private record PaintState(StyleSheet style, StyleSheet.InputSelectors input,
-                              Set<WidgetKey> focusWithin, List<StyleSheet.Element> path) {}
+                              Set<WidgetKey> focusWithin, List<StyleSheet.Element> path, InspectPaint inspect) {}
+    private static final class InspectPaint {
+        final List<StickInspector.Target> targets=new ArrayList<>();
+        final Map<WidgetKey,Integer> tabOrder=new HashMap<>();
+        StickInspector.Bounds clip;
+        InspectPaint(int width,int height,Map<WidgetKey,AbstractWidget> widgets) {
+            clip=new StickInspector.Bounds(0,0,width,height);
+            int next=0;
+            for(var entry:widgets.entrySet()) if(entry.getValue().active) tabOrder.put(entry.getKey(),++next);
+        }
+    }
 
     StickScreen(StickUi.Definition definition, StickUi.Controller controller, Screen parent) {
         this(definition,controller,parent,null,false);
@@ -193,8 +206,12 @@ final class StickScreen extends Screen {
     private void renderView(Assets.Bundle candidate) {
         renderingView = true;
         try {
-            var rendered=candidate.templates().render(definition.template(),controller.view().get(),controller.templateExtensions());
+            var model=controller.view().get();
+            var helpers=controller.templateExtensions();
+            var traced=StickInspector.available()?candidate.templates().renderInspected(definition.template(),model,helpers):null;
+            var rendered=traced==null?candidate.templates().render(definition.template(),model,helpers):traced.root();
             rebuild(rendered,candidate.style());
+            inspectionSources=traced;
             lastView=rendered;
             frameDirty=false;
         } finally { renderingView = false; }
@@ -691,6 +708,8 @@ final class StickScreen extends Screen {
             : color(windowOptions==null?root.css:root.children.getFirst().css,"backdrop-color",0x990c0912);
         if((backdrop>>>24)!=0) graphics.fill(0,0,width,height,backdrop);
         if(frame!=null) paintWindow(graphics,mouseX,mouseY);
+        InspectPaint inspection=inspector.active() && mouseX!=INACTIVE_POINTER
+            ? new InspectPaint(width,height,widgets) : null;
         if(root!=null) {
             graphics.enableScissor(0,0,width,height);
             var style=bundle==null?null:bundle.style();
@@ -705,13 +724,14 @@ final class StickScreen extends Screen {
                         for(Box at=current;at!=null;at=at.parent)within.add(at.key);
                     }
                 }
-                state=new PaintState(style,input,within,input.ancestorDependent()?new ArrayList<>():null);
+                state=new PaintState(style,input,within,input.ancestorDependent()?new ArrayList<>():null,inspection);
             }
             if(frame==null) paint(graphics,root,mouseX,mouseY,partial,state,false);
             else paintChildren(graphics,root,mouseX,mouseY,partial,state,false);
             graphics.disableScissor();
         }
         if(!error.isBlank()) paintDiagnostic(graphics);
+        if(inspection!=null) inspector.paint(graphics,font,width,height,mouseX,mouseY,inspection.targets);
     }
 
     private void paintWindow(GuiGraphicsExtractor graphics,int mx,int my) {
@@ -799,6 +819,7 @@ final class StickScreen extends Screen {
                 css=state.style.resolve(path);
             }
         }
+        if(state!=null && state.inspect!=null) captureInspection(state.inspect,b,css,focus);
         var a=b.node.attrs();
         var tag=b.node.tag();
         boolean activator=tag.equals("button")||tag.equals("widget")&&a.containsKey("action");
@@ -878,16 +899,40 @@ final class StickScreen extends Screen {
         if(state!=null && state.path!=null)state.path.removeLast();
     }
 
+    private void captureInspection(InspectPaint inspection,Box b,Map<String,String> css,boolean focused) {
+        var raw=b.bounds;
+        var bounds=new StickInspector.Bounds(raw.x,raw.y,raw.w,raw.h);
+        var source=inspectionSources==null?null:inspectionSources.sourceOf(b.node);
+        String label=b.node.tag()+(b.key.authored()?" ["+b.key.value()+"]":" ("+b.key.value()+")");
+        Box receiver=b;
+        var control=widgets.get(receiver.key);
+        while(control==null && receiver.parent!=null) {
+            receiver=receiver.parent;
+            control=widgets.get(receiver.key);
+        }
+        String input=control==null?"Display only":!control.active?"Disabled"
+            :!control.visible?"Hidden from input by clipping":"Input enabled";
+        if(control!=null && receiver!=b) input+=" via "+receiver.node.tag();
+        inspection.targets.add(new StickInspector.Target(label,source==null?definition.template():source.toString(),
+            bounds,inspection.clip,css,inspection.tabOrder.getOrDefault(receiver.key,0),
+            control==null?focused:control.isFocused(),input));
+    }
+
     private void paintChildren(GuiGraphicsExtractor g,Box b,int mx,int my,float dt,PaintState state,boolean activeAncestor) {
         var r=b.bounds;
         var viewport=scrollWindows.get(b.key);
+        var inspect=state==null?null:state.inspect;
+        var previousClip=inspect==null?null:inspect.clip;
         if(viewport!=null) {
             var in=insets(b.css);
             int contentWidth=contentClipWidth(b,scrollGutter(b.node,r.w,in),in);
             g.enableScissor(r.x,viewport.top(),r.x+contentWidth,viewport.top()+viewport.height());
+            if(inspect!=null) inspect.clip=previousClip.intersect(
+                new StickInspector.Bounds(r.x,viewport.top(),contentWidth,viewport.height()));
         }
         for(var child:b.children) paint(g,child,mx,my,dt,state,activeAncestor);
         if(viewport!=null) {
+            if(inspect!=null) inspect.clip=previousClip;
             g.disableScissor();
             var target=scrollBars.get(b.key);
             if(target!=null) {
@@ -928,6 +973,7 @@ final class StickScreen extends Screen {
     }
 
     @Override public boolean mouseClicked(MouseButtonEvent event,boolean doubleClick) {
+        if(inspector.mouseClicked(event)) return true;
         if(event.button()==GLFW.GLFW_MOUSE_BUTTON_LEFT && updateView()) {
             if(frame!=null) {
                 if(closeHit(event.x(),event.y())) {onClose();return true;}
@@ -955,6 +1001,7 @@ final class StickScreen extends Screen {
     }
 
     @Override public boolean mouseDragged(MouseButtonEvent event,double dx,double dy) {
+        if(inspector.blocksPointerDrag()) return true;
         if(event.button()==GLFW.GLFW_MOUSE_BUTTON_LEFT && frameGrab!=null) {
             if (Double.isFinite(event.x()) && Double.isFinite(event.y()))
                 adjustFrame(frameGrab.initial,(int)Math.round(event.x()-frameGrab.x),
@@ -969,6 +1016,7 @@ final class StickScreen extends Screen {
     }
 
     @Override public boolean mouseReleased(MouseButtonEvent event) {
+        if(inspector.mouseReleased(event)) return true;
         if(event.button()==GLFW.GLFW_MOUSE_BUTTON_LEFT && frameGrab!=null) {
             frameGrab=null;
             return true;
@@ -1025,6 +1073,7 @@ final class StickScreen extends Screen {
     }
 
     @Override public boolean keyPressed(KeyEvent event) {
+        if(inspector.keyPressed(event)) return true;
         int key=event.key();
         if(key==GLFW.GLFW_KEY_ESCAPE && frameGrab!=null) {
             frame=frameGrab.initial;
@@ -1073,6 +1122,7 @@ final class StickScreen extends Screen {
     }
 
     @Override public boolean keyReleased(KeyEvent event) {
+        if(inspector.keyReleased(event)) return true;
         int key=event.key();
         if (key==GLFW.GLFW_KEY_ENTER || key==GLFW.GLFW_KEY_KP_ENTER)
             submitKeys.release(key==GLFW.GLFW_KEY_KP_ENTER);

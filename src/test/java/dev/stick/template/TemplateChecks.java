@@ -58,10 +58,40 @@ public final class TemplateChecks {
         interpolationIsData();
         resourceValidation();
         sourceOrigins();
+        inspectedOrigins();
         expressionOrigins();
         budgetValidation();
         reloadAndParallelReaders();
         System.out.println("STICK TemplateChecks: " + covered + " checks passed");
+    }
+
+    private static void inspectedOrigins() {
+        var assets=Map.of(
+            "stick:entry","<panel>\r\n  {% include 'stick:card' with {title: name} only %}\r\n</panel>",
+            "stick:card","{% inputs title %}\n  <button\n key='save' label='{{ title }}' />",
+            "stick:composed","{% component 'stick:card' as pick %}\n<panel><stick:pick title='One'/><stick:pick title='One'/></panel>",
+            "stick:capture-source","""
+                <panel>
+                  {% capture fragment %}<text>one</text>{% endcapture %}
+                  {% mount fragment %}
+                </panel>
+                """,
+            "stick:lexical","<panel><!--ignored <text/>--><text>é 🐝</text><text>two</text></panel>"
+        );
+        var engine=new TemplateEngine(assets::get);
+        var inspected=engine.renderInspected("stick:entry",Map.of("name","<non-markup>"),TemplateExtensions.none());
+        equal(engine.render("stick:entry",Map.of("name","<non-markup>")),inspected.root());
+        equal("stick:entry:1:1",inspected.sourceOf(inspected.root()).toString());
+        equal("stick:card:2:3",inspected.sourceOf(inspected.root().children().getFirst()).toString());
+        equal(null,inspected.sourceOf(engine.render("stick:entry",Map.of("name","<non-markup>"))));
+        var composed=engine.renderInspected("stick:composed",Map.of(),TemplateExtensions.none());
+        equal(2,composed.root().children().size());
+        for(var child:composed.root().children()) equal("stick:card:2:3",composed.sourceOf(child).toString());
+        var capture=engine.renderInspected("stick:capture-source",Map.of(),TemplateExtensions.none());
+        equal("stick:capture-source:2:25",capture.sourceOf(capture.root().children().getFirst()).toString());
+        var lexical=engine.renderInspected("stick:lexical",Map.of(),TemplateExtensions.none());
+        equal("stick:lexical:1:30",lexical.sourceOf(lexical.root().children().getFirst()).toString());
+        equal("stick:lexical:1:47",lexical.sourceOf(lexical.root().children().getLast()).toString());
     }
 
     private static void declarativeComponents() {
