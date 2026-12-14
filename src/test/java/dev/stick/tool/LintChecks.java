@@ -67,11 +67,45 @@ public final class LintChecks {
             out.reset();
             if(UiLint.lintJson(java.util.List.of(empty),new PrintStream(out))!=1
                 || !out.toString().contains("\"kind\":\"empty\"")) throw new AssertionError(out);
-            System.out.println("STICK lint checks passed: valid assets, unreachable include, bad CSS, circular includes, cross-mod dependencies and collisions");
+            checkContracts(root, dep, out);
+            System.out.println("STICK lint checks passed: valid assets, unreachable include, bad CSS, circular includes, cross-mod dependencies, collisions and contract catalogs");
         } finally {
             try(var walk=Files.walk(root)){
                 for(var path:walk.sorted(Comparator.reverseOrder()).toList())Files.delete(path);
             }
         }
+    }
+
+    private static void checkContracts(java.nio.file.Path root, java.nio.file.Path dep, ByteArrayOutputStream out) throws Exception {
+        var assets=root.resolve("sample/stick");
+        var dependency=dep.resolve("other/stick");
+        Files.writeString(assets.resolve("valid.css"),"panel {color:gold;}");
+        Files.writeString(assets.resolve("card.stick"),"""
+            {# note #}
+            {% inputs headline, accent = 'template-only' %}
+            <panel>
+              {% slot body required %}{% endslot %}
+              {% slot footer %}<text>Footer</text>{% endslot %}
+            </panel>
+            """);
+        Files.writeString(dependency.resolve("base.stick"),"{% inputs %}<panel/>");
+        var roots=java.util.List.of(root,dep);
+        out.reset();
+        if(UiLint.contractsJson(roots,new PrintStream(out))!=0) throw new AssertionError(out);
+        String report=out.toString();
+        int a=report.indexOf("\"resourceId\":\"other:base\"");
+        int b=report.indexOf("\"resourceId\":\"sample:card\",\"line\":2,\"column\":1");
+        if(a<0 || b<=a || !report.contains("\"contracts\":[") || report.contains("template-only")
+                || report.contains("\"resourceId\":\"sample:valid\"")
+                || !report.contains("{\"name\":\"headline\",\"required\":true},{\"name\":\"accent\",\"required\":false}")
+                || !report.contains("{\"name\":\"body\",\"required\":true,\"line\":4,\"column\":3},{\"name\":\"footer\",\"required\":false,\"line\":5,\"column\":3}"))
+            throw new AssertionError(report);
+        out.reset();
+        if(UiLint.contractsJson(java.util.List.of(dep,root),new PrintStream(out))!=0 || !report.equals(out.toString()))
+            throw new AssertionError(out);
+        Files.writeString(dep.resolve("sample/stick/card.stick"),"{% inputs unexpected %}<panel/>");
+        out.reset();
+        if(UiLint.contractsJson(roots,new PrintStream(out))!=1 || !out.toString().contains("\"kind\":\"duplicate\"")
+                || out.toString().contains("\"resourceId\":\"sample:card\"")) throw new AssertionError(out);
     }
 }

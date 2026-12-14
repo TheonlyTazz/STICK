@@ -123,3 +123,7 @@ Bounded positional string arguments let languages reorder values without changin
 ### Alpha.56: required regions and markup-only contracts
 
 [Symfony UX Twig Components](https://symfony.com/bundles/ux-twig-component#anonymous-components) shows how reusable markup can live independently of a component class. STICK now permits a zero-input contract for that case. Authors can also mark slots required so an omitted control panel is a diagnostic rather than an incomplete screen. No controller code is invoked until actual registered widgets get player input.
+
+### Alpha.57: inspect a fragment's public contract without running Minecraft
+
+[Symfony UX's component debugger](https://symfony.com/bundles/ux-twig-component#debugging-components) helps developers discover third-party components. STICK's offline `UiLint --contracts` lists the names, input requirements and slot requirements of valid fragments across explicitly supplied asset roots. It includes author source positions and lint diagnostics, but does not evaluate input values, expose default contents, or load Minecraft.

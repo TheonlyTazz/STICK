@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -26,18 +27,20 @@ public final class UiLint {
         Problem(String asset, String kind, String detail) { this(asset, kind, detail, null); }
     }
 
-    private record Result(int templates, int stylesheets, List<Problem> problems) {}
+    private record Result(int templates, int stylesheets, List<Problem> problems,
+                          List<TemplateEngine.FragmentContract> contracts) {}
 
     public static void main(String[] args) throws IOException {
-        boolean json=args.length>0 && args[0].equals("--json");
+        boolean contracts=args.length>0 && args[0].equals("--contracts");
+        boolean json=contracts || args.length>0 && args[0].equals("--json");
         List<Path> roots;
         int errors;
         try {
             roots=Arrays.stream(args).skip(json ? 1 : 0).map(Path::of).toList();
-            errors=json ? lintJson(roots,System.out) : lint(roots,System.out,System.err);
+            errors=contracts ? contractsJson(roots,System.out) : json ? lintJson(roots,System.out) : lint(roots,System.out,System.err);
         } catch (IOException | IllegalArgumentException ex) {
             if (!json) throw ex;
-            writeJson(new Result(0,0,List.of(new Problem(null,"scan",ex.getMessage()))),System.out);
+            writeJson(new Result(0,0,List.of(new Problem(null,"scan",ex.getMessage())),List.of()),System.out,contracts);
             errors=1;
         }
         if(errors!=0) {
@@ -52,7 +55,7 @@ public final class UiLint {
 
     /** Lint a project and explicitly supplied dependency roots together; collisions are errors. */
     public static int lint(List<Path> roots,PrintStream out,PrintStream err) throws IOException {
-        Result result=inspect(roots);
+        Result result=inspect(roots,false);
         for(Problem problem:result.problems) {
             if(problem.asset==null) err.println(problem.detail);
             else err.println(problem.asset+": "+problem.detail);
@@ -65,12 +68,19 @@ public final class UiLint {
 
     /** Write a single deterministic UTF-8-ready JSON report; scan failures remain Java exceptions. */
     public static int lintJson(List<Path> roots,PrintStream out) throws IOException {
-        Result result=inspect(roots);
-        writeJson(result,out);
+        Result result=inspect(roots,false);
+        writeJson(result,out,false);
         return result.problems.size();
     }
 
-    private static Result inspect(List<Path> roots) throws IOException {
+    /** Return lint diagnostics plus a deterministic inventory of valid, explicitly declared fragments. */
+    public static int contractsJson(List<Path> roots,PrintStream out) throws IOException {
+        Result result=inspect(roots,true);
+        writeJson(result,out,true);
+        return result.problems.size();
+    }
+
+    private static Result inspect(List<Path> roots,boolean catalog) throws IOException {
         if(roots.isEmpty() || roots.size()>16) throw new IllegalArgumentException("Expected 1–16 distinct asset roots");
         var templates=new TreeMap<String,String>();
         var styles=new TreeMap<String,String>();
@@ -111,8 +121,13 @@ public final class UiLint {
             }
         }
         var engine=new TemplateEngine(templates::get);
+        var found=new ArrayList<TemplateEngine.FragmentContract>();
         for(String template:templates.keySet()) {
-            try {engine.validate(template);}
+            try {
+                engine.validate(template);
+                if(catalog && !failures.containsKey(template+".stick"))
+                    engine.fragmentContract(template).ifPresent(found::add);
+            }
             catch(IllegalArgumentException ex) {
                 String name=template+".stick";
                 var location=ex instanceof TemplateEngine.TemplateException te ? te.diagnostic()
@@ -130,11 +145,11 @@ public final class UiLint {
             }
         }
         if(templates.isEmpty()&&styles.isEmpty()&&failures.isEmpty())
-            return new Result(0,0,List.of(new Problem(null,"empty","No .stick or .css files found below assets/<namespace>/stick/")));
-        return new Result(templates.size(),styles.size(),List.copyOf(failures.values()));
+            return new Result(0,0,List.of(new Problem(null,"empty","No .stick or .css files found below assets/<namespace>/stick/")),List.of());
+        return new Result(templates.size(),styles.size(),List.copyOf(failures.values()),List.copyOf(found));
     }
 
-    private static void writeJson(Result result,PrintStream out) {
+    private static void writeJson(Result result,PrintStream out,boolean catalog) {
         out.print("{\"formatVersion\":1,\"templates\":"+result.templates+",\"stylesheets\":"+result.stylesheets+",\"problems\":[");
         boolean first=true;
         for(Problem problem:result.problems) {
@@ -148,7 +163,32 @@ public final class UiLint {
             else out.print("{\"resourceId\":"+json(loc.resourceId())+",\"line\":"+loc.line()+",\"column\":"+loc.column()+"}");
             out.print('}');
         }
-        out.println("]}");
+        out.print(']');
+        if(catalog) {
+            out.print(",\"contracts\":[");
+            first=true;
+            for(var contract:result.contracts) {
+                if(!first) out.print(',');
+                first=false;
+                out.print("{\"resourceId\":"+json(contract.resourceId())+",\"line\":"+contract.line()+",\"column\":"+contract.column()+",\"inputs\":[");
+                boolean firstMember=true;
+                for(var input:contract.inputs()) {
+                    if(!firstMember) out.print(',');
+                    firstMember=false;
+                    out.print("{\"name\":"+json(input.name())+",\"required\":"+input.required()+"}");
+                }
+                out.print("],\"slots\":[");
+                firstMember=true;
+                for(var slot:contract.slots()) {
+                    if(!firstMember) out.print(',');
+                    firstMember=false;
+                    out.print("{\"name\":"+json(slot.name())+",\"required\":"+slot.required()+",\"line\":"+slot.line()+",\"column\":"+slot.column()+"}");
+                }
+                out.print("]}");
+            }
+            out.print(']');
+        }
+        out.println('}');
     }
 
     static String json(String text) {

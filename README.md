@@ -155,6 +155,8 @@ GameTest writes `build/stick-gametest.xml`. The client smoke test is separate: o
 
 Run `./gradlew interopJar lintStickInterop`. Install the separate `stick-interop-fixture-0.1.6.jar` alongside STICK, then use **`/stickinterop`**. The fixture supplies its own stylesheet, template, controller and custom widget from an independent mod JAR. Its template extends STICK's workbench across namespaces. The standalone fixture is not bundled inside the STICK runtime.
 
+To discover what fragments a dependency exports, run `java -cp stick.jar dev.stick.tool.UiLint --contracts your/assets dependency/assets`. It emits one deterministic JSON report containing normal lint diagnostics and the valid fragment contracts. Each contract lists its source position, input names and which are required, plus the names, requirements and positions of slots. It does not expose default contents or controller data. Duplicate or invalid components are not advertised. Existing `--json` output is unchanged.
+
 For other mods, pass dependency asset roots with `-PstickDependencyAssets=<paths>`, joined by your platform's path separator. The lint task resolves cross-namespace references from those roots and rejects duplicate resource IDs.
 
 ### Filter a collection before drawing it

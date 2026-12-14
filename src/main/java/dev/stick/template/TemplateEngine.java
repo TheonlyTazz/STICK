@@ -100,6 +100,27 @@ public final class TemplateEngine {
         validateChain(requireId(id), new ArrayDeque<>(), new HashMap<>(), null, false);
     }
 
+    public record ContractInput(String name, boolean required) {}
+    public record ContractSlot(String name, boolean required, int line, int column) {}
+    public record FragmentContract(String resourceId, int line, int column, List<ContractInput> inputs, List<ContractSlot> slots) {
+        public FragmentContract {
+            inputs = List.copyOf(inputs);
+            slots = List.copyOf(slots);
+        }
+    }
+
+    /** Inspect declarations only: this does not evaluate model data, follow dependencies, or render widgets. */
+    public java.util.Optional<FragmentContract> fragmentContract(String id) {
+        var doc = documentOrNull(requireId(id));
+        if (doc == null) throw new TemplateException("Missing STICK template " + id);
+        if (doc.inputs == null) return java.util.Optional.empty();
+        var inputs = doc.inputs.parameters.stream()
+            .map(input -> new ContractInput(input.name, input.fallback == Missing.VALUE)).toList();
+        var slots = doc.slots.values().stream()
+            .map(slot -> new ContractSlot(slot.name, slot.required, slot.loc.line, slot.loc.column)).toList();
+        return java.util.Optional.of(new FragmentContract(id,doc.inputs.loc.line,doc.inputs.loc.column,inputs,slots));
+    }
+
     public record TranslationReference(String attribute,String key,String kind,int line,int column) {}
 
     /** Inspect one source asset, including unexecuted branches; never resolves the model or the resource graph. */
@@ -892,7 +913,7 @@ public final class TemplateEngine {
                         throw c.loc().fail("A child template may only declare blocks outside its parent layout");
                 }
             }
-            return new Document(id, List.copyOf(body), parent, Map.copyOf(blocks), inputs, Map.copyOf(slots),
+            return new Document(id, List.copyOf(body), parent, Map.copyOf(blocks), inputs, Collections.unmodifiableMap(new LinkedHashMap<>(slots)),
                 slots.values().stream().filter(Slot::required).map(Slot::name).toList());
         }
 
