@@ -99,7 +99,7 @@ def interopJar = tasks.register('interopJar', Jar) {
     description = 'Build a standalone mod that exercises public STICK widgets, templates and actions.'
     from(sourceSets.interop.output)
     archiveBaseName = 'stick-interop-fixture'
-    archiveVersion = '0.1.17'
+    archiveVersion = '0.1.18'
 }
 tasks.check.configure { dependsOn(interopJar) }
 
@@ -118,8 +118,8 @@ tasks.check.configure { dependsOn(lintStickInterop) }
 sourceSets {
     interopTest {
         java.srcDir('interop/src/test/java')
-        compileClasspath += sourceSets.interop.output
-        runtimeClasspath += sourceSets.interop.output
+        compileClasspath += sourceSets.interop.output + files(tasks.named('jar'))
+        runtimeClasspath += sourceSets.interop.output + files(tasks.named('jar'))
     }
 }
 def checkInteropSettings = tasks.register('checkInteropSettings', JavaExec) {

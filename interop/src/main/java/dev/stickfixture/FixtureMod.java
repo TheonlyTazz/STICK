@@ -1,7 +1,6 @@
 package dev.stickfixture;
 
 import dev.stick.client.StickUi;
-import dev.stick.template.TemplateExtensions;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.commands.Commands;
@@ -33,12 +32,6 @@ public final class FixtureMod {
         signals.put("EAST", "East");
         SIGNALS = Collections.unmodifiableMap(signals);
     }
-    private static final TemplateExtensions STUDIO_HELPERS=TemplateExtensions.builder()
-        .function("fixture::status_label",2,args->Boolean.TRUE.equals(args.get(0)) ? "NEEDS REVIEW"
-            : Boolean.TRUE.equals(args.get(1)) ? "DRAFT" : "SAVED")
-        .filter("fixture::with_unit",1,args->args.getFirst()+" "+args.get(1))
-        .test("fixture::ready",0,args->Boolean.TRUE.equals(args.getFirst()))
-        .build();
     private String selected="CENTER";
     private int activations;
 
@@ -70,7 +63,7 @@ public final class FixtureMod {
                   "review", arg->{
                       var field=settings.firstError();
                       if(!field.isEmpty()) StickUi.requestFocus(Minecraft.getInstance().screen,field,"context-"+field);
-                  }),Map.of(),STUDIO_HELPERS));
+                  }),Map.of(),FixtureTemplates.STUDIO));
     }
 
     private void open() {
