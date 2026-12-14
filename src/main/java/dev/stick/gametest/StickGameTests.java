@@ -56,12 +56,13 @@ public final class StickGameTests {
             .filter("workbench::caption", 0, args -> "Found " + args.getFirst())
             .build();
         var engine = new TemplateEngine(id -> """
-            <panel>{% set result = ids | find(item => item is workbench::gem) %}
+            <panel>{% set ids = packed | split(';') %}
+              {% set result = ids | find(item => item is workbench::gem) %}
               <item-icon item="{{ workbench::selection(result) }}" />
               <text>{{ result | workbench::caption }}</text>
             </panel>
             """);
-        var rendered = engine.render("stick:helpers", Map.of("ids", ids), helpers);
+        var rendered = engine.render("stick:helpers", Map.of("packed", String.join(";", ids)), helpers);
         test.assertValueEqual(child(rendered, "item-icon").attrs().get("item"), "minecraft:amethyst_block",
             "The helper predicate must find the real placed amethyst block");
         test.assertValueEqual(child(rendered, "text").text(), "Found minecraft:amethyst_block",

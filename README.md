@@ -203,6 +203,16 @@ result. Reversal and text counting use the existing render limits.
 
 Use [`join`](https://twig.symfony.com/doc/3.x/filters/join.html) for short summaries and tooltips: `materials | join(', ', ' and ')` uses a different last separator. Lists and maps join their values in order; an empty input or null produces no text. Nested collections are not implicitly converted to text. Derived text is bounded per screen render and escaped before it can enter markup.
 
+Use [`split`](https://twig.symfony.com/doc/3.x/filters/split.html) to turn controller text
+into display rows: `tags | split(',') | map(tag => tag | trim) | filter(tag => tag is not empty)`.
+The separator is literal text, not a regular expression. Without a limit, empty
+fields are preserved. A positive limit puts the remainder in the final field,
+zero acts as one, and a negative limit drops that many fields from the end.
+An empty separator makes Unicode code-point chunks with a positive width
+(default one). Missing or null input produces an empty list. STICK does not
+coerce numbers to text, limits separators to 64 UTF-16 units, and charges
+text and intermediate fields to the render budget. The results are still data.
+
 Use [`replace`](https://twig.symfony.com/doc/3.x/filters/replace.html) to fill named placeholders in a display label: `caption | replace({'{item}': item.name, '{count}': count})`. Pass text and a map of literal placeholders to scalar values. Longer overlapping placeholders win regardless of map order. Replacements are not scanned again, and the result remains escaped text, not markup. STICK caps this at 32 placeholders of 1–64 characters each, 4096 input characters, and a shared per-render work and output budget.
 
 An optional model binding can use `{{ caption ?? 'Untitled' }}`. This replaces missing or null values without replacing `false`, zero, or empty text. `is defined` tests whether a binding exists, even when its value is null. Use `is empty` or `is iterable` to distinguish a supplied list or map from missing or scalar data. Zero and whitespace-only strings are not empty. Use parentheses around fallbacks mixed with boolean expressions if you share templates with older Twig versions; STICK follows the [lower precedence documented for Twig 4](https://twig.symfony.com/doc/3.x/operators_precedence.html).

@@ -2212,6 +2212,14 @@ public final class TemplateEngine {
                     e=scope->batch(base.evaluate(scope),width.evaluate(scope),
                             fill==null?Missing.VALUE:normalizeCollectionValue(fill.evaluate(scope)),
                             keepKeys==null?true:keepKeys.evaluate(scope),scope.context,source);
+                } else if (name.text.equals("split")) {
+                    need("(");
+                    Expression delimiter = conditional();
+                    Expression limit = accept(",") ? conditional() : null;
+                    need(")");
+                    var source = advanceSource(loc, input, 0, name.offset);
+                    e = scope -> split(base.evaluate(scope), delimiter.evaluate(scope),
+                            limit == null ? null : splitLimit(limit.evaluate(scope), source), scope.context, source);
                 } else if (name.text.equals("slice")) {
                     need("(");
                     Expression start = conditional();
@@ -2922,6 +2930,54 @@ public final class TemplateEngine {
             }
         }
         return out.toString();
+    }
+
+    private static int splitLimit(Object value, Location loc) {
+        if (value instanceof BigDecimal number) {
+            try { return number.intValueExact(); }
+            catch (ArithmeticException ignored) { /* issue a source-located validation error below */ }
+        }
+        throw loc.fail("'split' limit must be a 32-bit whole number");
+    }
+
+    private static List<String> split(Object input, Object separator, Integer limit, RenderContext ctx, Location loc) {
+        if (!(separator instanceof String delimiter) || delimiter.length() > 64)
+            throw loc.fail("'split' delimiter must be text of at most 64 UTF-16 units");
+        if (delimiter.isEmpty() && limit != null && limit < 1)
+            throw loc.fail("'split' chunk size must be positive for an empty delimiter");
+        if (nil(input)) return List.of();
+        if (!(input instanceof String text)) throw loc.fail("'split' expects text");
+        ctx.deriveText(text.length(), loc);
+        var parts = new ArrayList<String>();
+        if (delimiter.isEmpty()) {
+            int width = limit == null ? 1 : limit;
+            int remaining = text.codePointCount(0, text.length());
+            for (int at = 0; remaining > 0;) {
+                int count = Math.min(width, remaining);
+                ctx.deriveCollection(1, loc);
+                int end = text.offsetByCodePoints(at, count);
+                parts.add(text.substring(at, end));
+                at = end;
+                remaining -= count;
+            }
+        } else {
+            int maxParts = limit == null || limit < 0 ? Integer.MAX_VALUE : Math.max(1, limit);
+            int at = 0;
+            while (parts.size() < maxParts - 1) {
+                int next = text.indexOf(delimiter, at);
+                if (next < 0) break;
+                ctx.deriveCollection(1, loc);
+                parts.add(text.substring(at, next));
+                at = next + delimiter.length();
+            }
+            ctx.deriveCollection(1, loc);
+            parts.add(text.substring(at));
+            if (limit != null && limit < 0) {
+                int end = Math.max(0, parts.size() + limit);
+                parts.subList(end, parts.size()).clear();
+            }
+        }
+        return Collections.unmodifiableList(parts);
     }
 
     private static Object slice(Object input, Object startValue, Object lengthValue, RenderContext ctx, Location loc) {

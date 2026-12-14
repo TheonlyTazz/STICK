@@ -46,6 +46,7 @@ public final class TemplateChecks {
         endpointFilters();
         reverseCollections();
         slicedCollections();
+        splitText();
         joinedText();
         concatenatedText();
         replaceText();
@@ -778,6 +779,37 @@ public final class TemplateChecks {
         rejects("slice' length",()->expressionText("rows | slice(1,2147483648)",ctx));
         rejects("slice' expects text",()->expressionText("true | slice(0)",ctx));
         equal("4",expressionText("rows | length",ctx));
+    }
+
+    private static void splitText() {
+        var model = Map.<String,Object>of("value", ",a,,b,");
+        equal("|a||b|", expressionText("value | split(',') | join('|')", model));
+        equal("|a,,b,", expressionText("value | split(',',2) | join('|')", model));
+        equal(",a,,b,", expressionText("value | split(',',0) | first", model));
+        equal("|a||b", expressionText("value | split(',',-1) | join('|')", model));
+        equal("0", expressionText("value | split(',',-2147483648) | length", model));
+        equal("1/0", expressionText("'' | split(',') | length }}/{{ '' | split('') | length", model));
+        equal("0/0", expressionText("missing | split(',') | length }}/{{ null | split(',') | length", model));
+        equal("a|b|c", expressionText("'a.*b.*c' | split('.*') | join('|')", model));
+        equal("b|na", expressionText("'banana' | split('ana') | join('|')", model));
+        equal("A🧱|✦🚀|Z", expressionText("'A🧱✦🚀Z' | split('',2) | join('|')", model));
+        equal("🧱|A", expressionText("'🧱A' | split('') | join('|')", model));
+        equal("a+b", expressionText("'a+🧱+b' | split('+🧱+') | join('+')", model));
+        equal("0|2", expressionText("'0;2' | split(';') | join('|')", model));
+        rejects("'split' expects text", () -> expressionText("25 | split(',')", model));
+        rejects("'split' delimiter", () -> expressionText("value | split(false)", model));
+        rejects("'split' delimiter", () -> expressionText("value | split(separator)", Map.of("value","a","separator","x".repeat(65))));
+        rejects("'split' limit", () -> expressionText("value | split(',',1.5)", model));
+        rejects("'split' limit", () -> expressionText("value | split(',',2147483648)", model));
+        rejects("'split' chunk size", () -> expressionText("value | split('',0)", model));
+        rejects("'split' chunk size", () -> expressionText("value | split('',-1)", model));
+        rejects("derived collection limit", () -> expressionText("value | split(',') | length", Map.of("value", ",".repeat(35_000))));
+        equal("1", expressionText("value | split(',',1) | length", Map.of("value", ",".repeat(35_000))));
+        var nodes = new TemplateEngine(id -> """
+                <panel>{% for field in value | split(';') %}<text>{{ field }}</text>{% endfor %}</panel>
+                """).render("stick:split", Map.of("value","<button key='fake'/>;🧱&mine"));
+        equal(List.of("text","text"), nodes.children().stream().map(Node::tag).toList());
+        equal(List.of("<button key='fake'/>","🧱&mine"), nodes.children().stream().map(Node::text).toList());
     }
 
     private static void endpointFilters() {
