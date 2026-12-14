@@ -1,6 +1,7 @@
 package example.stickstarter;
 
 import dev.stick.client.StickUi;
+import net.minecraft.client.Minecraft;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.neoforged.api.distmarker.Dist;
@@ -29,12 +30,33 @@ public final class StarterClient {
         queued=null;
         if(requested==Open.PICKER) {
             var picker=new PickerState();
-            StickUi.open(new StickUi.Definition(Component.literal("Light picker"),"stickstarter:picker/main","stick:themes/stone"),
-                new StickUi.Controller(picker::snapshot,picker.inputs(),picker.actions()));
+            StickUi.open(pickerView(),pickerController(picker));
             return;
         }
-        var demo=new LanternState(requested==Open.PREVIEW);
+        var demo=new LanternState(requested==Open.PREVIEW,StarterClient::openPicker);
         StickUi.open(new StickUi.Definition(Component.literal("Lantern label"),"stickstarter:main","stick:themes/stone"),
             new StickUi.Controller(demo::snapshot,demo.inputs(),demo.actions()));
+    }
+
+    private static void openPicker(LanternState parent) {
+        // The modal owns the pending choice. Only Use light returns a value to the same parent state.
+        Runnable cancel=StarterClient::closePicker;
+        var picker=new PickerState(parent.lightId(),id->{parent.useLight(id);closePicker();},cancel);
+        var bounds=StickUi.WindowOptions.inventory(234,228,180,118);
+        if(StickUi.openModal(pickerView(),pickerController(picker),bounds)) {
+            StickUi.requestFocus(Minecraft.getInstance().screen,"light-query");
+        }
+    }
+
+    private static void closePicker() {
+        StickUi.close(Minecraft.getInstance().screen);
+    }
+
+    private static StickUi.Definition pickerView() {
+        return new StickUi.Definition(Component.literal("Light picker"),"stickstarter:picker/main","stick:themes/stone");
+    }
+
+    private static StickUi.Controller pickerController(PickerState picker) {
+        return new StickUi.Controller(picker::snapshot,picker.inputs(),picker.actions());
     }
 }

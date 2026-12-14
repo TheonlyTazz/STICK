@@ -1,8 +1,12 @@
 # Your second screen: a searchable item picker
 
-Use `/stickstarter picker` in the same client and world you used for the
-lantern-label screen. Type **soul** into the filter, Tab to **Soul lantern**,
-and press Enter. The preview changes to the chosen item. Search **zzz**
+Run `/stickstarter`, type an unsaved display name, and choose **Choose light**.
+Filter for **soul** and select **Soul lantern**. **Cancel** or Escape returns
+to the form without changing the displayed item or the name draft. Try again
+and choose **Use light** to change the icon while keeping the name draft.
+**Apply label** still saves only the label for this demo session.
+
+Use `/stickstarter picker` to try the same picker standalone. Search **zzz**
 to see the empty state, then use **Clear filter** to show all options.
 Filtering never silently changes your selection.
 
@@ -13,7 +17,8 @@ Filtering never silently changes your selection.
 | `src/main/resources/assets/stickstarter/stick/picker/main.stick` | Screen layout, search box, empty state, and selected item preview. |
 | `src/main/resources/assets/stickstarter/stick/picker/choice.stick` | Reusable native row. It declares two inputs and does not rely on its caller's other values. |
 | `src/main/java/example/stickstarter/PickerState.java` | The Java option list, filtering, and selection. Swap in your own options. |
-| `src/main/java/example/stickstarter/StarterClient.java` | The `StickUi.open` call. Keep it on the client thread; point the definition to your template's resource ID. |
+| `src/main/resources/assets/stickstarter/stick/picker/light-preview.stick` | Shared preview row. Both screens provide their own caption, item ID, and stable icon key. |
+| `src/main/java/example/stickstarter/StarterClient.java` | Opens the modal with `StickUi.openModal` on the client thread. Apply returns one validated item ID to the existing parent state. |
 
 The template calls the row with explicit data, the same idea as
 [Twig's isolated includes](https://twig.symfony.com/doc/3.x/tags/include.html):
@@ -40,7 +45,7 @@ paths, the include, and the screen definition together.
   the registry and is not an inventory or a server action.
 
 `./gradlew checkStickBindings` tests all-items, filtered, and no-matches
-examples for this picker, separately from the lantern form. The picker
+examples for both the standalone picker and the modal. Each mode is validated against its own Java action map. The picker
 report is in `build/stick-bindings/picker-report.json`. In the full STICK
 source, the Resonance Archive demonstrates a larger paged catalogue and
 `docs/native-menus.md` covers real server-owned inventory slots.

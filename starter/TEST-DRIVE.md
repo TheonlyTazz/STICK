@@ -6,9 +6,12 @@ README.md without a walkthrough. This is a test of the starter, not the tester.
 1. Unzip and use Gradle's `runClient` to open **/stickstarter preview** in a local world.
 2. Switch between Empty, Edited and Invalid. Use **Tab**, type a valid label,
    and press **Enter** to apply it. Resize to a small window at GUI Scale 2.
-3. With the preview open, replace the lantern with a soul lantern and adjust
-   a visible label. Save and verify the edited screen without rebuilding.
-4. Type a deliberate wrong action name. Check that the last valid screen
+3. With a name still in the field, open **Choose light**, filter for **soul**,
+   and select a result. Cancel once, then reopen and use **Use light** to
+   confirm. In both cases the name draft should stay.
+4. Adjust the **Choose light** caption in the template. Save and verify
+   the edited caption without rebuilding.
+5. Type a deliberate wrong action name. Check that the last valid screen
    stays visible and use the in-game diagnostic to fix the mistake. Run the
    offline wiring check too.
 

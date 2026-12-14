@@ -3,6 +3,8 @@ package example.stickstarter;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.ArrayList;
+import java.util.concurrent.atomic.AtomicReference;
 import dev.stick.template.TemplateEngine;
 
 public final class CheckPickerSamples {
@@ -40,7 +42,71 @@ public final class CheckPickerSamples {
         same(rows(state).size(),4);
         same(new PickerState().snapshot(),original);
         checkView(state);
-        System.out.println("STICK picker: model and rendered view checks passed (26 assertions)");
+        modalRoundTrip();
+        System.out.println("STICK picker: filtering, shared view, and confirm/cancel round trips passed");
+    }
+
+    private static void modalRoundTrip() {
+        var opened=new AtomicReference<PickerState>();
+        var deliveries=new ArrayList<String>();
+        var callbacks=new ArrayList<String>();
+        var parent=new LanternState(false,form->opened.set(new PickerState(form.lightId(),id->{
+            deliveries.add(id);
+            form.useLight(id);
+            callbacks.add("close");
+        },()->callbacks.add("cancel"))));
+        parent.inputs().get("name").accept("My unsaved draft");
+        var before=parent.snapshot();
+        parent.actions().get("open-picker").accept("untrusted template argument");
+        var child=opened.get();
+        same(child.snapshot().get("modal"),true);
+        same(selected(child),PickerState.DEFAULT_LIGHT);
+        child.inputs().get("query").accept("soul");
+        child.actions().get("choose").accept("minecraft:soul_lantern");
+        same(parent.snapshot(),before);
+        child.actions().get("cancel-picker").accept("");
+        same(callbacks,List.of("cancel"));
+        same(deliveries,List.of());
+        same(parent.snapshot(),before);
+
+        parent.actions().get("open-picker").accept("");
+        child=opened.get();
+        same(selected(child),PickerState.DEFAULT_LIGHT);
+        same(child.snapshot().get("query"),"");
+        child.actions().get("choose").accept("minecraft:glowstone");
+        same(parent.snapshot(),before);
+        // The confirmation commits the child's validated selection, not an arbitrary template argument.
+        child.actions().get("use-light").accept("minecraft:diamond");
+        same(deliveries,List.of("minecraft:glowstone"));
+        same(callbacks,List.of("cancel","close"));
+        same(parent.snapshot().get("draft"),"My unsaved draft");
+        same(parent.snapshot().get("caption"),"Lantern");
+        same(parent.lightId(),"minecraft:glowstone");
+        parent.useLight("minecraft:diamond");
+        same(parent.lightId(),"minecraft:glowstone");
+
+        parent.actions().get("open-picker").accept("");
+        child=opened.get();
+        same(selected(child),"minecraft:glowstone");
+        same(new PickerState("unknown",ignored->{},()->{}).snapshot().get("selected"),new PickerState().snapshot().get("selected"));
+        var engine=new TemplateEngine(CheckLanternBindings::template);
+        var parentTree=engine.render("stickstarter:main",parent.snapshot());
+        var pickerTree=engine.render("stickstarter:picker/main",child.snapshot());
+        same(find(parentTree,"lantern-model").attrs().get("item"),"minecraft:glowstone");
+        same(find(pickerTree,"picker-model").attrs().get("item"),"minecraft:glowstone");
+        same(find(parentTree,"open-picker").attrs().get("action"),"open-picker");
+        same(find(pickerTree,"use-light").attrs().get("action"),"use-light");
+        same(find(pickerTree,"cancel-picker").attrs().get("action"),"cancel-picker");
+        same(find(engine.render("stickstarter:picker/main",new PickerState().snapshot()),"use-light"),null);
+    }
+
+    private static TemplateEngine.Node find(TemplateEngine.Node node,String key) {
+        if(key.equals(node.attrs().get("key"))) return node;
+        for(var child:node.children()) {
+            var match=find(child,key);
+            if(match!=null) return match;
+        }
+        return null;
     }
 
     private static void checkView(PickerState state) {

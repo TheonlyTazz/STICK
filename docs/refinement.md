@@ -290,3 +290,14 @@ authored widget if it collided. Undersized sockets show their measured
 logical GUI dimensions. The candidate must still pass geometry checks
 before it replaces a mounted menu layout. This is a runtime check, not a
 claim that pre-launch binding lint measures Minecraft pixels.
+
+### Alpha.100: a second screen without losing the first
+
+[Twig's embedded layouts](https://twig.symfony.com/doc/3.x/tags/embed.html)
+show why a small shared visual shell can outlive any one screen. The
+starter uses a simpler explicit-input include for its common item preview;
+each screen supplies its own caption, item, and key. The lantern form's
+**Choose light** action opens the real searchable picker as an input-blocking
+modal. **Use light** returns only the staged item ID; **Cancel** and Escape
+discard it. The original form keeps its label draft. Both picker modes
+are checked separately against the Java actions they actually register.

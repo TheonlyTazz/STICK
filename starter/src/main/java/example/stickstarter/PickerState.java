@@ -1,5 +1,6 @@
 package example.stickstarter;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -14,8 +15,9 @@ final class PickerState {
         }
     }
 
+    static final String DEFAULT_LIGHT="minecraft:lantern";
     private static final List<Choice> ITEMS=List.of(
-        new Choice("minecraft:lantern","Lantern"),
+        new Choice(DEFAULT_LIGHT,"Lantern"),
         new Choice("minecraft:soul_lantern","Soul lantern"),
         new Choice("minecraft:glowstone","Glowstone"),
         new Choice("minecraft:sea_lantern","Sea lantern")
@@ -23,9 +25,27 @@ final class PickerState {
 
     private String query="";
     private List<Choice> matches=ITEMS;
-    private Choice selected=ITEMS.getFirst();
+    private Choice selected;
+    private final boolean modal;
     private final Map<String,Consumer<String>> inputs=Map.of("query",this::search);
-    private final Map<String,Consumer<String>> actions=Map.of("choose",this::choose,"clear-query",ignored->search(""));
+    private final Map<String,Consumer<String>> actions;
+
+    PickerState() { this(DEFAULT_LIGHT,null,null); }
+
+    PickerState(String initial,Consumer<String> apply,Runnable cancel) {
+        selected=ITEMS.stream().filter(item->item.id().equals(initial)).findFirst().orElse(ITEMS.getFirst());
+        modal=apply!=null && cancel!=null;
+        var bound=new LinkedHashMap<String,Consumer<String>>();
+        bound.put("choose",this::choose);
+        bound.put("clear-query",ignored->search(""));
+        if(modal) {
+            bound.put("use-light",ignored->apply.accept(selected.id()));
+            bound.put("cancel-picker",ignored->cancel.run());
+        }
+        actions=Map.copyOf(bound);
+    }
+
+    static boolean supports(String id) { return ITEMS.stream().anyMatch(item->item.id().equals(id)); }
 
     private void search(String value) {
         query=value==null?"":value.substring(0,Math.min(value.length(),32));
@@ -39,7 +59,7 @@ final class PickerState {
     }
 
     Map<String,?> snapshot() {
-        return Map.of("query",query,"rows",matches.stream().map(Choice::snapshot).toList(),
+        return Map.of("query",query,"modal",modal,"rows",matches.stream().map(Choice::snapshot).toList(),
             "selected",selected.snapshot(),"hasQuery",!query.isEmpty());
     }
     Map<String,Consumer<String>> inputs() {return inputs;}

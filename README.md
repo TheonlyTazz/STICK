@@ -24,8 +24,10 @@ client: join a world, run `/stickstarter preview`, and switch between empty,
 edited, and invalid samples. Edit the source template while the screen is
 open. See [authoring diagnostics](docs/authoring-diagnostics.md) for the
 matching offline controller check, editor completions, and API catalogue.
-Then try `/stickstarter picker` and follow the
-[second-screen recipe](starter/PICKER.md) to reuse its search and row template.
+Then select **Choose light** to try the
+[second-screen recipe](starter/PICKER.md): filter items, confirm or cancel the
+choice, and return to the same draft. The picker also runs on its own with
+`/stickstarter picker`.
 
 For a first server-owned inventory, use the separate
 [Amethyst Tray starter](menu-starter/README.md). It has a real native slot,

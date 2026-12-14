@@ -33,10 +33,9 @@ and can take longer than the walkthrough.
 ## 2. Make one change without restarting
 
 Keep the preview open. Edit
-`src/main/resources/assets/stickstarter/stick/main.stick`, replacing
-`minecraft:lantern` with `minecraft:soul_lantern`. Save the file. The icon
-updates in the running Minecraft client; the same keyed field keeps its
-draft. A malformed edit shows an error above the last valid screen. Fix the
+`src/main/resources/assets/stickstarter/stick/main.stick`, changing the
+**Choose light** caption to **Swap light**. Save the file. The button text
+updates in Minecraft without changing the action name or the field's draft. A malformed edit shows an error above the last valid screen. Fix the
 source and save again. The watcher reads `.stick` and compiled `.css`, not
 Java or SCSS: Java changes still need recompilation and a relaunch.
 
@@ -69,9 +68,10 @@ button’s **key**, so Enter uses the same action as the button.
 
 ## 3. Add a second screen
 
-Run `/stickstarter picker` to try the [searchable light picker](PICKER.md).
-It shows how to reuse a template row with explicit inputs, bind a stable
-selection to Java, and give the empty result its own state.
+Choose **Choose light** from the lantern form to open the
+[searchable light picker](PICKER.md). It stages the selection until
+**Use light**, and Cancel or Escape leaves the form's draft intact.
+You can also open it independently with `/stickstarter picker`.
 
 ## Next steps
 

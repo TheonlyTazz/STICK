@@ -1,0 +1,5 @@
+{% inputs itemId, caption, iconKey %}
+<row class="stone-inset">
+  <item-icon class="stone-icon" key="{{ iconKey }}" item="{{ itemId }}" tooltip="true" />
+  <text class="stone-muted" wrap="true" max-lines="2">{{ caption }}</text>
+</row>

@@ -9,10 +9,8 @@
       <stick:action key="sample-invalid" handler="sample-invalid" caption="Invalid" />
     </row>
   {% endif %}
-  <row class="stone-inset">
-    <item-icon item="minecraft:lantern" key="lantern-model" class="stone-icon" />
-    <text class="stone-muted" wrap="true" max-lines="2">{{ caption }}</text>
-  </row>
+  {% include 'stickstarter:picker/light-preview' with {itemId: lightId, caption: caption, iconKey: 'lantern-model'} only %}
+  <stick:action key="open-picker" handler="open-picker" caption="Choose light" />
   <stick:field key="name" model="name" label="Display name" :value="draft"
                placeholder="Type a name" :error="error" submit="save" :length="24" />
   <row class="stone-actions">

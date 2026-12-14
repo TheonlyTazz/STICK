@@ -19,15 +19,19 @@ final class LanternState {
     private final boolean preview;
     private String edited="";
     private String applied="Lantern";
+    private String lightId=PickerState.DEFAULT_LIGHT;
     private Sample sample=Sample.EMPTY;
     private final Map<String,Consumer<String>> inputs=Map.of("name",text->edited=text);
     private final Map<String,Consumer<String>> actions;
 
-    LanternState(boolean preview) {
+    LanternState(boolean preview) { this(preview, ignored->{}); }
+
+    LanternState(boolean preview,Consumer<LanternState> openPicker) {
         this.preview=preview;
         var bound=new LinkedHashMap<String,Consumer<String>>();
         bound.put("apply",arg->{if(canSave()) applied=edited.strip();});
         bound.put("reset",arg->loadSample(Sample.EMPTY));
+        bound.put("open-picker",arg->openPicker.accept(this));
         if(preview) {
             for(var preset:Sample.values()) bound.put("sample-"+preset.id,arg->loadSample(preset));
         }
@@ -43,10 +47,17 @@ final class LanternState {
         sample=next;
         edited=next.draft;
         applied="Lantern";
+        lightId=PickerState.DEFAULT_LIGHT;
+    }
+
+    String lightId() { return lightId; }
+
+    void useLight(String id) {
+        if(PickerState.supports(id)) lightId=id;
     }
 
     Map<String,?> snapshot() {
-        return Map.of("draft",edited,"caption",applied,"canSave",canSave(),"preview",preview,
+        return Map.of("draft",edited,"caption",applied,"lightId",lightId,"canSave",canSave(),"preview",preview,
             "sample",sample.id,"error",!edited.isBlank() && !canSave() ? "Use at least 3 characters." : "");
     }
     Map<String,Consumer<String>> inputs() {return inputs;}

@@ -33,7 +33,12 @@ public final class CheckLanternBindings {
         Path pickerFile=Path.of(args[1]);
         Path editorFile=Path.of(args[2]);
         Path sourceRoot=Path.of(args[3]).toAbsolutePath().normalize();
-        var picker=checkPicker(engine);
+        var standalone=checkPicker(engine,false);
+        var modal=checkPicker(engine,true);
+        var pickerProblems=Stream.concat(standalone.problems().stream(),modal.problems().stream()).limit(64).toList();
+        var picker=new BindingLint.Report(standalone.template(),modal.bindings(),
+            Stream.concat(standalone.samples().stream(),modal.samples().stream()).toList(),pickerProblems,
+            standalone.truncated() || modal.truncated() || standalone.problems().size()+modal.problems().size()>64);
         writeReport(reportFile,report);
         writeReport(pickerFile,picker);
         // Editor hints may list names across screens. Verification above used each controller's own map.
@@ -89,13 +94,14 @@ public final class CheckLanternBindings {
         return BindingLint.check(engine,"stickstarter:main",names,samples);
     }
 
-    private static BindingLint.Report checkPicker(TemplateEngine engine) {
-        var state=new PickerState();
-        var populated=new BindingLint.Sample("all-lights",state.snapshot());
+    private static BindingLint.Report checkPicker(TemplateEngine engine,boolean modal) {
+        var state=modal?new PickerState("minecraft:glowstone",ignored->{},()->{}):new PickerState();
+        String prefix=modal?"modal-":"";
+        var populated=new BindingLint.Sample(prefix+"all-lights",state.snapshot());
         state.inputs().get("query").accept("soul");
-        var filtered=new BindingLint.Sample("filtered-lights",state.snapshot());
+        var filtered=new BindingLint.Sample(prefix+"filtered-lights",state.snapshot());
         state.inputs().get("query").accept("no-match");
-        var empty=new BindingLint.Sample("no-matches",state.snapshot());
+        var empty=new BindingLint.Sample(prefix+"no-matches",state.snapshot());
         var names=new BindingLint.Bindings(state.actions().keySet(),state.inputs().keySet(),Set.of(),Set.of());
         return BindingLint.check(engine,"stickstarter:picker/main",names,List.of(populated,filtered,empty));
     }
