@@ -2,6 +2,7 @@ package dev.stick.gametest;
 
 import dev.stick.style.StyleSheet;
 import dev.stick.template.TemplateEngine;
+import dev.stick.template.TemplateExtensions;
 import dev.stick.template.TemplateEngine.Node;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -38,7 +39,34 @@ public final class StickGameTests {
             entries.register(id("selection_updates"), StickGameTests::selectionUpdates);
             entries.register(id("world_state_styling"), StickGameTests::worldStateStyling);
             entries.register(id("keyed_world_choices"), StickGameTests::keyedWorldChoices);
+            entries.register(id("registered_template_helpers"), StickGameTests::registeredTemplateHelpers);
         });
+    }
+
+    private static void registeredTemplateHelpers(GameTestHelper test) {
+        BlockPos second = CENTER.east();
+        test.setBlock(CENTER, Blocks.BOOKSHELF);
+        test.setBlock(second, Blocks.AMETHYST_BLOCK);
+        var ids = List.of(CENTER, second).stream()
+            .map(pos -> BuiltInRegistries.ITEM.getKey(test.getBlockState(pos).getBlock().asItem()).toString())
+            .toList();
+        var helpers = TemplateExtensions.builder()
+            .test("workbench::gem", 0, args -> "minecraft:amethyst_block".equals(args.getFirst()))
+            .function("workbench::selection", 1, args -> args.getFirst() == null ? "missing" : args.getFirst())
+            .filter("workbench::caption", 0, args -> "Found " + args.getFirst())
+            .build();
+        var engine = new TemplateEngine(id -> """
+            <panel>{% set result = ids | find(item => item is workbench::gem) %}
+              <item-icon item="{{ workbench::selection(result) }}" />
+              <text>{{ result | workbench::caption }}</text>
+            </panel>
+            """);
+        var rendered = engine.render("stick:helpers", Map.of("ids", ids), helpers);
+        test.assertValueEqual(child(rendered, "item-icon").attrs().get("item"), "minecraft:amethyst_block",
+            "The helper predicate must find the real placed amethyst block");
+        test.assertValueEqual(child(rendered, "text").text(), "Found minecraft:amethyst_block",
+            "Function and filter use controller data without exposing the world");
+        test.succeed();
     }
 
     private static void liveRegistryBinding(GameTestHelper test) {

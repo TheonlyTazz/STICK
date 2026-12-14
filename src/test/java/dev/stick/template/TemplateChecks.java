@@ -51,6 +51,8 @@ public final class TemplateChecks {
         mapCollections();
         batchCollections();
         sortCollections();
+        helperExtensions();
+        collectionAggregatesAndFormatting();
         whitespaceControl();
         interpolationIsData();
         resourceValidation();
@@ -125,6 +127,89 @@ public final class TemplateChecks {
         rejects("expects a captured widget fragment",()->engine.render("stick:forged",Map.of("piece",List.of("fake"))));
         rejects("only top-level blocks",()->engine.validate("stick:cycle"));
         rejects("Mounted widgets exceed",()->new TemplateEngine(id->"<panel>{% capture x %}<text>one</text>{% endcapture %}{% for k in keys %}{% mount x %}{% endfor %}</panel>").render("stick:test",Map.of("keys",Collections.nCopies(3000,"x"))));
+    }
+
+    private static void helperExtensions() {
+        var builder = TemplateExtensions.builder()
+            .function("studio::title", 1, args -> "<" + args.getFirst() + ">")
+            .filter("studio::with_unit", 1, args -> args.getFirst() + " " + args.get(1))
+            .test("studio::ready", 0, args -> Boolean.TRUE.equals(args.getFirst()))
+            .function("studio::nested", 1, args -> {
+                @SuppressWarnings("unchecked") var rows = (List<Object>) args.getFirst();
+                failImmutable(() -> rows.clear());
+                return Map.of("name", rows.getFirst());
+            })
+            .function("studio::null_input", 1, args -> args.getFirst() == null)
+            .function("studio::fail", 0, args -> { throw new IllegalStateException("private detail"); })
+            .function("studio::host", 0, args -> new Object())
+            .test("studio::bad", 0, args -> "yes");
+        var helpers = builder.build();
+        builder.function("studio::later", 0, args -> null);
+        var values = Map.of("name", "S+S", "rows", List.of("oak"));
+        var live = new TemplateEngine(id -> """
+            <panel title="{{ studio::title(name) }}">
+              <text>{{ 12|studio::with_unit('m') }}</text>
+              <text>{{ true is studio::ready }} / {{ true is not studio::ready }}</text>
+              <text>{{ studio::nested(rows).name }} / {{ studio::null_input(unknown) }}</text>
+              <text>{{ false ? studio::fail() : 'safe' }}</text>
+            </panel>
+            """);
+        live.validate("stick:helper");
+        var rendered = live.render("stick:helper", values, helpers);
+        equal("<S+S>", rendered.attrs().get("title"));
+        equal("12 m", rendered.children().get(0).text());
+        equal("true / false", rendered.children().get(1).text());
+        equal("oak / true", rendered.children().get(2).text());
+        equal("safe", rendered.children().get(3).text());
+        rejects("Unregistered template function 'studio::title'", () -> live.render("stick:helper", values));
+        rejects("Unregistered template function 'studio::later'", () -> withHelpers("studio::later()", helpers));
+        rejects("Unregistered template filter 'studio::title'", () -> withHelpers("'a' | studio::title", helpers));
+        rejects("expects 1 explicit arguments", () -> withHelpers("studio::title()", helpers));
+        rejects("must return a boolean", () -> withHelpers("true is studio::bad", helpers));
+        rejects("returned invalid or excessive data", () -> withHelpers("studio::host()", helpers));
+        rejects("stick:helper:1:", () -> withHelpers("studio::fail()", helpers));
+        rejectsRegistration("Duplicate template helper", () -> builder.test("studio::bad", 0, args -> false));
+        rejectsRegistration("qualified helper name", () -> builder.test("java.lang", 0, args -> false));
+        rejects("Java helper call limit", () -> new TemplateEngine(id -> """
+            <text>{% for n in values %}{% set unused = studio::null_input(n) %}{% endfor %}</text>
+            """).render("stick:helper", Map.of("values", Collections.nCopies(1_025, 1)), helpers));
+        equal("works", withHelpers("true ? 'works' : absent::example()", helpers));
+    }
+
+    private static void rejectsRegistration(String expected, Runnable action) {
+        try {
+            action.run();
+            throw new AssertionError("Expected a helper registration failure");
+        } catch (IllegalArgumentException ex) {
+            equal(true, ex.getMessage().contains(expected));
+        }
+    }
+
+    private static String withHelpers(String expression, TemplateExtensions helpers) {
+        return new TemplateEngine(id -> "<text>{{ " + expression + " }}</text>")
+            .render("stick:helper", Map.of(), helpers).text();
+    }
+
+    private static void collectionAggregatesAndFormatting() {
+        equal("pear", withHelpers("['apple','pear','plum'] | find((row,i) => i == 1)", TemplateExtensions.none()));
+        equal("plum", withHelpers("{a:'apple',b:'plum'} | find((row,k) => k == 'b')", TemplateExtensions.none()));
+        equal("true", withHelpers("([null] | find(row => true)) is defined", TemplateExtensions.none()));
+        equal("false", withHelpers("([] | find(row => true)) is defined", TemplateExtensions.none()));
+        equal("first", withHelpers("['first','last']|find(v => v == 'first' or 3 > 'invalid')", TemplateExtensions.none()));
+        equal("S:a=x:b=y", withHelpers("{a:'x',b:'y'}|reduce((acc,v,k) => acc ~ ':' ~ k ~ '=' ~ v, 'S')", TemplateExtensions.none()));
+        equal("01", withHelpers("['a','b']|reduce((carry,v,i) => carry ~ i, '')", TemplateExtensions.none()));
+        equal("seed", withHelpers("[]|reduce((carry,v) => carry ~ v, 'seed')", TemplateExtensions.none()));
+        rejects("Reduce parameters must have different names", () -> withHelpers("[]|reduce((x,x) => x, '')", TemplateExtensions.none()));
+        rejects("'find' expects a list or a map", () -> withHelpers("2|find(x => true)", TemplateExtensions.none()));
+        rejects("'reduce' expects a list or a map", () -> withHelpers("2|reduce((a,v) => a, '')", TemplateExtensions.none()));
+        equal("1.234,57", withHelpers("1234.565|format_number(2, 'de-DE')", TemplateExtensions.none()));
+        equal("-3", withHelpers("-2.5|format_number", TemplateExtensions.none()));
+        rejects("0–12 fraction digits", () -> withHelpers("2|format_number(1.5)", TemplateExtensions.none()));
+        rejects("language tag", () -> withHelpers("2|format_number(0, 'not a locale')", TemplateExtensions.none()));
+        equal("2024-02-29", withHelpers("'2024-02-29'|format_date", TemplateExtensions.none()));
+        equal("December 14, 2026", withHelpers("'2026-12-14'|format_date('long', 'en-US')", TemplateExtensions.none()));
+        rejects("valid calendar date", () -> withHelpers("'2026-02-29'|format_date", TemplateExtensions.none()));
+        rejects("style must be", () -> withHelpers("'2026-12-14'|format_date('today')", TemplateExtensions.none()));
     }
 
     private static void syntaxAndLayout() {

@@ -132,7 +132,7 @@ final class StickScreen extends Screen {
     private void renderView(Assets.Bundle candidate) {
         renderingView = true;
         try {
-            var rendered=candidate.templates().render(definition.template(),controller.view().get());
+            var rendered=candidate.templates().render(definition.template(),controller.view().get(),controller.templateExtensions());
             rebuild(rendered,candidate.style());
         } finally { renderingView = false; }
     }

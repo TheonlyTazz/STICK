@@ -1,5 +1,6 @@
 package dev.stick.client;
 
+import dev.stick.template.TemplateExtensions;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
@@ -23,12 +24,18 @@ public final class StickUi {
 
     /** Values may contain only maps, lists, and scalars. Action names and writable fields are explicit. */
     public record Controller(Supplier<Map<String, ?>> view, Map<String, Consumer<String>> inputs,
-                             Map<String, Consumer<String>> actions, Map<String, CustomWidget> customWidgets) {
+                             Map<String, Consumer<String>> actions, Map<String, CustomWidget> customWidgets,
+                             TemplateExtensions templateExtensions) {
         public Controller {
             Objects.requireNonNull(view);
             inputs = Map.copyOf(inputs);
             actions = Map.copyOf(actions);
             customWidgets = Map.copyOf(customWidgets);
+            Objects.requireNonNull(templateExtensions);
+        }
+        public Controller(Supplier<Map<String, ?>> view, Map<String, Consumer<String>> inputs,
+                          Map<String, Consumer<String>> actions, Map<String, CustomWidget> customWidgets) {
+            this(view, inputs, actions, customWidgets, TemplateExtensions.none());
         }
         public Controller(Supplier<Map<String, ?>> view, Map<String, Consumer<String>> inputs,
                           Map<String, Consumer<String>> actions) {

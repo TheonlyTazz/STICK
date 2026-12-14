@@ -92,10 +92,15 @@ public final class TemplateEngine {
 
     /** Reuses parsed syntax when the loader returns the same source; changed source is parsed automatically. */
     public Node render(String id, Map<String, ?> values) {
+        return render(id, values, TemplateExtensions.none());
+    }
+
+    /** Render with this screen's explicitly supplied, immutable Java helper registry. */
+    public Node render(String id, Map<String, ?> values, TemplateExtensions extensions) {
         requireId(id);
         @SuppressWarnings("unchecked")
         Map<String, Object> model = (Map<String, Object>) copy(Objects.requireNonNull(values), 0, new int[] {0, 0});
-        var ctx = new RenderContext();
+        var ctx = new RenderContext(Objects.requireNonNull(extensions));
         Document entry = documentOrNull(id);
         if (entry == null) throw new TemplateException("Missing STICK template " + id);
         requireSlotFills(entry, Set.of(), new Location(id,1,1));
@@ -107,11 +112,15 @@ public final class TemplateEngine {
 
     /** Render one named block (including inherited overrides) as immutable widget siblings, not XML. */
     public List<Node> renderFragment(String id, String block, Map<String, ?> values) {
+        return renderFragment(id,block,values,TemplateExtensions.none());
+    }
+
+    public List<Node> renderFragment(String id, String block, Map<String, ?> values,TemplateExtensions extensions) {
         requireId(id);
         if (block==null || !NAME.matcher(block).matches()) throw new IllegalArgumentException("Invalid block name");
         @SuppressWarnings("unchecked")
         Map<String, Object> model = (Map<String, Object>) copy(Objects.requireNonNull(values), 0, new int[] {0, 0});
-        var ctx = new RenderContext();
+        var ctx = new RenderContext(Objects.requireNonNull(extensions));
         var entry=documentOrNull(id);
         var loc=new Location(id,1,1);
         if (entry==null) throw loc.fail("Missing STICK template " + id);
@@ -623,6 +632,13 @@ public final class TemplateEngine {
         private StringBuilder output = new StringBuilder();
         private List<SourceSpan> spans = new ArrayList<>();
         private int markupWork;
+        final TemplateExtensions extensions;
+        int helperCalls;
+        int formatCalls;
+        final int[] helperOutput = {0, 0};
+
+        RenderContext(TemplateExtensions extensions) { this.extensions = extensions; }
+
         private final List<String> values = new ArrayList<>();
         private Map<String,Map<String,String>> componentGuards = new HashMap<>();
         private Set<String> macroGuards = new HashSet<>();
@@ -1892,6 +1908,10 @@ public final class TemplateEngine {
                 ExprToken test = head();
                 if (test.kind != ExprKind.WORD) throw error(test.offset, "Expected a template test after 'is'");
                 index++;
+                if (accept("::")) {
+                    var call = extension(TemplateExtensions.Kind.TEST, test, left, false);
+                    return scope -> (Boolean) call.evaluate(scope) != invert;
+                }
                 return switch (test.text) {
                     case "defined" -> s -> (left.evaluate(s) != Missing.VALUE) != invert;
                     case "empty" -> s -> isEmpty(left.evaluate(s)) != invert;
@@ -1962,7 +1982,9 @@ public final class TemplateEngine {
                 if (name.kind != ExprKind.WORD) throw error(name.offset, "Expected filter name");
                 index++;
                 Expression base = e;
-                if (name.text.equals("default")) {
+                if (accept("::")) {
+                    e = extension(TemplateExtensions.Kind.FILTER, name, base, false);
+                } else if (name.text.equals("default")) {
                     need("(");
                     Expression fallback = conditional();
                     need(")");
@@ -1975,6 +1997,42 @@ public final class TemplateEngine {
                     boolean mapping=name.text.equals("map");
                     Location source=advanceSource(loc,input,0,name.offset);
                     e=scope->transformCollection(base.evaluate(scope),arrow,mapping,scope,source);
+                } else if (name.text.equals("find")) {
+                    var arrow = collectionArrow();
+                    Location source = advanceSource(loc, input, 0, name.offset);
+                    e = scope -> findCollection(base.evaluate(scope), arrow, scope, source);
+                } else if (name.text.equals("reduce")) {
+                    need("(");
+                    need("(");
+                    var accumulator = arrowParameter();
+                    need(",");
+                    var item = arrowParameter();
+                    String key = accept(",") ? arrowParameter() : null;
+                    if (accumulator.equals(item) || accumulator.equals(key) || item.equals(key))
+                        throw error(head().offset, "Reduce parameters must have different names");
+                    need(")");
+                    need("=>");
+                    var body = conditional();
+                    need(",");
+                    var initial = conditional();
+                    need(")");
+                    var source = advanceSource(loc, input, 0, name.offset);
+                    e = scope -> reduceCollection(base.evaluate(scope), accumulator, item, key, body,
+                                                  initial, scope, source);
+                } else if (name.text.equals("format_number") || name.text.equals("format_date")) {
+                    Expression setting = null, locale = null;
+                    if (accept("(") && !accept(")")) {
+                        setting = conditional();
+                        if (accept(",")) locale = conditional();
+                        need(")");
+                    }
+                    var first = setting;
+                    var second = locale;
+                    boolean numeric = name.text.equals("format_number");
+                    var source = advanceSource(loc, input, 0, name.offset);
+                    e = scope -> formatValue(numeric, base.evaluate(scope),
+                            first == null ? Missing.VALUE : first.evaluate(scope),
+                            second == null ? Missing.VALUE : second.evaluate(scope), scope.context, source);
                 } else if (name.text.equals("sort") || name.text.equals("sort_by")) {
                     CollectionArrow projection=null;
                     if(name.text.equals("sort_by")) projection=collectionArrow();
@@ -2032,6 +2090,29 @@ public final class TemplateEngine {
                 }
             }
             return e;
+        }
+
+        private Expression extension(TemplateExtensions.Kind kind, ExprToken prefix, Expression base, boolean parenthesesRequired) {
+            var part = head();
+            if (part.kind != ExprKind.WORD) throw error(part.offset, "Expected a qualified helper name");
+            index++;
+            String name = prefix.text + "::" + part.text;
+            if (!TemplateExtensions.validName(name)) throw error(prefix.offset, "Invalid qualified helper name");
+            var arguments = new ArrayList<Expression>();
+            if (parenthesesRequired || head().text.equals("(")) {
+                need("(");
+                if (!accept(")")) {
+                    do {
+                        if (arguments.size() >= TemplateExtensions.MAX_ARGS)
+                            throw error(head().offset, "Too many template helper arguments");
+                        arguments.add(conditional());
+                    } while (accept(","));
+                    need(")");
+                }
+            }
+            Location source = advanceSource(loc, input, 0, prefix.offset);
+            List<Expression> args = List.copyOf(arguments);
+            return scope -> invokeExtension(kind, name, base, args, scope, source);
         }
 
         private CollectionArrow collectionArrow() {
@@ -2103,6 +2184,8 @@ public final class TemplateEngine {
             ExprToken t = head();
             if (t.kind == ExprKind.END) throw error(t.offset, "Expected an expression value");
             index++;
+            if (t.kind == ExprKind.WORD && accept("::"))
+                return extension(TemplateExtensions.Kind.FUNCTION, t, null, true);
             return switch (t.kind) {
                 case NUMBER -> ignored -> t.value;
                 case TEXT -> new LiteralText((String)t.value);
@@ -2237,6 +2320,9 @@ public final class TemplateEngine {
                 } else if (ch == '?' && i < text.length() && text.charAt(i) == '?') {
                     i++;
                     out.add(new ExprToken(ExprKind.SYMBOL, "??", null, start));
+                } else if (ch==':' && i<text.length() && text.charAt(i)==':') {
+                    i++;
+                    out.add(new ExprToken(ExprKind.SYMBOL,"::",null,start));
                 } else if (ch=='=' && i<text.length() && text.charAt(i)=='>') {
                     i++;
                     out.add(new ExprToken(ExprKind.SYMBOL,"=>",null,start));
@@ -2254,6 +2340,27 @@ public final class TemplateEngine {
         }
 
         private static boolean digit(char c) { return c >= '0' && c <= '9'; }
+    }
+
+    private static Object invokeExtension(TemplateExtensions.Kind kind, String name, Expression base,
+                                          List<Expression> arguments, Scope scope, Location source) {
+        var ctx = scope.context;
+        var entry = ctx.extensions.lookup(kind, name);
+        if (entry == null) throw source.fail("Unregistered template " + kind.name().toLowerCase(java.util.Locale.ROOT) + " '" + name + "'");
+        if (entry.arity() != arguments.size())
+            throw source.fail("Template helper '" + name + "' expects " + entry.arity() + " explicit arguments");
+        if (++ctx.helperCalls > 1_024) throw source.fail("Template render exceeds its Java helper call limit");
+        ctx.step(source);
+        var values = new ArrayList<Object>(arguments.size() + 1);
+        if (base != null) values.add(normalizeCollectionValue(base.evaluate(scope)));
+        for (var arg : arguments) values.add(normalizeCollectionValue(arg.evaluate(scope)));
+        Object result;
+        try { result = entry.helper().call(Collections.unmodifiableList(values)); }
+        catch (RuntimeException ex) { throw source.fail("Template helper '" + name + "' failed"); }
+        if (kind == TemplateExtensions.Kind.TEST && !(result instanceof Boolean))
+            throw source.fail("Template test '" + name + "' must return a boolean");
+        try { return copy(result, 0, ctx.helperOutput); }
+        catch (RuntimeException ex) { throw source.fail("Template helper '" + name + "' returned invalid or excessive data"); }
     }
 
     private static Object normalizeCollectionValue(Object result) {
@@ -2367,6 +2474,88 @@ public final class TemplateEngine {
         var ordered=new ArrayList<>(count);
         for(var row:rows) ordered.add(row.value);
         return Collections.unmodifiableList(ordered);
+    }
+
+    private static Object findCollection(Object input, CollectionArrow arrow, Scope scope, Location source) {
+        var parameters = new HashMap<String,Object>();
+        var child = new Scope(parameters, scope, scope.context);
+        if (input instanceof List<?> list) {
+            for (int i = 0; i < list.size(); i++) {
+                Object item = list.get(i);
+                if (truth(arrow.evaluate(parameters, child, item, arrow.key == null ? null : BigDecimal.valueOf(i), source)))
+                    return item;
+            }
+        } else if (input instanceof Map<?,?> map) {
+            for (var entry : map.entrySet())
+                if (truth(arrow.evaluate(parameters, child, entry.getValue(), entry.getKey(), source)))
+                    return entry.getValue();
+        } else throw source.fail("'find' expects a list or a map");
+        return Missing.VALUE;
+    }
+
+    private static Object reduceCollection(Object input, String accumulator, String item, String key,
+                                           Expression body, Expression initial, Scope scope, Location source) {
+        if (!(input instanceof List<?> || input instanceof Map<?,?>))
+            throw source.fail("'reduce' expects a list or a map");
+        Object result = initial.evaluate(scope);
+        var parameters = new HashMap<String,Object>();
+        var child = new Scope(parameters, scope, scope.context);
+        var values = input instanceof List<?> list ? list : ((Map<?,?>) input).values();
+        var keys = key != null && input instanceof Map<?,?> map ? map.keySet().iterator() : null;
+        int index = 0;
+        for (Object value : values) {
+            scope.context.step(source);
+            parameters.put(accumulator, result);
+            parameters.put(item, value);
+            if (key != null) parameters.put(key, keys != null ? keys.next() : BigDecimal.valueOf(index));
+            result = body.evaluate(child);
+            index++;
+        }
+        return result;
+    }
+
+    private static String formatValue(boolean numeric, Object value, Object setting, Object localeArg,
+                                      RenderContext ctx, Location source) {
+        if (++ctx.formatCalls > 1_024) throw source.fail("Template render exceeds its format call limit");
+        var locale = java.util.Locale.ROOT;
+        if (localeArg != Missing.VALUE) {
+            if (!(localeArg instanceof String tag) || tag.length() > 35
+                || !tag.matches("[a-zA-Z]{2,3}(?:-[a-zA-Z]{4})?(?:-(?:[a-zA-Z]{2}|[0-9]{3}))?"))
+                throw source.fail("Expected a language tag such as 'de-DE'");
+            locale = java.util.Locale.forLanguageTag(tag);
+        }
+        String text;
+        if (numeric) {
+            if (!(value instanceof BigDecimal number)) throw source.fail("'format_number' expects a number");
+            int digits = 0;
+            if (setting instanceof BigDecimal count) {
+                try { digits = count.intValueExact(); }
+                catch (ArithmeticException ex) { digits = -1; }
+            } else if (setting != Missing.VALUE) digits = -1;
+            if (digits < 0 || digits > 12) throw source.fail("'format_number' expects 0–12 fraction digits");
+            var formatter = java.text.NumberFormat.getNumberInstance(locale);
+            formatter.setRoundingMode(java.math.RoundingMode.HALF_UP);
+            formatter.setMinimumFractionDigits(digits);
+            formatter.setMaximumFractionDigits(digits);
+            text = formatter.format(number);
+        } else {
+            if (!(value instanceof String input) || !input.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}"))
+                throw source.fail("'format_date' expects a calendar date in YYYY-MM-DD form");
+            if (setting != Missing.VALUE && !(setting instanceof String))
+                throw source.fail("'format_date' expects a text style name");
+            String style = setting == Missing.VALUE ? "iso" : (String) setting;
+            var format = switch (style) {
+                case "iso" -> java.time.format.DateTimeFormatter.ISO_LOCAL_DATE;
+                case "short" -> java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.SHORT);
+                case "medium" -> java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM);
+                case "long" -> java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.LONG);
+                default -> throw source.fail("'format_date' style must be iso, short, medium or long");
+            };
+            try { text = format.withLocale(locale).format(java.time.LocalDate.parse(input)); }
+            catch (java.time.DateTimeException ex) { throw source.fail("'format_date' expects a valid calendar date"); }
+        }
+        ctx.deriveText(text.length(), source);
+        return text;
     }
 
     private static Object transformCollection(Object input,CollectionArrow arrow,boolean mapping,Scope scope,Location source) {
