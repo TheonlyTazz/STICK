@@ -227,3 +227,15 @@ menu code owns item acceptance, transfer, synchronization and cleanup.
 The new standalone example isolates the server/client split from the larger
 Resonator. A dedicated GameTest exercises its real slot and its template
 binding contract.
+
+### Alpha.79: help stays beside the panel
+
+[Twig's explicit include inputs](https://twig.symfony.com/doc/3.x/functions/include_only.html)
+keep help text and other content declared by the component caller. STICK
+keeps tooltip placement in the host, so that authors do not need to hard-code
+different positions for mouse and keyboard on each screen. Inspired by the
+[W3C guidance on content displayed by hover or focus](https://www.w3.org/WAI/WCAG22/Understanding/content-on-hover-or-focus),
+authored control help appears outside its panel when a lane fits. When no
+lane fits, it stays available to narration without covering the controls.
+Native item and slot tooltips retain their normal placement. This does not
+claim WCAG conformance for Minecraft or the mod.

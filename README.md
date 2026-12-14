@@ -322,6 +322,12 @@ See [components and structured fragments](docs/components-and-fragments.md) for 
 
 Use the [native windows guide](docs/windows.md) to add movable screens, resizing, and nested modals.
 
+Help authored with `help` or `help-key` uses Minecraft's tooltip appearance
+beside the panel. It is still narrated on keyboard focus. A very small viewport
+can suppress the visual tooltip rather than covering controls; do not put
+essential instructions only in help text. Item icons and real inventory slots
+keep vanilla tooltip behavior.
+
 ### In-game developer inspector
 
 Start with `./gradlew runClient -PstickInspector`, add `-Dstick.inspector=true` to client JVM arguments, or use the existing development resource watcher. On a STICK screen **F8** toggles the read-only overlay. Point at a widget to see its template resource and authored opening tag, current resolved CSS (including active pseudo-states), GUI geometry, scroll clipping and input eligibility. **Ctrl+click** pins an exact widget without activating it. **F9** pins/unpins the current snapshot from the keyboard, and **F10** cycles property pages. The overlay leaves ordinary input alone and never reads controller values or sends a packet. Synthetic widgets without a source line show their template identifier. Tab position is one-based and reflects enabled controls in authored order; a clipped control may need scrolling before it can receive input.

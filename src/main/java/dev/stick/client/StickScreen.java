@@ -10,6 +10,7 @@ import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -20,7 +21,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.item.ItemStack;
-import java.time.Duration;
+import org.joml.Vector2i;
 import java.util.*;
 import java.util.function.Consumer;
 
@@ -53,8 +54,13 @@ final class StickScreen extends Screen {
     private record FrameGrab(WindowGeometry.Bounds initial,double x,double y,boolean resize) {}
     private final Map<WidgetKey, AbstractWidget> widgets = new LinkedHashMap<>();
     private final Map<AbstractWidget, Box> widgetBoxes = new IdentityHashMap<>();
-    private final Map<AbstractWidget,String> tooltipText = new IdentityHashMap<>();
-    private static final Duration HELP_DELAY=Duration.ofMillis(380);
+    private record HelpText(String text,Tooltip tooltip) {}
+    private final Map<AbstractWidget,HelpText> tooltipText = new IdentityHashMap<>();
+    private AbstractWidget hoverHelp,timedHelp;
+    private long helpSince;
+    private boolean nativeSlotHovered;
+    private HelpPlacement.Rect helpSurface;
+    private static final long HELP_DELAY_MS=380;
     private final Map<WidgetKey,Integer> scroll = new HashMap<>();
     private final SubmitKeys submitKeys = new SubmitKeys();
     private boolean viewValid = true;
@@ -350,6 +356,12 @@ final class StickScreen extends Screen {
         root=layout;
         installWidgets(layout,style,prev,new Rect(0,0,width,height));
         tooltipText.keySet().retainAll(widgetBoxes.keySet());
+        helpSurface=frame==null?helpRect(root.bounds):new HelpPlacement.Rect(frame.x(),frame.y(),frame.width(),frame.height());
+        if(!tooltipText.isEmpty()) {
+            // Reserve any visible widget extending past its authored panel, too.
+            for(var entry:widgetBoxes.entrySet()) if(entry.getKey().visible)
+                helpSurface=helpSurface.union(helpRect(entry.getValue().bounds));
+        }
         var requested = pendingFocus == null ? null : widgets.get(pendingFocus);
         pendingFocus = null;
         if (requested != null && requested.visible && requested.active) setFocused(requested);
@@ -661,15 +673,15 @@ final class StickScreen extends Screen {
     }
 
     private void installHelp(AbstractWidget widget,Node n) {
-        String help=localized(n,"help-key",n.attrs().getOrDefault("help",""));
-        if(help.isBlank()) {
-            if(tooltipText.remove(widget)!=null) widget.setTooltip(null);
-            return;
-        }
-        if(help.equals(tooltipText.get(widget))) return;
-        tooltipText.put(widget,help);
-        widget.setTooltip(Tooltip.create(Component.literal(help)));
-        widget.setTooltipDelay(HELP_DELAY);
+        String text=localized(n,"help-key",n.attrs().getOrDefault("help",""));
+        var old=tooltipText.get(widget);
+        if(old!=null && old.text.equals(text)) return;
+        Tooltip help=text.isBlank()?null:Tooltip.create(Component.literal(text));
+        if(help==null) tooltipText.remove(widget);
+        else tooltipText.put(widget,new HelpText(text,help));
+        if(widget instanceof StickEditBox field) field.help=help;
+        else if(widget instanceof ActionButton action) action.help=help;
+        if(widget==timedHelp) timedHelp=null;
     }
 
     private static String visualText(Node n) {
@@ -722,6 +734,8 @@ final class StickScreen extends Screen {
             : color(windowOptions==null?root.css:root.children.getFirst().css,"backdrop-color",0x990c0912);
         if((backdrop>>>24)!=0) graphics.fill(0,0,width,height,backdrop);
         if(frame!=null) paintWindow(graphics,mouseX,mouseY);
+        hoverHelp=null;
+        nativeSlotHovered=false;
         InspectPaint inspection=inspector.active() && mouseX!=INACTIVE_POINTER
             ? new InspectPaint(width,height,widgets) : null;
         if(root!=null) {
@@ -745,8 +759,50 @@ final class StickScreen extends Screen {
             graphics.disableScissor();
         }
         if(!error.isBlank()) paintDiagnostic(graphics);
+        paintHelp(graphics,mouseX,mouseY);
         if(menuHost!=null) menuInspection=inspection;
         else if(inspection!=null) inspector.paint(graphics,font,width,height,mouseX,mouseY,inspection.targets);
+    }
+
+    private static HelpPlacement.Rect helpRect(Rect rectangle) {
+        return new HelpPlacement.Rect(rectangle.x,rectangle.y,rectangle.w,rectangle.h);
+    }
+
+    private void paintHelp(GuiGraphicsExtractor graphics,int mouseX,int mouseY) {
+        if(mouseX==INACTIVE_POINTER || nativeSlotHovered || root==null || !error.isBlank()
+                || menuHost!=null && menuHost.deferLayout()) {
+            timedHelp=null;
+            return;
+        }
+        var client=Minecraft.getInstance();
+        var target=hoverHelp;
+        if(client.getLastInputType().isKeyboard() && getFocused() instanceof AbstractWidget control) {
+            // A stationary pointer on another row must not win over current tab focus.
+            target=control.visible && control.active && tooltipText.containsKey(control)?control:null;
+        }
+        if(target!=timedHelp) {
+            timedHelp=target;
+            helpSince=net.minecraft.util.Util.getMillis();
+        }
+        if(target==null || net.minecraft.util.Util.getMillis()-helpSince<HELP_DELAY_MS) return;
+        var box=widgetBoxes.get(target);
+        var help=tooltipText.get(target);
+        if(box==null || help==null) return;
+        var surface=helpSurface;
+        var anchor=helpRect(box.bounds);
+        var lines=help.tooltip.toCharSequence(client);
+        // Vanilla plain-text tooltip lines use ten pixels, with a two-pixel single-line adjustment.
+        // Look for a lane before submitting so a very small window never shows an overlay on its controls.
+        int lineWidth=0;
+        for(var line:lines) lineWidth=Math.max(lineWidth,font.width(line));
+        int lineHeight=lines.size()*10-(lines.size()==1?2:0);
+        var planned=HelpPlacement.outside(width,height,surface,anchor,lineWidth,lineHeight);
+        if(planned==null || lines.isEmpty()) return;
+        graphics.setTooltipForNextFrame(font,lines,(w,h,x,y,contentW,contentH)->{
+            var at=HelpPlacement.outside(w,h,surface,anchor,contentW,contentH);
+            // Do not cover controls even if a third-party tooltip hook changes its size.
+            return at==null?new Vector2i(w+HelpPlacement.FRAME,h+HelpPlacement.FRAME):new Vector2i(at.x(),at.y());
+        },mouseX,mouseY,false);
     }
 
     void paintMenuInspector(GuiGraphicsExtractor graphics,int mouseX,int mouseY) {
@@ -908,6 +964,8 @@ final class StickScreen extends Screen {
             catch(RuntimeException e) {error=compact(e);}
             finally {g.disableScissor();}
         }
+        if(hover && tag.equals("menu-slot")) nativeSlotHovered=true;
+        if(hover && controls!=null && controls.visible && tooltipText.containsKey(controls)) hoverHelp=controls;
         if(controls instanceof StickEditBox field && field.visible) {
             // Editable glyphs use the same live cascade as the field's frame; no geometry changes.
             field.setTextColor(c);
@@ -917,7 +975,7 @@ final class StickScreen extends Screen {
             if (mx==INACTIVE_POINTER) field.extractWidgetRenderState(g,mx,my,dt);
             else field.extractRenderState(g,mx,my,dt);
         } else if(mx!=INACTIVE_POINTER && controls instanceof ActionButton action && action.visible && tooltipText.containsKey(action)) {
-            // The native button has an empty content draw; it still handles hover, focus and tooltip placement.
+            // The native button keeps its cursor feedback; STICK positions authored help separately.
             action.extractRenderState(g,mx,my,dt);
         }
         paintChildren(g,b,mx,my,dt,state,activeAncestor||activeHere);
@@ -1291,6 +1349,12 @@ final class StickScreen extends Screen {
         private String hintText="";
         private String shownText,shownColor;
         private int shownWidth=-1;
+        private Tooltip help;
+
+        @Override public void updateWidgetNarration(NarrationElementOutput output) {
+            super.updateWidgetNarration(output);
+            if(help!=null) help.updateNarration(output);
+        }
 
         StickEditBox(Font font,int x,int y,int width,int height,Component label) {
             super(font,x,y,width,height,label);
@@ -1314,6 +1378,11 @@ final class StickScreen extends Screen {
         Runnable callback=()->{};
         Consumer<MouseButtonEvent> pointer;
         Boolean checked;
+        Tooltip help;
+        @Override public void updateWidgetNarration(NarrationElementOutput output) {
+            super.updateWidgetNarration(output);
+            if(help!=null) help.updateNarration(output);
+        }
         ActionButton(){super(0,0,1,1,Component.empty(),b->((ActionButton)b).callback.run(),DEFAULT_NARRATION);}
         @Override protected net.minecraft.network.chat.MutableComponent createNarrationMessage() {
             if (checked==null) return super.createNarrationMessage();
