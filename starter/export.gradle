@@ -5,7 +5,8 @@ tasks.register('starterZip', Zip) {
     destinationDirectory = layout.buildDirectory.dir('distributions')
     into('STICK-starter') {
         from('starter') { exclude 'export.gradle', '.gradle/**', 'build/**', 'libs/**' }
-        from('gradlew', 'gradlew.bat')
+        from('gradlew') { filePermissions { unix('rwxr-xr-x') } }
+        from('gradlew.bat')
         from('gradle/wrapper') { into 'gradle/wrapper' }
     }
 }
