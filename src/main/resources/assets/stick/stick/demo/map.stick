@@ -27,8 +27,9 @@
 {% endblock %}
 {% block footer %}
   <row class="footer">
+    {% set hasBlocked = shelves has some shelf => shelf.blocked %}
     {% include "stick:demo/status-label" with {caption: '{count} active' | replace({'{count}': activeCount}), tone: 'good'} %}
-    {% include "stick:demo/status-label" with {caption: '{count} blocked' | replace({'{count}': blockedCount}), tone: 'warn'} %}
+    {% include "stick:demo/status-label" with {caption: '{count} blocked' | replace({'{count}': blockedCount}), tone: hasBlocked ? 'warn' : 'muted'} %}
     <button key="blocked-only" action="toggleBlocked" label="Show only blocked shelves"
             checked="{{ blockedOnly ?? false }}">{{ blockedOnly ? 'Blocked only: on' : 'Blocked only: off' }}</button>
     <button class="primary" key="reset" action="reset">Reset</button>

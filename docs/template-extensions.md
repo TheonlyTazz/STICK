@@ -40,6 +40,13 @@ return contracts on every relevant branch.
 
 ## Built-in data filters
 
+- `rows has some row => row.ready` and `rows has every row => row.ready`: boolean tests for
+  lists and maps. They stop at the first deciding row and don't create a filtered list. An empty
+  collection gives false for `some` and true for `every`. Use `(rows ?? [])` for optional data.
+  STICK also accepts `(row, key) => ...` when you need the map key or zero-based list index.
+  The arrow body is a full expression; group the entire predicate before combining it with
+  another test: `(rows has some row => row.ready) and canEdit`.
+
 - `rows | find(row => row.ready)`: first matching value in iteration order, or Missing when none
   match. The optional key/index parameter is `find((row, key) => ...)`; list indices are zero-based.
   A matching null is different from Missing when tested with `is defined`.

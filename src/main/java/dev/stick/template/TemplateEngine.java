@@ -1954,6 +1954,7 @@ public final class TemplateEngine {
         private final List<ExprToken> tokens;
         private final String input;
         private int index;
+        private int quantifiedDepth;
 
         ExpressionParser(String input, Location loc) {
             this.loc = loc;
@@ -2154,6 +2155,22 @@ public final class TemplateEngine {
                 Expression right = concat();
                 return scope -> textEdge(left.evaluate(scope), right.evaluate(scope), prefix);
             }
+            if (head().kind == ExprKind.WORD && head().text.equals("has")) {
+                Location source = advanceSource(loc, input, 0, head().offset);
+                index++;
+                boolean every = accept("every");
+                if (!every && !accept("some"))
+                    throw error(head().offset, "Expected 'some' or 'every' after 'has'");
+                if (quantifiedDepth >= 32) throw source.fail("Collection predicate nesting exceeds 32");
+                CollectionArrow arrow;
+                quantifiedDepth++;
+                try {
+                    arrow = parseCollectionArrow();
+                } finally {
+                    quantifiedDepth--;
+                }
+                return scope -> quantifyCollection(left.evaluate(scope), arrow, every, scope, source);
+            }
             if (accept("in")) {
                 Expression right = concat();
                 return scope -> contains(left.evaluate(scope), right.evaluate(scope), scope.context, loc);
@@ -2350,6 +2367,12 @@ public final class TemplateEngine {
 
         private CollectionArrow collectionArrow() {
             need("(");
+            CollectionArrow arrow = parseCollectionArrow();
+            need(")");
+            return arrow;
+        }
+
+        private CollectionArrow parseCollectionArrow() {
             boolean grouped=accept("(");
             var value=arrowParameter();
             String key=null;
@@ -2362,9 +2385,7 @@ public final class TemplateEngine {
                 need(")");
             }
             need("=>");
-            var body=conditional();
-            need(")");
-            return new CollectionArrow(value,key,body);
+            return new CollectionArrow(value,key,conditional());
         }
 
         private String arrowParameter() {
@@ -2644,7 +2665,7 @@ public final class TemplateEngine {
         return Collections.unmodifiableList(rows);
     }
 
-    /** Arrow syntax belongs to collection filters, not generic callable values or host methods. */
+    /** Arrow syntax belongs to collection filters and tests, not generic callable values or host methods. */
     private record CollectionArrow(String value,String key,Expression body) {
         Object evaluate(Map<String,Object> bindings,Scope child,Object item,Object index,Location source) {
             child.context.step(source);
@@ -2707,6 +2728,25 @@ public final class TemplateEngine {
         var ordered=new ArrayList<>(count);
         for(var row:rows) ordered.add(row.value);
         return Collections.unmodifiableList(ordered);
+    }
+
+    private static boolean quantifyCollection(Object input, CollectionArrow arrow, boolean every,
+                                              Scope scope, Location source) {
+        if (!(input instanceof List<?> || input instanceof Map<?,?>))
+            throw source.fail("Collection predicate expects a list or a map");
+        var parameters = new HashMap<String,Object>();
+        var child = new Scope(parameters, scope, scope.context);
+        if (input instanceof List<?> list) {
+            for (int i = 0; i < list.size(); i++)
+                if (truth(arrow.evaluate(parameters, child, list.get(i),
+                        arrow.key == null ? null : BigDecimal.valueOf(i), source)) != every)
+                    return !every;
+        } else if (input instanceof Map<?,?> map) {
+            for (var entry : map.entrySet())
+                if (truth(arrow.evaluate(parameters, child, entry.getValue(), entry.getKey(), source)) != every)
+                    return !every;
+        }
+        return every;
     }
 
     private static Object findCollection(Object input, CollectionArrow arrow, Scope scope, Location source) {

@@ -239,3 +239,7 @@ authored control help appears outside its panel when a lane fits. When no
 lane fits, it stays available to narration without covering the controls.
 Native item and slot tooltips retain their normal placement. This does not
 claim WCAG conformance for Minecraft or the mod.
+
+### Collection predicates
+
+Inspired by [Twig's iterable operators](https://twig.symfony.com/doc/3.x/templates.html#iterable-operators), `has some` and `has every` let templates ask about collection state without building intermediate filtered lists. The shelf map uses `has some` to decide whether its blocked-shelf badge should warn. Predicate variables are scoped to the arrow, and each visited row consumes the existing evaluation budget.

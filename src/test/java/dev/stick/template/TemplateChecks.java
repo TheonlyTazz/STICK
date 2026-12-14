@@ -40,6 +40,7 @@ public final class TemplateChecks {
         optionalBindings();
         conditionalValues();
         collectionTests();
+        collectionPredicates();
         containmentExpressions();
         strictComparisons();
         textEdgeComparisons();
@@ -732,6 +733,27 @@ public final class TemplateChecks {
             "nil is defined }}/{{ missing is defined }}/{{ missing is not defined and missing is empty", ctx));
         rejects("Unknown template test 'sequence'", () -> new TemplateEngine(id -> "<t>{{ data is sequence }}</t>").validate("stick:wrong"));
         rejects("Expected a template test", () -> new TemplateEngine(id -> "<t>{{ data is 'empty' }}</t>").validate("stick:wrong"));
+    }
+
+    private static void collectionPredicates() {
+        var input = Map.<String,Object>of("value", "outer", "list", List.of(1,2,3));
+        equal("true", expressionText("list has some value => value == 2", input));
+        equal("false", expressionText("list has some value => value > 9", input));
+        equal("true", expressionText("list has every value => value > 0", input));
+        equal("false", expressionText("list has every value => value < 3", input));
+        equal("false/true", expressionText("[] has some x => true }}/{{ {} has every x => false", input));
+        equal("true/outer", expressionText("list has some (value,i) => value == 3 and i == 2 }}/{{ value", input));
+        equal("true", expressionText("{oak:true,birch:false} has some (x,k) => k == 'oak' and x", input));
+        equal("passed", expressionText("(list has every x => x >= 1) and value == 'outer' ? 'passed' : 'failed'", input));
+        equal("true", expressionText("(missing ?? []) has every x => 3 > 'invalid'", input));
+        equal("true", expressionText("[true,false] has some x => x or 3 > 'invalid'", input));
+        equal("false", expressionText("[false,true] has every x => x and 3 > 'invalid'", input));
+        equal("true", expressionText("[[0,2],[0,3]] has every xs => xs has some x => x > 0", input));
+        rejects("expects a list or a map", () -> expressionText("null has some x => true", input));
+        rejects("Expected 'some' or 'every'", () -> expressionText("list has most x => true", input));
+        rejects("Expected '=>'", () -> expressionText("list has every x == true", input));
+        rejects("different names", () -> expressionText("list has some (x,x) => true", input));
+        rejects("nesting exceeds 32", () -> expressionText("list has some x => ".repeat(33) + "true", input));
     }
 
     private static void collectionFilters() {
