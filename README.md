@@ -145,6 +145,10 @@ For other mods, pass dependency asset roots with `-PstickDependencyAssets=<paths
 
 A predicate can read the current view model but writes no state. The second parameter, when used, is the source map key or zero-based source list index. Map keys and order are retained; lists are compacted. Loop counters reflect the filtered results. Use `map()` with the same arrow syntax to derive a presentation value for every entry, without changing its map key or list position. For example, `shelves | filter(s => s.blocked) | map(s => s.label) | join(", ")` produces a blocked-shelf summary. An absent mapping result becomes an explicit null; it does not remove a row. These arrows exist only inside `filter()` and `map()`, and every evaluated entry is charged to the render budget.
 
+### Group entries into layout rows
+
+`items | batch(3)` yields consecutive groups of up to three items. Use a nested loop inside a `<row>` and give interactive controls their own stable model keys. Sizes are whole numbers from 1 to 64. Lists use local indexes; ordered maps preserve their keys by default. To pad a short final row, pass a fill value, including explicit `null`. For maps that need padding, use `batch(3, null, false)` to return groups of values without inventing map keys.
+
 ## SCSS and live edits
 
 Parent-dependent input styles work during painting. For example, `.controls:focus-within button` can highlight a group when one child has native focus, while `.controls:hover button` applies as the cursor crosses the group. These styles affect painting, not widget measurement or hitboxes. Horizontal rows honor each child's minimum and maximum width and share spare space between flexible children. If declared minimums cannot fit, later content is clipped to the available space.

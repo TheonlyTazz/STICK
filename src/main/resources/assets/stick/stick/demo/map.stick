@@ -13,9 +13,13 @@
   {% set displayShelves = onlyBlocked ? (shelves | filter(shelf => shelf.blocked)) : shelves %}
   {% set shelfRows = displayShelves | map(shelf => {id: shelf.id, label: shelf.label, tag: shelf.blocked ? ' [blocked]' : ''}) %}
   <scroll-list class="choices" key="{{ onlyBlocked ? 'shelves-blocked' : 'shelves' }}">
-    {% for shelf in shelfRows %}
-      <button class="choice" key="{{ shelf.id }}" selected="{{ shelf.id == selected.id }}"
-              action="selectShelf" arg="{{ shelf.id }}">{{ shelf.label }}{{ shelf.tag }}</button>
+    {% for shelfGroup in shelfRows | batch(2) %}
+      <row>
+        {% for shelf in shelfGroup %}
+          <button class="choice" key="{{ shelf.id }}" selected="{{ shelf.id == selected.id }}"
+                  action="selectShelf" arg="{{ shelf.id }}">{{ shelf.label }}{{ shelf.tag }}</button>
+        {% endfor %}
+      </row>
     {% else %}
       <text class="muted">{{ onlyBlocked ? 'No blocked shelves' : 'No shelves' }}</text>
     {% endfor %}

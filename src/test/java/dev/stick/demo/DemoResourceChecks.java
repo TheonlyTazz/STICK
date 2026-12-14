@@ -35,6 +35,7 @@ public final class DemoResourceChecks {
         assertValue(tone(blocked,"1 active").equals("good") && tone(blocked,"1 blocked").equals("warn"),"footer uses the same component");
         var active=engine.render("stick:demo/map",Map.of("selected",west,"shelves",List.of(east,west),"activeCount",1,"blockedCount",1));
         assertValue(tone(active,"ACTIVE").equals("good"),"changing shelf updates the status tone");
+        assertValue(find(active,"shelves").children().getFirst().children().size()==2,"batched layout places two normal rows in one group");
         assertValue(find(active,"west").attrs().get("selected").equals("true"),"shelf list stays in sync");
         var filtered=engine.render("stick:demo/map",Map.of("selected",west,"shelves",List.of(east,west),
                 "activeCount",1,"blockedCount",1,"blockedOnly",true));
@@ -63,7 +64,7 @@ public final class DemoResourceChecks {
         assertValue(find(idsOff,"toggle-ids").attrs().get("checked").equals("false"),"controller can uncheck the native toggle");
         assertValue(find(idsOff,"toggle-ids").text().equals("IDs: off") && !contains(idsOff,"minecraft:enchanted_golden_apple"),"IDs disappear, not the item");
         assertValue(find(idsOff,"minecraft:enchanted_golden_apple")!=null,"toggle preserves row key and position");
-        System.out.println("STICK: 30 bundled demo asset checks passed");
+        System.out.println("STICK: 31 bundled demo asset checks passed");
     }
     private static String read(String id,String suffix){
         var parts=id.split(":");

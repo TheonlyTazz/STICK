@@ -42,6 +42,7 @@ public final class TemplateChecks {
         replaceText();
         filterCollections();
         mapCollections();
+        batchCollections();
         whitespaceControl();
         interpolationIsData();
         resourceValidation();
@@ -385,6 +386,28 @@ public final class TemplateChecks {
         rejects("different names",()->expressionText("[1] | map((x,x) => x)",model));
         var input=java.util.Collections.nCopies(300,1);
         rejects("derived collection limit",()->expressionText("values | map(x => values | map(y => y)) | length",Map.of("values",input)));
+    }
+
+    private static void batchCollections() {
+        var model=Map.<String,Object>of();
+        equal("2",expressionText("['a','b','c'] | batch(2) | length",model));
+        equal("a, b",expressionText("(['a','b','c'] | batch(2))[0] | join(', ')",model));
+        equal("c",expressionText("(['a','b','c'] | batch(2))[1] | join(', ')",model));
+        equal("c, -",expressionText("(['a','b','c'] | batch(2,'-'))[1] | join(', ')",model));
+        equal("true",expressionText("(['a'] | batch(2,null))[0][1] === null",model));
+        equal("three",expressionText("({one:1,two:2,three:3} | batch(2))[1] | keys | join",model));
+        equal("3, -",expressionText("({one:1,two:2,three:3} | batch(2,'-',false))[1] | join(', ')",model));
+        equal("2",expressionText("({one:1,two:2} | batch(2,null))[0].two",model));
+        equal("0",expressionText("[] | batch(2,'-') | length",model));
+        equal("true",expressionText("([1,2,3] | batch(2))[0][2] is not defined",model));
+        rejects("whole number from 1 to 64",()->expressionText("[] | batch(0)",model));
+        rejects("whole number from 1 to 64",()->expressionText("[] | batch(1.5)",model));
+        rejects("whole number from 1 to 64",()->expressionText("[] | batch(65)",model));
+        rejects("'batch' expects a list or a map",()->expressionText("'wood' | batch(2)",model));
+        rejects("preserve-keys argument must be boolean",()->expressionText("[1] | batch(2,0,'true')",model));
+        rejects("cannot pad a key-preserving map",()->expressionText("{one:1} | batch(2,null)",model));
+        rejects("derived collection limit",()->expressionText("groups | batch(1) | length",Map.of(
+                "groups",java.util.Collections.nCopies(16500,null))));
     }
 
     private static void replaceText() {

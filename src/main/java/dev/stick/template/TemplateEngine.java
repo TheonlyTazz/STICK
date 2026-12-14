@@ -1188,6 +1188,16 @@ public final class TemplateEngine {
                     Expression replacements = conditional();
                     need(")");
                     e = scope -> replace(base.evaluate(scope), replacements.evaluate(scope), scope.context, loc);
+                } else if (name.text.equals("batch")) {
+                    need("(");
+                    var width=conditional();
+                    Expression fill=accept(",")?conditional():null;
+                    Expression keepKeys=fill!=null && accept(",")?conditional():null;
+                    need(")");
+                    var source=advanceSource(loc,input,0,name.offset);
+                    e=scope->batch(base.evaluate(scope),width.evaluate(scope),
+                            fill==null?Missing.VALUE:normalizeCollectionValue(fill.evaluate(scope)),
+                            keepKeys==null?true:keepKeys.evaluate(scope),scope.context,source);
                 } else if (name.text.equals("slice")) {
                     need("(");
                     Expression start = conditional();
@@ -1438,6 +1448,54 @@ public final class TemplateEngine {
         private static boolean digit(char c) { return c >= '0' && c <= '9'; }
     }
 
+    private static Object normalizeCollectionValue(Object result) {
+        return result==Missing.VALUE?null:result;
+    }
+
+    private static List<?> batch(Object input,Object widthValue,Object fill,Object keepKeys,
+                                 RenderContext ctx,Location source) {
+        int width=0;
+        if(widthValue instanceof BigDecimal n) {
+            try { width=n.intValueExact(); }
+            catch(ArithmeticException ignored) { /* Report the range at the filter. */ }
+        }
+        if(width<1 || width>64) throw source.fail("'batch' size must be a whole number from 1 to 64");
+        if(!(keepKeys instanceof Boolean preserve)) throw source.fail("'batch' preserve-keys argument must be boolean");
+        if(!(input instanceof Map<?,?> || input instanceof List<?>))
+            throw source.fail("'batch' expects a list or a map");
+        Map<?,?> map=input instanceof Map<?,?> m?m:null;
+        var values=map==null?(List<?>)input:map.values();
+        int size=values.size();
+        if(size==0) return List.of();
+
+        int groups=(size+width-1)/width;
+        int filled=fill==Missing.VALUE?size:groups*width;
+        boolean keyed=map!=null && preserve;
+        if(keyed && size!=filled) throw source.fail("'batch' cannot pad a key-preserving map; omit fill or reset keys");
+        ctx.deriveCollection(groups+filled,source);
+        var rows=new ArrayList<>(groups);
+        if(keyed) {
+            var entries=map.entrySet().iterator();
+            for(int start=0;start<size;start+=width) {
+                var row=new LinkedHashMap<String,Object>();
+                for(int i=0;i<width && entries.hasNext();i++) {
+                    var entry=entries.next();
+                    row.put((String)entry.getKey(),entry.getValue());
+                }
+                rows.add(Collections.unmodifiableSequencedMap(row));
+            }
+        } else {
+            var items=values.iterator();
+            for(int start=0;start<size;start+=width) {
+                int count=Math.min(width,filled-start);
+                var row=new ArrayList<>(count);
+                for(int i=0;i<count;i++) row.add(items.hasNext()?items.next():fill);
+                rows.add(Collections.unmodifiableList(row));
+            }
+        }
+        return Collections.unmodifiableList(rows);
+    }
+
     /** Arrow syntax belongs to collection filters, not generic callable values or host methods. */
     private record CollectionArrow(String value,String key,Expression body) {
         Object evaluate(Map<String,Object> bindings,Scope child,Object item,Object index,Location source) {
@@ -1461,7 +1519,7 @@ public final class TemplateEngine {
                 Object result=arrow.evaluate(parameters,child,item,arrow.key==null?null:BigDecimal.valueOf(i),source);
                 if(!mapping && !truth(result)) continue;
                 scope.context.deriveCollection(1,source);
-                out.add(mapping?(result==Missing.VALUE?null:result):item);
+                out.add(mapping?normalizeCollectionValue(result):item);
             }
             return Collections.unmodifiableList(out);
         }
@@ -1474,7 +1532,7 @@ public final class TemplateEngine {
             Object result=arrow.evaluate(parameters,child,item,key,source);
             if(!mapping && !truth(result)) continue;
             scope.context.deriveCollection(1,source);
-            out.put(key,mapping?(result==Missing.VALUE?null:result):item);
+            out.put(key,mapping?normalizeCollectionValue(result):item);
         }
         return Collections.unmodifiableSequencedMap(out);
     }

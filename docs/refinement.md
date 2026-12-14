@@ -99,3 +99,7 @@ Twig composes markup and passes model data into its fragments; a STICK styleshee
 ### Alpha.43: Derive row labels without copying controller logic
 
 [Twig's collection map](https://twig.symfony.com/doc/3.x/filters/map.html) transforms each input value and optionally reads the original key. STICK's `map()` preserves the input's order, keys and cardinality, shares the bounded arrow evaluator with `filter()`, and exposes no general callables. The shelf demo now adds a visible blocked label with a template transformation while keeping the original Java action argument.
+
+### Alpha.44: Template-driven layout groups
+
+Inspired by [Twig batch](https://twig.symfony.com/doc/3.x/filters/batch.html), STICK can group adjacent entries into native layout rows without a separate Java grouping model. Lists use group-local indices; maps preserve keys unless the template explicitly asks for value groups. Optional padding is bounded, and never invents keys for a preserved map. The native shelf chooser now renders two buttons per row while preserving their stable IDs.
