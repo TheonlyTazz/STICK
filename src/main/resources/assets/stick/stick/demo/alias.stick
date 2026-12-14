@@ -1,7 +1,7 @@
 {% extends "stick:demo/shell" %}
 {% block heading %}
   <text class="title" text-key="stick.demo.alias.title">Add an alias</text>
-  <text class="subtitle" text-key="stick.demo.alias.help">Give a long item name a short code. Enter in Alias saves.</text>
+  <text class="subtitle" wrap="true" max-lines="3" text-key="stick.demo.alias.help">Give a long item name a short code. Enter in Alias saves.</text>
 {% endblock %}
 {% block content %}
   {% include "stick:demo/fields" with {alias: alias, query: query} only %}
@@ -32,7 +32,7 @@
     <row class="preview"><text class="muted" text-key="stick.demo.alias.preview">Select an item to preview its icon.</text></row>
   {% endif %}
   {% if savedNotice %}
-    <text class="success" text-key="stick.demo.alias.saved" text-arg-1="{{ savedNotice.alias }}" text-arg-2="{{ savedNotice.item }}">Saved %1$s → %2$s</text>
+    <text class="success" wrap="true" max-lines="2" text-key="stick.demo.alias.saved" text-arg-1="{{ savedNotice.alias }}" text-arg-2="{{ savedNotice.item }}">Saved %1$s → %2$s</text>
   {% else %}
     <text class="muted" text-key="{{ savedCount == 1 ? 'stick.demo.alias.saved_one' : 'stick.demo.alias.saved_many' }}"
           text-arg-1="{{ savedCount }}">%1$s {{ savedCount == 1 ? 'alias saved locally' : 'aliases saved locally' }}</text>

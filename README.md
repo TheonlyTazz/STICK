@@ -160,6 +160,14 @@ A predicate can read the current view model but writes no state. The second para
 
 Add the keys to Minecraft's `assets/mymod/lang/en_us.json` and optional language files. STICK uses the client's language and resource-pack fallbacks; if no translation is present, the authored literal is used. For dynamic text, bind consecutive `text-arg-1` through `text-arg-4` (or `label-arg-*` / `placeholder-arg-*` for those channels). The translation and fallback can use `%s`, numbered placeholders such as `%2$s`, and `%%` for a literal percent. Arguments are inserted once as plain text, so translators can reorder them without changing application data. Malformed translations use the authored fallback. The text body is the fallback for a leaf label or button. On a button with an explicit narration `label`, use `label-key` to translate that label separately. Input values, widget keys, Java actions, and action arguments are never translated. The alias demo includes English and German labels, result counts, and save messages.
 
+### Wrap long instructions and translations
+
+```xml
+<text wrap="true" max-lines="3" text-key="mymod.workbench.help">Choose an item before applying.</text>
+```
+
+STICK wraps the resolved text at the available GUI width using Minecraft's font, not a character count. Each visible line contributes to layout, so the controls below move down instead of overlapping. The default cap is four lines; set `max-lines` from 1 to 12. Extra lines are clipped without an ellipsis. Wrapping examines up to 4,096 UTF-16 units without cutting a surrogate pair. Use short, unwrapped labels on buttons. In a row without an explicit width, a wrapping label shares spare width with other flexible children instead of reserving its full unwrapped width.
+
 ## SCSS and live edits
 
 Parent-dependent input styles work during painting. For example, `.controls:focus-within button` can highlight a group when one child has native focus, while `.controls:hover button` applies as the cursor crosses the group. These styles affect painting, not widget measurement or hitboxes. Horizontal rows honor each child's minimum and maximum width and share spare space between flexible children. If declared minimums cannot fit, later content is clipped to the available space.

@@ -15,6 +15,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.item.ItemStack;
 import java.util.*;
 import java.util.function.Consumer;
@@ -36,6 +37,8 @@ final class StickScreen extends Screen {
     private Map<WidgetKey,ScrollViewport> scrollWindows=Map.of();
     private WidgetKey pendingFocus;
     private final Map<String, ItemStack> icons = new HashMap<>();
+    // Width and language are fixed for most repeated measures within one rebuild.
+    private final Map<Node,WrappedText> wrapping = new IdentityHashMap<>();
     private Assets.Bundle bundle;
     private Box root;
     private Language layoutLanguage;
@@ -49,7 +52,8 @@ final class StickScreen extends Screen {
         boolean encloses(Rect r) {return r.x>=x && r.y>=y && r.x+r.w<=x+w && r.y+r.h<=y+h;}
     }
     private record Box(Node node, WidgetKey key, Rect bounds, StyleSheet.Element selectors,
-                       Map<String,String> css, String visualText, Box parent, List<Box> children) {}
+                       Map<String,String> css, String visualText, WrappedText wrapped, Box parent, List<Box> children) {}
+    private record WrappedText(int width, int step, List<FormattedCharSequence> lines) {}
     private record PaintState(StyleSheet style, StyleSheet.InputSelectors input,
                               Set<WidgetKey> focusWithin, List<StyleSheet.Element> path) {}
 
@@ -157,6 +161,7 @@ final class StickScreen extends Screen {
             throw new IllegalArgumentException(node.tag()+" cannot contain other widgets");
         var a=node.attrs();
         WidgetTextKeys.validate(node.tag(),a,node.text(),!node.children().isEmpty());
+        TextWrap.lineLimit(node.tag(),a);
         var key=a.get("key");
         if(key!=null && (key.isEmpty() || key.length()>160 || !explicit.add(key)))
             throw new IllegalArgumentException("Invalid or duplicate widget key: "+key);
@@ -181,10 +186,14 @@ final class StickScreen extends Screen {
         int avail=Math.max(1,width-16);
         var css=style.resolve(List.of(element(node,Set.of())));
         int w=Math.min(avail,Math.max(1,size(css,"width",avail,Math.min(352,avail))));
-        int h=measure(node, style, List.of(), w, height, 0);
-        int x=(width-w)/2, y=Math.max(8,(height-h)/2);
         var windows = new HashMap<WidgetKey,ScrollViewport>();
-        var layout=place(node,style,List.of(),null,"root",x,y,w,h,0,windows);
+        Box layout;
+        try {
+            int h=measure(node, style, List.of(), w, height, 0);
+            layout=place(node,style,List.of(),null,"root",(width-w)/2,Math.max(8,(height-h)/2),w,h,0,windows);
+        } finally {
+            wrapping.clear();
+        }
         layoutLanguage=Language.getInstance();
         scrollWindows=Map.copyOf(windows);
         scroll.keySet().retainAll(windows.keySet());
@@ -253,6 +262,7 @@ final class StickScreen extends Screen {
             int natural=switch(c.tag()) {
                 case "item-icon" -> 16;
                 case "text" -> {
+                    if(flag(c,"wrap")) yield -1;
                     var padding=insets(cs);
                     yield font.width(visualText(c))+padding[1]+padding[3]+2;
                 }
@@ -265,15 +275,42 @@ final class StickScreen extends Screen {
         }
         return RowWidths.fit(available,gap,preferred,minimum,maximum);
     }
+    private static int columnWidth(Node child,StyleSheet style,List<StyleSheet.Element> path,int available) {
+        var css=style.resolve(path(path,element(child,Set.of())));
+        return Math.max(1,Math.min(available,size(css,"width",available,available)));
+    }
+    private int lineStep(Map<String,String> css) {
+        return Math.max(font.lineHeight,px(css.get("font-size"),0,font.lineHeight));
+    }
+    private WrappedText wrap(Node node,Map<String,String> css,int width,int[] in,String content) {
+        int inner=width-in[1]-in[3]-2;
+        int step=lineStep(css);
+        var cached=wrapping.get(node);
+        if(cached!=null && cached.width==inner && cached.step==step) return cached;
+        var lines=inner<=0 ? List.<FormattedCharSequence>of() : TextWrap.capped(
+                font.split(Component.literal(TextWrap.bounded(content)),inner),TextWrap.lineLimit(node.tag(),node.attrs()));
+        var wrapped=new WrappedText(inner,step,lines);
+        wrapping.put(node,wrapped);
+        return wrapped;
+    }
     private int measure(Node n,StyleSheet style,List<StyleSheet.Element> prefix,int w,int available,int depth) {
+        return measure(n,style,prefix,w,available,depth,false);
+    }
+    private int measure(Node n,StyleSheet style,List<StyleSheet.Element> prefix,int w,int available,int depth,
+                        boolean fitColumnWidth) {
         if(depth>32) throw new IllegalArgumentException("Widget layout nesting exceeds 32");
         var ps=path(prefix,element(n,Set.of()));
         var css=style.resolve(ps);
+        if(fitColumnWidth) w=Math.max(1,Math.min(w,size(css,"width",w,w)));
         int[] p=insets(css);
         int asked=size(css,"height",available,-1);
         if (css.containsKey("height") && !css.get("height").equals("auto")) return Math.max(1,asked);
         int base=switch(n.tag()) {
-            case "text" -> Math.max(font.lineHeight,px(css.get("font-size"),0,font.lineHeight));
+            case "text" -> {
+                if(!flag(n,"wrap")) yield lineStep(css);
+                var wrapped=wrap(n,css,w,p,visualText(n));
+                yield TextWrap.contentHeight(wrapped.lines.size(),wrapped.step,font.lineHeight);
+            }
             case "item-icon" -> 16;
             case "button","text-field" -> 20;
             case "widget" -> 54;
@@ -284,9 +321,15 @@ final class StickScreen extends Screen {
         int inner=Math.max(1,w-p[1]-p[3]);
         if(horizontal(n)) {
             int[] ws=widths(n,style,ps,inner,gap);
-            for(int i=0;i<ws.length;i++) base=Math.max(base,measure(n.children().get(i),style,ps,ws[i],available,depth+1));
+            int remaining=inner;
+            for(int i=0;i<ws.length && remaining>0;i++) {
+                int cw=Math.min(ws[i],remaining);
+                if(cw>0) base=Math.max(base,measure(n.children().get(i),style,ps,cw,available,depth+1));
+                remaining-=ws[i]+gap;
+            }
         } else {
-            for(Node child:n.children()) base+=measure(child,style,ps,inner,available,depth+1);
+            for(Node child:n.children())
+                base+=measure(child,style,ps,inner,available,depth+1,true);
             base+=Math.max(0,n.children().size()-1)*gap;
         }
         if(n.tag().equals("scroll-list")) base=Math.min(base,96);
@@ -298,8 +341,10 @@ final class StickScreen extends Screen {
         var ps=path(prefix,selectors);
         var css=style.resolve(ps);
         var children=new ArrayList<Box>();
-        var box=new Box(n,WidgetKey.of(n.attrs().get("key"),key),new Rect(x,y,w,h),selectors,css,visualText(n),parent,children);
+        String caption=visualText(n);
         int[] p=insets(css);
+        var wrapped=flag(n,"wrap") ? wrap(n,css,w,p,caption) : null;
+        var box=new Box(n,WidgetKey.of(n.attrs().get("key"),key),new Rect(x,y,w,h),selectors,css,caption,wrapped,parent,children);
         int gx=x+p[3], gy=y+p[0], inner=Math.max(1,w-p[1]-p[3]);
         int gap=px(css.get("gap"),0,2);
         var ns=n.children();
@@ -321,9 +366,14 @@ final class StickScreen extends Screen {
                 gx+=ws[i]+gap;
             }
         } else {
-            var heights=new ArrayList<Integer>();
+            int[] heights=new int[ns.size()], widths=new int[ns.size()];
             int total=0;
-            for(Node child:ns) {int ch=measure(child,style,ps,inner,h,depth+1);heights.add(ch);total+=ch+gap;}
+            for(int i=0;i<ns.size();i++) {
+                Node child=ns.get(i);
+                widths[i]=columnWidth(child,style,ps,inner);
+                heights[i]=measure(child,style,ps,widths[i],h,depth+1);
+                total+=heights[i]+gap;
+            }
             total=Math.max(0,total-gap);
             if(n.tag().equals("scroll-list") || parent==null && h>height-16) {
                 int viewH=parent==null ? Math.min(h,Math.max(0,height-16)) : h;
@@ -335,9 +385,7 @@ final class StickScreen extends Screen {
             }
             for(int i=0;i<ns.size();i++) {
                 Node child=ns.get(i);
-                int ch=heights.get(i);
-                var cs=style.resolve(path(ps,element(child,Set.of())));
-                int cw=Math.max(1,Math.min(inner,size(cs,"width",inner,inner)));
+                int ch=heights[i], cw=widths[i];
                 children.add(place(child,style,ps,box,key+"/"+i,gx,gy,cw,ch,depth+1,windows));
                 gy+=ch+gap;
             }
@@ -520,7 +568,17 @@ final class StickScreen extends Screen {
             drawOutline(g,new Rect(r.x+1,r.y+1,r.w-2,r.h-2),1,ring);
         }
         int c=color(css,"color",palette.ink());
-        if(tag.equals("text") || tag.equals("button") && b.children.isEmpty()) {
+        if(b.wrapped!=null) {
+            var wrapped=b.wrapped;
+            int[] in=insets(b.css);
+            int count=TextWrap.visibleCount(wrapped.lines.size(),r.h-in[0]-in[2],wrapped.step,font.lineHeight);
+            if(count>0) {
+                int x=r.x+in[3], y=r.y+in[0];
+                g.enableScissor(x,y,x+wrapped.width,r.y+r.h-in[2]);
+                for(int i=0;i<count;i++) g.text(font,wrapped.lines.get(i),x,y+i*wrapped.step,c,true);
+                g.disableScissor();
+            }
+        } else if(tag.equals("text") || tag.equals("button") && b.children.isEmpty()) {
             int[] in=insets(css);
             int max=Math.max(1,r.w-in[1]-in[3]-2);
             String content=font.plainSubstrByWidth(b.visualText,max);
