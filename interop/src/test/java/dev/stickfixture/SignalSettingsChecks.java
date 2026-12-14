@@ -27,7 +27,7 @@ public final class SignalSettingsChecks {
             eq("name",form.firstError());
             form.editName("Valid Label");
             eq("range",form.firstError());
-            verifyTemplates(form, "NEEDS REVIEW", "North Lantern", "24 blocks of reach", "true");
+            verifyTemplates(form, "CHECK INPUT", "North Lantern", "24 blocks of reach", "true");
             form.apply();
             eq(false,Files.exists(p));
             form.discard();
