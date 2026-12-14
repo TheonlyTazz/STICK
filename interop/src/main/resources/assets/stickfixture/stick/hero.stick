@@ -1,0 +1,22 @@
+<panel class="landing">
+  <row class="top">
+    <text class="brand">STICK / SIGNAL STUDIO</text>
+    <text class="edition">CLIENT WORKBENCH</text>
+  </row>
+  <row class="{{ motion ? 'banner animate' : 'banner still' }}" key="hero-banner">
+    <column class="copy">
+      <text class="eyebrow">01 / SIGNAL CONTROL</text>
+      <text class="headline" wrap="true" max-lines="2">Tune your signal.</text>
+      <text class="description" wrap="true" max-lines="3">A small workbench for naming your beacon and setting its reach.</text>
+      <button class="primary" key="launch" action="settings">Open settings</button>
+    </column>
+    <column class="figure">
+      <widget key="art" type="stickfixture:prism" class="prism" />
+      <text class="caption">BEACON / LOCAL PRESET</text>
+    </column>
+  </row>
+  <row class="foot">
+    <text class="caption" wrap="true" max-lines="2">{{ motion ? 'Ambient motion is on.' : 'Static view.' }}</text>
+    <button class="quiet" key="motion" action="motion" checked="{{ motion }}" disabled="{{ reduced }}">Toggle motion</button>
+  </row>
+</panel>

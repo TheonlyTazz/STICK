@@ -1,0 +1,38 @@
+.landing {
+  --ink: #e8f4ff;
+  --sea: #adf9e7;
+  --muted: #bacce1;
+  --line: #93afda55;
+  --pane: #0c1930e8;
+  width: 376px;
+  padding: 11px;
+  gap: 8px;
+  backdrop-color: #111a2b51;
+  background-color: var(--pane);
+  border-width: 1px;
+  border-color: var(--line);
+  border-radius: 12px;
+}
+.landing text, .landing button { font-family: stickfixture:interface; color: var(--ink); }
+.top { gap: 8px; justify-content: space-between; align-items: center; }
+.landing .brand, .landing .eyebrow { color: var(--sea); }
+.landing .edition, .landing .caption, .landing .description { color: var(--muted); }
+.banner {
+  gap: 6px;
+  padding: 12px;
+  align-items: center;
+  background-color: #182b47e8;
+  border-width: 1px;
+  border-color: var(--line);
+  border-radius: 12px;
+}
+.banner.animate { background-motion: aurora; motion-color: #43d5d9bb; motion-period: 7600ms; }
+.copy { width: 54%; gap: 8px; }
+.figure { width: 44%; gap: 4px; padding: 5px; background-color: #10233f74; border-radius: 10px; }
+.prism { height: 104px; }
+.landing .headline { font-family: stickfixture:display; font-size: 23px; }
+.landing .primary { height: 23px; color: #0b2630; background-color: var(--sea); border-radius: 7px; }
+.landing .primary:hover { background-color: #d3fff2; }
+.landing .quiet { width: 101px; height: 21px; background-color: #253958ce; border-width: 1px; border-color: var(--line); border-radius: 7px; }
+.landing .quiet:focus, .landing .primary:focus { border-width: 1px; border-color: #c9c4ff; }
+.foot { gap: 6px; justify-content: space-between; align-items: center; }

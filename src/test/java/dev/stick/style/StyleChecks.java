@@ -265,6 +265,12 @@ public final class StyleChecks {
         reject("a {width: 101%;}", "between 0 and");
         reject("a { width: 12em; }", "expected logical px");
         reject("a { gap: -1px; }", "expected logical px");
+        reject("a { background-motion: jiggle; }", "aurora or none");
+        reject("a { motion-period: 80ms; }", "4000ms to 20000ms");
+        reject("a { motion-period: 60000ms; }", "4000ms to 20000ms");
+        var bloom=StyleSheet.parse("a { --shift: 7600ms; background-motion: aurora; motion-period: var(--shift); motion-color:#33ffd992; }");
+        eq(bloom.resolve(List.of(el("a",null,Set.of()))),Map.of("background-motion","aurora","motion-period","7600ms","motion-color","#33ffd992"),
+            "bounded opt-in motion supports tokens");
         reject("a { border-radius: 13px; }", "0px to 12px");
         reject("a { border-radius: 50%; }", "0px to 12px");
         reject("a { font-family: Verdana; }", "namespaced Minecraft font id");

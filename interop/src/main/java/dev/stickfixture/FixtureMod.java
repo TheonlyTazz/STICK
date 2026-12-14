@@ -21,7 +21,7 @@ import java.util.LinkedHashMap;
 @EventBusSubscriber(modid=FixtureMod.ID,value=Dist.CLIENT)
 public final class FixtureMod {
     public static final String ID="stickfixture";
-    private static boolean queued;
+    private static boolean queued, heroQueued;
     private static String settingsTheme;
     private static final String[] KEYS={"WEST","CENTER","EAST"};
     private static final Map<String,String> SIGNALS;
@@ -39,10 +39,14 @@ public final class FixtureMod {
         event.getDispatcher().register(Commands.literal("stickinterop").executes(c->{queued=true;return 1;})
             .then(Commands.literal("settings").executes(c->{settingsTheme="stickfixture:settings";return 1;}))
             .then(Commands.literal("modern").executes(c->{settingsTheme="stickfixture:glass";return 1;}))
-            .then(Commands.literal("palette").executes(c->{settingsTheme="stickfixture:modern";return 1;})));
+            .then(Commands.literal("palette").executes(c->{settingsTheme="stickfixture:modern";return 1;}))
+            .then(Commands.literal("hero").executes(c->{heroQueued=true;return 1;})));
     }
     @SubscribeEvent public static void tick(ClientTickEvent.Post event) {
-        if (settingsTheme!=null) {
+        if (heroQueued) {
+            heroQueued=false;
+            new StudioHero().open();
+        } else if (settingsTheme!=null) {
             String theme=settingsTheme;
             settingsTheme=null;
             openSettings(theme);
@@ -50,7 +54,7 @@ public final class FixtureMod {
         else if(queued) {queued=false;new FixtureMod().open();}
     }
 
-    private static void openSettings(String stylesheet) {
+    static void openSettings(String stylesheet) {
         var settings = new SignalSettings(FMLPaths.CONFIGDIR.get().resolve("stickfixture/signal-settings.txt"));
         StickUi.open(new StickUi.Definition(Component.literal("Signal settings"),
             stylesheet.equals("stickfixture:glass") ? "stickfixture:glass" : "stickfixture:settings",stylesheet),

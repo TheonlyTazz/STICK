@@ -286,6 +286,16 @@ public final class StyleSheet {
         if (value.length() > 200) throw new IllegalArgumentException("value is too long");
         switch (key) {
             case "color", "background-color", "border-color", "backdrop-color" -> argb(value);
+            case "background-motion" -> {
+                if(!value.equals("aurora") && !value.equals("none"))
+                    throw new IllegalArgumentException("expected background-motion: aurora or none");
+            }
+            case "motion-period" -> {
+                if(!value.matches("[0-9]{4,5}ms")) throw new IllegalArgumentException("expected 4000ms to 20000ms");
+                int ms=Integer.parseInt(value.substring(0,value.length()-2));
+                if(ms<4000||ms>20000) throw new IllegalArgumentException("expected 4000ms to 20000ms");
+            }
+            case "motion-color" -> argb(value);
             case "border-radius" -> {
                 if (!value.matches("0|(?:[0-9]|1[0-2])px"))
                     throw new IllegalArgumentException("expected a whole radius from 0px to 12px");
@@ -331,7 +341,7 @@ public final class StyleSheet {
         return switch(key) {
             case "border" -> List.of(new Declaration("border-width",null,expression,key),
                     new Declaration("border-color",null,expression,key));
-            case "color","background-color","border-color","backdrop-color","border-width","border-radius","font-family","gap","font-size","padding",
+            case "color","background-color","border-color","backdrop-color","border-width","border-radius","font-family","motion-color","motion-period","background-motion","gap","font-size","padding",
                     "opacity","align-items","justify-content" -> List.of(new Declaration(key,null,expression,key));
             default -> {
                 if(!SIZE.contains(key)) throw new IllegalArgumentException("unsupported property");
