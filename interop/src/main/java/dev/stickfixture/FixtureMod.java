@@ -75,7 +75,7 @@ public final class FixtureMod {
                       var field=settings.firstError();
                       if(!field.isEmpty()) StickUi.requestFocus(Minecraft.getInstance().screen,field,"context-"+field);
                   }),Map.of(),FixtureTemplates.STUDIO);
-        if(windowed) StickUi.openWindow(definition,controller,new StickUi.WindowOptions(399,280,230,108));
+        if(windowed) StickUi.openWindow(definition,controller,new StickUi.WindowOptions(399,300,260,108));
         else StickUi.open(definition,controller);
     }
 

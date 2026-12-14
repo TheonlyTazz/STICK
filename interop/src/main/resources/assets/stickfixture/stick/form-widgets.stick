@@ -9,5 +9,5 @@
 {% endmacro %}
 
 {% macro readout(value, ...units) %}
-  <text class="subtitle">{{ value|fixture::with_unit(units|join(' ')) }}</text>
+  <text class="subtitle" wrap="true" max-lines="2">{{ value|fixture::with_unit(units|join(' ')) }}</text>
 {% endmacro %}

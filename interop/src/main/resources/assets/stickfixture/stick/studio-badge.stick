@@ -1,2 +1,2 @@
 {% inputs caption %}
-<text class="studio-tag">{{ caption }}</text>
+<text class="studio-tag" wrap="true" max-lines="2">{{ caption }}</text>

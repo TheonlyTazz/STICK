@@ -3,7 +3,7 @@
 The original `StickUi.open(definition, controller)` still opens the layout exactly as before. Use the window API for optional native chrome:
 
 ```java
-var bounds = new StickUi.WindowOptions(399, 280, 230, 108);
+var bounds = new StickUi.WindowOptions(399, 300, 260, 108);
 StickUi.openWindow(screenDefinition, controller, bounds);
 ```
 
