@@ -17,12 +17,13 @@ available template APIs.
 2. Run the packaged CLI with `--contracts` and your
    `src/main/resources/assets` root when you need to see what the project
    exports. The JSON reports fragment inputs and slots, macro argument names
-   and arity, and the resource IDs behind component aliases. It excludes
+   and arity, and the resource IDs behind macro and component aliases. It excludes
    default values and model data. The additions to format version 1 don't
    change the existing `contracts` array.
 
    ```sh
-   java -cp build/libs/stick-0.1.0-alpha.73.jar dev.stick.tool.UiLint --contracts      starter/src/main/resources/assets src/main/resources/assets
+   java -cp build/libs/stick-0.1.0-alpha.87.jar dev.stick.tool.UiLint --contracts \
+     starter/src/main/resources/assets src/main/resources/assets
    ```
 3. Set `-Dstick.devResources=/absolute/path/to/dev-assets` or
    `-Dstick.inspector=true` when testing a real screen. If a widget refers

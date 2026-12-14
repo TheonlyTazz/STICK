@@ -32,6 +32,7 @@ public final class UiLint {
                           List<TemplateEngine.FragmentContract> contracts,
                           List<TemplateEngine.MacroContract> macros,
                           List<TemplateEngine.ComponentImport> componentImports,
+                          List<TemplateEngine.MacroImportContract> macroImports,
                           Map<String,Path> sourceFiles) {}
 
     public static void main(String[] args) throws IOException {
@@ -47,7 +48,7 @@ public final class UiLint {
         } catch (IOException | IllegalArgumentException ex) {
             if (!json && !editor) throw ex;
             if(editor) System.err.println("STICK error: "+singleLine(ex.getMessage()));
-            else writeJson(new Result(0,0,List.of(new Problem(null,"scan",ex.getMessage())),List.of(),List.of(),List.of(),Map.of()),System.out,contracts);
+            else writeJson(new Result(0,0,List.of(new Problem(null,"scan",ex.getMessage())),List.of(),List.of(),List.of(),List.of(),Map.of()),System.out,contracts);
             errors=1;
         }
         if(errors!=0) {
@@ -171,6 +172,7 @@ public final class UiLint {
         var found=new ArrayList<TemplateEngine.FragmentContract>();
         var macros=new ArrayList<TemplateEngine.MacroContract>();
         var components=new ArrayList<TemplateEngine.ComponentImport>();
+        var macroImports=new ArrayList<TemplateEngine.MacroImportContract>();
         for(String template:templates.keySet()) {
             try {
                 engine.validate(template);
@@ -179,6 +181,7 @@ public final class UiLint {
                     var declarations=engine.authoringCatalog(template);
                     macros.addAll(declarations.macros());
                     components.addAll(declarations.componentImports());
+                    macroImports.addAll(declarations.macroImports());
                 }
             }
             catch(IllegalArgumentException ex) {
@@ -198,8 +201,10 @@ public final class UiLint {
             }
         }
         if(templates.isEmpty()&&styles.isEmpty()&&failures.isEmpty())
-            return new Result(0,0,List.of(new Problem(null,"empty","No .stick or .css files found below assets/<namespace>/stick/")),List.of(),List.of(),List.of(),Map.of());
-        return new Result(templates.size(),styles.size(),List.copyOf(failures.values()),List.copyOf(found),List.copyOf(macros),List.copyOf(components),Map.copyOf(sourceFiles));
+            return new Result(0,0,List.of(new Problem(null,"empty","No .stick or .css files found below assets/<namespace>/stick/")),List.of(),List.of(),List.of(),List.of(),Map.of());
+        return new Result(templates.size(),styles.size(),List.copyOf(failures.values()),List.copyOf(found),List.copyOf(macros),List.copyOf(components),
+            macroImports.stream().filter(reference -> !failures.containsKey(reference.target()+".stick")).toList(),
+            Map.copyOf(sourceFiles));
     }
 
     private static void writeJson(Result result,PrintStream out,boolean catalog) {
@@ -261,6 +266,15 @@ public final class UiLint {
                 first=false;
                 out.print("{\"resourceId\":"+json(reference.resourceId())+",\"alias\":"+json(reference.alias())
                     +",\"target\":"+json(reference.target())+",\"line\":"+reference.line()+",\"column\":"+reference.column()+"}");
+            }
+            out.print("],\"macroImports\":[");
+            first=true;
+            for(var reference:result.macroImports) {
+                if(!first) out.print(',');
+                first=false;
+                out.print("{\"resourceId\":"+json(reference.resourceId())+",\"alias\":"+json(reference.alias())
+                    +",\"target\":"+json(reference.target())+",\"exported\":"+json(reference.exported())
+                    +",\"line\":"+reference.line()+",\"column\":"+reference.column()+"}");
             }
             out.print(']');
         }

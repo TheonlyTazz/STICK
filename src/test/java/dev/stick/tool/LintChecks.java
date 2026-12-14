@@ -126,9 +126,21 @@ public final class LintChecks {
         Files.writeString(dependency.resolve("macro.stick"),"""
             {# banner #}
             {% macro badge(name, role = 'private-role', ...rest) %}<text>{{ name }}</text>{% endmacro %}
+            {% macro plain() %}<text>Plain</text>{% endmacro %}
             """);
         Files.writeString(assets.resolve("host.stick"),"{% component 'other:base' as registered %}<panel/>");
+        Files.writeString(assets.resolve("consumer.stick"),"""
+            {# imports are local to this template #}
+            {% import 'other:macro' as book %}
+            {% from 'other:macro' import badge as chosen, plain %}
+            <panel>{{ book.badge('a') }}{{ chosen('b') }}{{ plain() }}</panel>
+            """);
+        Files.writeString(assets.resolve("invalid-use.stick"),"{% from 'other:macro' import imaginary as omit %}<panel/>");
         var roots=java.util.List.of(root,dep);
+        out.reset();
+        if(UiLint.contractsJson(roots,new PrintStream(out))!=1 || out.toString().contains("\"alias\":\"omit\"")
+                || !out.toString().contains("is not exported")) throw new AssertionError(out);
+        Files.delete(assets.resolve("invalid-use.stick"));
         out.reset();
         if(UiLint.contractsJson(roots,new PrintStream(out))!=0) throw new AssertionError(out);
         String report=out.toString();
@@ -141,11 +153,23 @@ public final class LintChecks {
                 || !report.contains("\"macros\":[{\"resourceId\":\"other:macro\",\"name\":\"badge\",\"line\":2,")
                 || !report.contains("\"variadic\":\"rest\",\"parameters\":[{\"name\":\"name\",\"required\":true},{\"name\":\"role\",\"required\":false}]")
                 || !report.contains("\"componentImports\":[{\"resourceId\":\"sample:host\",\"alias\":\"registered\",\"target\":\"other:base\",\"line\":1,")
+                || !report.contains("\"macroImports\":[{\"resourceId\":\"sample:consumer\",\"alias\":\"book\",\"target\":\"other:macro\",\"exported\":null,\"line\":2,\"column\":1}")
+                || !report.contains("{\"resourceId\":\"sample:consumer\",\"alias\":\"chosen\",\"target\":\"other:macro\",\"exported\":\"badge\",\"line\":3,\"column\":1}")
+                || !report.contains("{\"resourceId\":\"sample:consumer\",\"alias\":\"plain\",\"target\":\"other:macro\",\"exported\":\"plain\",\"line\":3,\"column\":1}")
                 || report.contains("private-role"))
             throw new AssertionError(report);
         out.reset();
         if(UiLint.contractsJson(java.util.List.of(dep,root),new PrintStream(out))!=0 || !report.equals(out.toString()))
             throw new AssertionError(out);
+        out.reset();
+        if(UiLint.lintJson(roots,new PrintStream(out))!=0 || out.toString().contains("\"macroImports\"")) throw new AssertionError(out);
+        var duplicateLibrary=Files.createDirectories(root.resolve("other/stick")).resolve("macro.stick");
+        Files.copy(dependency.resolve("macro.stick"),duplicateLibrary);
+        out.reset();
+        if(UiLint.contractsJson(roots,new PrintStream(out))!=1
+                || !out.toString().contains("\"macroImports\":[]")
+                || !out.toString().contains("\"kind\":\"duplicate\"")) throw new AssertionError(out);
+        Files.delete(duplicateLibrary);
         Files.writeString(dep.resolve("sample/stick/card.stick"),"{% inputs unexpected %}<panel/>");
         out.reset();
         if(UiLint.contractsJson(roots,new PrintStream(out))!=1 || !out.toString().contains("\"kind\":\"duplicate\"")

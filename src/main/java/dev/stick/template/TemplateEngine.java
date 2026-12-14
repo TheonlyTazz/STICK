@@ -203,9 +203,20 @@ public final class TemplateEngine {
     /** A template's alias registration, not a component invocation. */
     public record ComponentImport(String resourceId, String alias, String target, int line, int column) {}
 
+    /** A local macro alias; exported is null for a whole library import. */
+    public record MacroImportContract(String resourceId, String alias, String target, String exported, int line, int column) {}
+
     /** Deterministic author-facing catalogue metadata; requires no model and evaluates no Java helpers. */
-    public record AuthoringCatalog(List<MacroContract> macros, List<ComponentImport> componentImports) {
-        public AuthoringCatalog { macros = List.copyOf(macros); componentImports = List.copyOf(componentImports); }
+    public record AuthoringCatalog(List<MacroContract> macros, List<ComponentImport> componentImports,
+                                   List<MacroImportContract> macroImports) {
+        public AuthoringCatalog(List<MacroContract> macros, List<ComponentImport> componentImports) {
+            this(macros,componentImports,List.of());
+        }
+        public AuthoringCatalog {
+            macros = List.copyOf(macros);
+            componentImports = List.copyOf(componentImports);
+            macroImports = List.copyOf(macroImports);
+        }
     }
 
     public AuthoringCatalog authoringCatalog(String id) {
@@ -222,7 +233,11 @@ public final class TemplateEngine {
             var value=entry.getValue();
             return new ComponentImport(id,entry.getKey(),value.id,value.loc.line,value.loc.column);
         }).toList();
-        return new AuthoringCatalog(macros,components);
+        var macroImports=new java.util.TreeMap<>(doc.imports).entrySet().stream().map(entry -> {
+            var value=entry.getValue();
+            return new MacroImportContract(id,entry.getKey(),value.id,value.exported,value.loc.line,value.loc.column);
+        }).toList();
+        return new AuthoringCatalog(macros,components,macroImports);
     }
 
     public record TranslationReference(String attribute,String key,String kind,int line,int column) {}

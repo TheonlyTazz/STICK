@@ -289,6 +289,17 @@ Run `./gradlew interopJar lintStickInterop`. Install the separate `stick-interop
 
 To discover what fragments a dependency exports, run `java -cp stick.jar dev.stick.tool.UiLint --contracts your/assets dependency/assets`. It emits one deterministic JSON report containing normal lint diagnostics and the valid fragment contracts. Each contract lists its source position, input names and which are required, plus the names, requirements and positions of slots. It does not expose default contents or controller data. Duplicate or invalid components are not advertised. Existing `--json` output is unchanged.
 
+Editor integrations can use `macroImports` to resolve template-local names, following
+the distinction in [Twig’s macro imports](https://twig.symfony.com/doc/3.x/tags/macro.html).
+With `{% import 'kit:buttons' as ui %}`, the entry records alias `ui`, target
+`kit:buttons`, and `exported: null`: look up `ui.save(…)` under macro `save` in
+that target. With `{% from 'kit:buttons' import save as commit %}`, the entry
+records alias `commit` and `exported: "save"`. Match the target and exported name
+against `macros` for the one-based definition position and argument names.
+Import entries also have a one-based directive location. The catalog is
+static metadata for tools, not an installed IDE extension, and does not
+advertise imports with an invalid or ambiguous library destination.
+
 For other mods, pass dependency asset roots with `-PstickDependencyAssets=<paths>`, joined by your platform's path separator. The lint task resolves cross-namespace references from those roots and rejects duplicate resource IDs.
 
 ### Filter a collection before drawing it
