@@ -1,4 +1,3 @@
 {% inputs itemId, caption, stripe, allowed, position %}
-{% slot control %}
-<text>{{ caption }}</text>
+{% slot control required %}
 {% endslot %}

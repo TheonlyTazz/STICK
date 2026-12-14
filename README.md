@@ -70,7 +70,7 @@ A slot is a region of markup inside an input-bound fragment. Declare it once wit
 {% endcompose %}
 ```
 
-The fill sees the fragment's declared inputs and its local bindings at the slot, not the calling screen's variables. Only a literal resource ID is accepted. An omitted fill uses its default; an explicitly empty fill renders nothing. The normal `include` tag renders defaults. The linter checks input maps with literal keys, unknown or duplicate names, and dependencies in fills and defaults, even in inactive branches. A fragment supports up to 16 slots and cannot declare another slot inside a slot or fill. Each call is isolated. Use distinct widget keys for repeated interactive instances, and register their actions in the Java controller as usual.
+The fill sees the fragment's declared inputs and its local bindings at the slot, not the calling screen's variables. Only a literal resource ID is accepted. An omitted fill uses its default; an explicitly empty fill renders nothing. The normal `include` tag renders defaults. The linter checks input maps with literal keys, unknown or duplicate names, and dependencies in fills and defaults, even in inactive branches. A fragment supports up to 16 slots and cannot declare another slot inside a slot or fill. Use `{% inputs %}` for a layout that accepts no model data. Use `{% slot controls required %}{% endslot %}` when the caller must explicitly supply the region: ordinary includes and compositions missing that fill fail, even if the main template would not execute that call. A consciously empty fill is allowed. Each call is isolated. Use distinct widget keys for repeated interactive instances, and register their actions in the Java controller as usual.
 
 
 The shelf map demo uses one `status-label.stick` for its header, live shelf status, and both totals. It is a runnable example of reusing appearance and logic without sharing controller state.
@@ -153,7 +153,7 @@ GameTest writes `build/stick-gametest.xml`. The client smoke test is separate: o
 
 ## Test a separate consuming mod
 
-Run `./gradlew interopJar lintStickInterop`. Install the separate `stick-interop-fixture-0.1.5.jar` alongside STICK, then use **`/stickinterop`**. The fixture supplies its own stylesheet, template, controller and custom widget from an independent mod JAR. Its template extends STICK's workbench across namespaces. The standalone fixture is not bundled inside the STICK runtime.
+Run `./gradlew interopJar lintStickInterop`. Install the separate `stick-interop-fixture-0.1.6.jar` alongside STICK, then use **`/stickinterop`**. The fixture supplies its own stylesheet, template, controller and custom widget from an independent mod JAR. Its template extends STICK's workbench across namespaces. The standalone fixture is not bundled inside the STICK runtime.
 
 For other mods, pass dependency asset roots with `-PstickDependencyAssets=<paths>`, joined by your platform's path separator. The lint task resolves cross-namespace references from those roots and rejects duplicate resource IDs.
 

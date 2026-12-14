@@ -1,5 +1,5 @@
 {% inputs caption, tone = 'muted', choices = null, active = null %}
 <column class="control-card">
   <text class="{{ tone }}">{{ caption }}</text>
-  {% slot controls %}<text>No controls available.</text>{% endslot %}
+  {% slot controls required %}{% endslot %}
 </column>

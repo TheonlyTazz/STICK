@@ -119,3 +119,7 @@ Bounded positional string arguments let languages reorder values without changin
 ### Alpha.55: reusable widget layouts with slots
 
 [Twig embed](https://twig.symfony.com/doc/3.x/tags/embed.html) lets callers override small pieces of a reusable layout. STICK's `compose` / `fill` gives UI authors that reuse without opening the whole caller scope. The component explicitly declares both its data inputs and replaceable regions. Normal includes retain defaults, and each compose call owns its own fills. The independent signal-console mod uses one card for the signal choices and the Reset control; both stay wired to their separate registered actions.
+
+### Alpha.56: required regions and markup-only contracts
+
+[Symfony UX Twig Components](https://symfony.com/bundles/ux-twig-component#anonymous-components) shows how reusable markup can live independently of a component class. STICK now permits a zero-input contract for that case. Authors can also mark slots required so an omitted control panel is a diagnostic rather than an incomplete screen. No controller code is invoked until actual registered widgets get player input.

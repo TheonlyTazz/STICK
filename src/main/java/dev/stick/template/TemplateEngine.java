@@ -85,6 +85,7 @@ public final class TemplateEngine {
         var ctx = new RenderContext();
         Document entry = documentOrNull(id);
         if (entry == null) throw new TemplateException("Missing STICK template " + id);
+        requireSlotFills(entry, Set.of(), new Location(id,1,1));
         Scope root = entry.inputs == null ? new Scope(model, null, ctx)
                 : inputScope(entry, model, ctx, entry.inputs.loc);
         renderDocument(id, entry, root, ctx);
@@ -228,12 +229,13 @@ public final class TemplateEngine {
     private int validateInclude(Include include, ArrayDeque<String> stack, Map<String,Integer> validated) {
         int depth=0;
         for(String id:include.ids) {
-            if (include.with == null || include.with instanceof MapLiteral) {
-                var candidate = documentOrNull(id);
-                if (candidate != null && candidate.inputs != null) {
+            var candidate = documentOrNull(id);
+            if (candidate != null) {
+                requireSlotFills(candidate, Set.of(), include.loc);
+                if (candidate.inputs != null) {
                     if (include.with instanceof MapLiteral literal)
                         checkInputKeys(candidate,literal.fields.keySet(),include.loc);
-                    else if (candidate.inputs.requiresMap)
+                    else if (include.with == null && candidate.inputs.requiresMap)
                         throw include.loc.fail("Input-bound fragment " + id + " requires an explicit 'with' map");
                 }
             }
@@ -248,8 +250,16 @@ public final class TemplateEngine {
         if (target.inputs == null || target.slots.isEmpty())
             throw compose.loc.fail("Composition target " + target.id + " must declare inputs and at least one slot");
         for (Block fill : compose.fills.values())
-            if (!target.slots.contains(fill.name))
+            if (!target.slots.containsKey(fill.name))
                 throw fill.loc.fail("Fragment " + target.id + " has no slot '" + fill.name + "'");
+        requireSlotFills(target, compose.fills.keySet(), compose.loc);
+    }
+
+    private static void requireSlotFills(Document target, Set<String> supplied, Location call) {
+        if (target.requiredSlots.isEmpty()) return;
+        for (String required : target.requiredSlots)
+            if (!supplied.contains(required))
+                throw call.fail("Fragment " + target.id + " requires a fill for slot '" + required + "'");
     }
 
     private static TemplateException missingInclude(Include include) {
@@ -279,7 +289,7 @@ public final class TemplateEngine {
     }
 
     private record Cached(String source, Document document) {}
-    private record Document(String id, List<Chunk> body, String parent, Map<String, Block> blocks, Inputs inputs, Set<String> slots) {}
+    private record Document(String id, List<Chunk> body, String parent, Map<String, Block> blocks, Inputs inputs, Map<String, Slot> slots, List<String> requiredSlots) {}
     private record Input(String name, Object fallback) {}
     private record Inputs(Location loc, List<Input> parameters, Set<String> allowed, boolean requiresMap) {}
     private record Location(String id, int line, int column) {
@@ -297,7 +307,7 @@ public final class TemplateEngine {
     private record Loop(Location loc, String key, String name, Expression items, List<Chunk> body, List<Chunk> empty) implements Chunk {}
     private record Include(Location loc, List<String> ids, Expression with, boolean only, boolean optional) implements Chunk {}
     private record Compose(Location loc, String id, Expression with, Map<String, Block> fills) implements Chunk {}
-    private record Slot(Location loc, String name, List<Chunk> body) implements Chunk {}
+    private record Slot(Location loc, String name, List<Chunk> body, boolean required) implements Chunk {}
     private record WithScope(Location loc, Expression values, boolean only, List<Chunk> body) implements Chunk {}
     private record SetValue(Location loc, String name, Expression value) implements Chunk {}
     private record Block(Location loc, String name, List<Chunk> body) implements Chunk {}
@@ -653,6 +663,7 @@ public final class TemplateEngine {
                             if(target!=null)break;
                         }
                         if(target!=null) {
+                            requireSlotFills(target, Set.of(), loc);
                             Scope bindings = target.inputs == null
                                     ? scoped(scope, include.with, include.only, loc, "Include 'with'")
                                     : inputScope(target, include.with != null ? include.with.evaluate(scope)
@@ -860,7 +871,7 @@ public final class TemplateEngine {
         private int index;
         private int blockLevel;
         private int slotOrFillLevel;
-        private final Set<String> slots = new java.util.LinkedHashSet<>();
+        private final Map<String,Slot> slots = new LinkedHashMap<>();
         private String parent;
         private Inputs inputs;
 
@@ -881,7 +892,8 @@ public final class TemplateEngine {
                         throw c.loc().fail("A child template may only declare blocks outside its parent layout");
                 }
             }
-            return new Document(id, List.copyOf(body), parent, Map.copyOf(blocks), inputs, Set.copyOf(slots));
+            return new Document(id, List.copyOf(body), parent, Map.copyOf(blocks), inputs, Map.copyOf(slots),
+                slots.values().stream().filter(Slot::required).map(Slot::name).toList());
         }
 
         private List<Chunk> sequence(int depth) {
@@ -929,16 +941,24 @@ public final class TemplateEngine {
                             }
                             case "compose" -> body.add(composition(t, depth + 1));
                             case "slot" -> {
-                                if (inputs == null || slotOrFillLevel != 0 || !NAME.matcher(args).matches())
-                                    throw t.loc.fail("Expected 'slot name' in an input-bound fragment, outside other slots and fills");
-                                if (!slots.add(args)) throw t.loc.fail("Duplicate slot '" + args + "'");
-                                if (slots.size() > MAX_SLOTS) throw t.loc.fail("A fragment supports at most " + MAX_SLOTS + " slots");
+                                String[] parts = args.split("\\s+");
+                                boolean required = parts.length == 2 && parts[1].equals("required");
+                                String name = parts[0];
+                                if (inputs == null || slotOrFillLevel != 0 || !NAME.matcher(name).matches()
+                                        || parts.length != 1 && !required)
+                                    throw t.loc.fail("Expected 'slot name [required]' in an input-bound fragment, outside other slots and fills");
+                                if (slots.containsKey(name)) throw t.loc.fail("Duplicate slot '" + name + "'");
+                                if (slots.size() >= MAX_SLOTS) throw t.loc.fail("A fragment supports at most " + MAX_SLOTS + " slots");
                                 slotOrFillLevel++;
                                 List<Chunk> fallback;
                                 try { fallback=sequence(depth + 1); }
                                 finally { slotOrFillLevel--; }
                                 closer("endslot", t.loc);
-                                body.add(new Slot(t.loc,args,fallback));
+                                if (required && fallback.stream().anyMatch(c -> !(c instanceof Raw r && r.value.isBlank())))
+                                    throw t.loc.fail("Required slot '" + name + "' cannot declare default content");
+                                Slot slot = new Slot(t.loc,name,fallback,required);
+                                slots.put(name,slot);
+                                body.add(slot);
                             }
                             case "with" -> {
                                 Expression values = null;
@@ -1183,6 +1203,7 @@ public final class TemplateEngine {
         }
 
         Inputs inputContract(Location directive) {
+            if (head().kind == ExprKind.END) return new Inputs(directive,List.of(),Set.of(),false);
             var parameters = new ArrayList<Input>();
             var names = new java.util.LinkedHashSet<String>();
             boolean requiresMap = false;

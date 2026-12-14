@@ -26,6 +26,7 @@ public final class TemplateChecks {
         scopedComposition();
         declaredFragmentInputs();
         namedSlotComposition();
+        requiredSlotContracts();
         declaredFragmentDefaults();
         lintFragmentInputKeys();
         optionalIncludes();
@@ -180,6 +181,36 @@ public final class TemplateChecks {
         var empty=engine.render("stick:bad",Map.of()).children().getFirst().children();
         equal(1,empty.size());
         equal("DEFAULT",empty.getFirst().text());
+    }
+
+
+    private static void requiredSlotContracts() {
+        var assets = new HashMap<>(Map.of(
+            "stick:layout", "{% inputs %}<panel>{% slot body required %}{# explicit fill needed #}{% endslot %}{% slot footer %}<text>Footer</text>{% endslot %}</panel>",
+            "stick:valid", "{% compose 'stick:layout' %}{% fill body %}<text>{{ hidden ?? 'Button area' }}</text>{% endfill %}{% endcompose %}",
+            "stick:blank", "{% compose 'stick:layout' %}{% fill body %}{% endfill %}{% endcompose %}",
+            "stick:missing", "{% compose 'stick:layout' %}{% endcompose %}",
+            "stick:unreachable", "<panel>{% if false %}{% compose 'stick:layout' %}{% endcompose %}{% endif %}</panel>",
+            "stick:include", "{% include 'stick:layout' ignore missing with model %}",
+            "stick:input", "{% compose 'stick:layout' with {extra: null} %}{% fill body %}{% endfill %}{% endcompose %}",
+            "stick:default", "{% inputs %}<panel>{% slot body required %}<text>Invalid default</text>{% endslot %}</panel>"
+        ));
+        var engine=new TemplateEngine(assets::get);
+        engine.validate("stick:layout");
+        engine.validate("stick:valid");
+        equal(List.of("Button area","Footer"),engine.render("stick:valid", Map.of("hidden","not passed"))
+            .children().stream().map(Node::text).toList());
+        equal(List.of("Footer"),engine.render("stick:blank",Map.of()).children().stream().map(Node::text).toList());
+        for (String bad : List.of("stick:missing","stick:unreachable","stick:include"))
+            rejects("requires a fill for slot 'body'", ()->engine.validate(bad));
+        for (String bad : List.of("stick:missing","stick:include","stick:layout"))
+            rejects("requires a fill for slot 'body'", ()->engine.render(bad,Map.of()));
+        rejects("undeclared input 'extra'",()->engine.validate("stick:input"));
+        rejects("cannot declare default content",()->engine.validate("stick:default"));
+        for(String syntax : List.of("{% slot %}", "{% slot body unexpected %}", "{% slot body required extra %}")) {
+            assets.put("stick:syntax","{% inputs %}<panel>"+syntax+"{% endslot %}</panel>");
+            rejects("slot name [required]",()->engine.validate("stick:syntax"));
+        }
     }
 
     private static void expressions() {
