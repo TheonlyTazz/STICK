@@ -39,3 +39,12 @@
 .archive .arrow { width: 21px; }
 .archive .range { color: #d3b88a; width: 112px; }
 .archive .no-results { color: #f9edd4; height: 96px; padding: 5px; }
+/* Style the reusable recipe fragment, without changing its item values or shape. */
+.archive .stick-recipe { width: 118px; gap: 6px; align-items: center; }
+.archive .stick-recipe-grid { width: 56px; gap: 1px; }
+.archive .stick-recipe-strip { gap: 1px; }
+.archive .stick-recipe-slot, .archive .stick-recipe-result {
+  width: 18px; height: 18px; background-color: #182121; border: 1px solid #536054;
+}
+.archive .stick-recipe-result { width: 23px; height: 23px; border-color: #e6ba7c; }
+.archive .stick-recipe-arrow { width: 11px; color: #e6ba7c; }

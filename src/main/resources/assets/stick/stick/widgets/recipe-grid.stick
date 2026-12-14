@@ -1,0 +1,14 @@
+{% inputs ingredients, result %}
+<row class="stick-recipe">
+  <column class="stick-recipe-grid">
+    {% for strip in ingredients | slice(0, 9) | batch(3, '') %}
+      <row class="stick-recipe-strip">
+        {% for cell in strip %}
+          <item-icon class="stick-recipe-slot" item="{{ cell }}" tooltip="true" />
+        {% endfor %}
+      </row>
+    {% endfor %}
+  </column>
+  <text class="stick-recipe-arrow">→</text>
+  <item-icon class="stick-recipe-result" item="{{ result }}" tooltip="true" />
+</row>

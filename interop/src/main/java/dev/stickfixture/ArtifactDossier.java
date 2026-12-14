@@ -28,7 +28,7 @@ public final class ArtifactDossier {
     private static final Map<String,Note> ARCHIVE=Map.of(
         "minecraft:echo_shard",new Note("DEEP DARK • ARCHIVE 01","Echo, kept in glass",
             "A dark sliver with a cold blue edge. The Archive leaves it unpolished so the broken face catches the lanternlight.",
-            "Found in ancient city chests. Four shards and a compass craft a recovery compass.",
+            "Search ancient city chests. Eight shards surround a compass in the crafting grid.",
             "A recovery compass points toward your last death location while you are in the same dimension."),
         "minecraft:amethyst_shard",new Note("GEODE • ARCHIVE 02","A note in violet",
             "There are no bells in the lower Archive. A geode cluster marks the quiet hours instead.",
@@ -38,6 +38,13 @@ public final class ArtifactDossier {
             "A round stone kept in a felt cradle. Catalogued by destination, never by distance.",
             "Dropped by endermen; pearls can also be obtained through some trades and barters.",
             "Throw one to teleport to its landing point, at a cost to your health.")
+    );
+    private static final String ECHO="minecraft:echo_shard", COPPER="minecraft:copper_ingot";
+    private static final Map<String,Map<String,?>> RECIPES=Map.of(
+        ECHO,Map.of("ingredients",List.of(ECHO,ECHO,ECHO,ECHO,"minecraft:compass",ECHO,ECHO,ECHO,ECHO),
+                    "result","minecraft:recovery_compass"),
+        "minecraft:amethyst_shard",Map.of("ingredients",List.of("","minecraft:amethyst_shard","","",COPPER,"","",COPPER,""),
+                                         "result","minecraft:spyglass")
     );
     private static ArtifactDossier active;
     private enum Tab { STORY, NOTES, CATALOG }
@@ -161,6 +168,7 @@ public final class ArtifactDossier {
         values.put("story",note.story);
         values.put("provenance",note.provenance);
         values.put("usage",note.usage);
+        values.put("recipe",RECIPES.get(selected.id));
         if (tab==Tab.CATALOG) {
             var page=catalog.view();
             values.put("query",query);
@@ -205,7 +213,7 @@ public final class ArtifactDossier {
             return Long.toString(Math.round((double)y*view.lastStart()/(height-1)));
         }
         @Override public void draw(GuiGraphicsExtractor g,int x,int y,int w,int h,Map<String,String> attrs) {
-            wheelRegion=new Region(Math.min(screen.width/2,x),y,x+w,y+h);
+            wheelRegion=new Region(Math.min(screen.width/2-24,x),y,x+w,y+h);
             if(w<4||h<6) return;
             var view=catalog.view();
             int thumb=view.total()==0?h:Math.clamp((int)((long)h*view.rowBudget()/view.total()),Math.min(9,h),h);

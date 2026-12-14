@@ -7,6 +7,7 @@ mod. Install that JAR next to STICK, join any world, then run
 - **Overview:** render a real selected item (initially an Echo Shard). Each of the
   three featured specimens has its own overview and field notes.
 - **Field notes:** a source and a practical use for the featured specimen.
+  Echo Shard and Amethyst Shard also show a read-only vanilla recipe card.
 - **Catalogue:** search localized item name and registry ID. Wheel over the result
   viewport to step one row; click its rail to jump, or use keyboard-accessible
   previous and next buttons to move six rows. Selection stays in the showcase
@@ -28,3 +29,16 @@ its fancy item art should not be confused with real inventory slots.
 A fixed viewport plus a separate scrollbar widget keeps the catalogue independent
 of generic layout internals. If a custom screen supports small GUI sizes, verify
 its viewport at those sizes and provide page controls like this example.
+
+
+## Reusing the recipe card
+
+Supply nine item IDs in row-major order, with an empty string for a blank
+cell, and one result ID. The fragment exposes generated item tooltips
+and CSS classes for the strip, slots, arrow, and result. This is a display
+component: it does not read the world's recipe manager, enforce an ingredient
+tag, craft, or substitute for native authoritative `Slot`s.
+
+```twig
+{% include 'stick:widgets/recipe-grid' with {ingredients: rows, result: outputId} only %}
+```

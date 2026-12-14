@@ -47,6 +47,9 @@
         <text class="paragraph" wrap="true" max-lines="4">{{ provenance }}</text>
         <text class="eyebrow" text-key="stickfixture.archive.practice">IN PRACTICE</text>
         <text class="paragraph" wrap="true" max-lines="4">{{ usage }}</text>
+        {% if recipe %}
+          {% include 'stick:widgets/recipe-grid' with {ingredients: recipe.ingredients, result: recipe.result} only %}
+        {% endif %}
       {% else %}
         <text-field class="query" key="catalog-search" model="query" label="Find item" label-key="stickfixture.archive.search"
                     value="{{ query }}" max-length="96" placeholder="Search title or item ID" placeholder-key="stickfixture.archive.placeholder" />
