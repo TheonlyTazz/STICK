@@ -49,6 +49,30 @@ Use a [Twig-style `with` block](https://twig.symfony.com/doc/3.x/tags/with.html)
 
 A shared fragment can start with `{% inputs label, selected %}` before any markup. Call it with `{% include 'my_mod:choice' with {label: row.name, selected: row.active} %}`. Declare up to 16 names. Names are required unless they have an explicit scalar default, as in `{% inputs label = 'Choose an item', selected = false %}`. This form is always isolated, even without `only`. Missing required keys and extra keys fail at the include site. Defaults apply only to omitted keys; passing null, false, zero or empty text never triggers a default. If every input has a default, the caller may omit `with` entirely. For an ordered fallback, the first available fragment must satisfy its input contract. The offline linter checks literal map keys against every installed fallback, even inside branches that do not run. For a map supplied by the controller, validation happens when the screen renders. A fragment declaring inputs cannot extend a layout or be extended. Existing includes without a declaration retain their existing scoping.
 
+### Reusable layouts with named slots
+
+A slot is a region of markup inside an input-bound fragment. Declare it once with a default, then supply a named fill at each call site when you need different widgets. This is STICK's bounded counterpart to [Twig's embedded layouts](https://twig.symfony.com/doc/3.x/tags/embed.html).
+
+```twig
+{# my_mod:card #}
+{% inputs title, choice = 'west' %}
+<column class="card">
+  <text>{{ title }}</text>
+  {% slot controls %}<text>No controls available.</text>{% endslot %}
+</column>
+```
+
+```twig
+{% compose 'my_mod:card' with {title: 'Choose a signal', choice: 'east'} %}
+  {% fill controls %}
+    <button key="pick-east" action="select" arg="{{ choice }}">East</button>
+  {% endfill %}
+{% endcompose %}
+```
+
+The fill sees the fragment's declared inputs and its local bindings at the slot, not the calling screen's variables. Only a literal resource ID is accepted. An omitted fill uses its default; an explicitly empty fill renders nothing. The normal `include` tag renders defaults. The linter checks input maps with literal keys, unknown or duplicate names, and dependencies in fills and defaults, even in inactive branches. A fragment supports up to 16 slots and cannot declare another slot inside a slot or fill. Each call is isolated. Use distinct widget keys for repeated interactive instances, and register their actions in the Java controller as usual.
+
+
 The shelf map demo uses one `status-label.stick` for its header, live shelf status, and both totals. It is a runnable example of reusing appearance and logic without sharing controller state.
 
 This gives native widget fragments the explicit-argument behavior of [Twig macros](https://twig.symfony.com/doc/3.x/tags/macro.html) without treating their output as executable template text.
@@ -129,7 +153,7 @@ GameTest writes `build/stick-gametest.xml`. The client smoke test is separate: o
 
 ## Test a separate consuming mod
 
-Run `./gradlew interopJar lintStickInterop`. Install the separate `stick-interop-fixture-0.1.4.jar` alongside STICK, then use **`/stickinterop`**. The fixture supplies its own stylesheet, template, controller and custom widget from an independent mod JAR. Its template extends STICK's workbench across namespaces. The standalone fixture is not bundled inside the STICK runtime.
+Run `./gradlew interopJar lintStickInterop`. Install the separate `stick-interop-fixture-0.1.5.jar` alongside STICK, then use **`/stickinterop`**. The fixture supplies its own stylesheet, template, controller and custom widget from an independent mod JAR. Its template extends STICK's workbench across namespaces. The standalone fixture is not bundled inside the STICK runtime.
 
 For other mods, pass dependency asset roots with `-PstickDependencyAssets=<paths>`, joined by your platform's path separator. The lint task resolves cross-namespace references from those roots and rejects duplicate resource IDs.
 

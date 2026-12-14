@@ -115,3 +115,7 @@ A Twig-style template produces the structure, while the host applies input state
 ### Alpha.47: Localize dynamic labels without moving IDs into language files
 
 Bounded positional string arguments let languages reorder values without changing the model or action data. Preexisting plain labels keep their percent signs unchanged. A malformed translated pattern falls back to the validated source pattern; inserted values are never parsed again. The alias demo now localizes page summaries, counts, and successful saves.
+
+### Alpha.55: reusable widget layouts with slots
+
+[Twig embed](https://twig.symfony.com/doc/3.x/tags/embed.html) lets callers override small pieces of a reusable layout. STICK's `compose` / `fill` gives UI authors that reuse without opening the whole caller scope. The component explicitly declares both its data inputs and replaceable regions. Normal includes retain defaults, and each compose call owns its own fills. The independent signal-console mod uses one card for the signal choices and the Reset control; both stay wired to their separate registered actions.

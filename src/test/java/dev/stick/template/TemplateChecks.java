@@ -25,6 +25,7 @@ public final class TemplateChecks {
         withBlocks();
         scopedComposition();
         declaredFragmentInputs();
+        namedSlotComposition();
         declaredFragmentDefaults();
         lintFragmentInputKeys();
         optionalIncludes();
@@ -119,6 +120,66 @@ public final class TemplateChecks {
         )::get);
         equal(List.of("Inner leaf","Inner base"),
             nested.render("stick:leaf",Map.of()).children().getFirst().children().stream().map(Node::text).toList());
+    }
+
+
+    private static void namedSlotComposition() {
+        var assets = new HashMap<>(Map.of(
+            "stick:card", """
+                {% inputs title = "Default", id = "unset" %}
+                <column>
+                  {% set heading = title | upper %}
+                  {% slot header %}<text>{{ heading }}</text>{% endslot %}
+                  {% slot body %}<text>Empty</text>{% endslot %}
+                </column>
+                """,
+            "stick:page", """
+                <panel>
+                  {% compose "stick:card" with {title: "First", id: "one"} %}
+                    {% fill body %}<button key="{{ id }}" action="choose">{{ title }}:{{ privateData ?? 'hidden' }}</button>{% endfill %}
+                  {% endcompose %}
+                  {% compose "stick:card" with {title: "Second", id: "two"} %}
+                    {% fill header %}<text>{{ heading }} overrides</text>{% endfill %}
+                    {% fill body %}<button key="{{ id }}" action="reset">{{ title }}</button>{% endfill %}
+                  {% endcompose %}
+                  {% include "stick:card" %}
+                </panel>
+                """
+        ));
+        var engine=new TemplateEngine(assets::get);
+        engine.validate("stick:page");
+        var cards=engine.render("stick:page",Map.of("privateData","secret","title","wrong")).children();
+        equal(List.of("FIRST","First:hidden"),cards.get(0).children().stream().map(Node::text).toList());
+        equal(List.of("SECOND overrides","Second"),cards.get(1).children().stream().map(Node::text).toList());
+        equal(List.of("DEFAULT","Empty"),cards.get(2).children().stream().map(Node::text).toList());
+        equal("one",cards.get(0).children().getLast().attrs().get("key"));
+        equal("two",cards.get(1).children().getLast().attrs().get("key"));
+        equal("choose",cards.get(0).children().getLast().attrs().get("action"));
+        equal("reset",cards.get(1).children().getLast().attrs().get("action"));
+        assets.put("stick:plain", "<text/>");
+        assets.put("stick:bad", "{% compose 'stick:plain' %}{% endcompose %}");
+        rejects("must declare inputs",()->engine.validate("stick:bad"));
+        assets.put("stick:bad", "{% compose 'stick:gone' %}{% endcompose %}");
+        rejects("Missing STICK template stick:gone",()->engine.validate("stick:bad"));
+        assets.put("stick:bad", "{% compose 'stick:card' %}<text>Outside</text>{% endcompose %}");
+        rejects("only contain named fills",()->engine.validate("stick:bad"));
+        assets.put("stick:bad", "{% compose 'stick:card' %}{% fill body %}{% endfill %}{% fill body %}{% endfill %}{% endcompose %}");
+        rejects("Duplicate fill 'body'",()->engine.validate("stick:bad"));
+        assets.put("stick:bad", "{% if false %}{% compose 'stick:card' %}{% fill typo %}{% endfill %}{% endcompose %}{% endif %}<panel/>");
+        rejects("has no slot 'typo'",()->engine.validate("stick:bad"));
+        assets.put("stick:bad", "<panel>{% compose 'stick:card' with {rogue: 1} %}{% endcompose %}</panel>");
+        rejects("undeclared input 'rogue'",()->engine.validate("stick:bad"));
+        assets.put("stick:bad", "{% compose 'stick:card' %}{% fill body %}{% include 'stick:card' %}{% endfill %}{% endcompose %}");
+        rejects("Circular",()->engine.validate("stick:bad"));
+        rejects("Circular",()->engine.render("stick:bad", Map.of()));
+        assets.put("stick:bad", "{% inputs name %}{% slot a %}{% endslot %}{% slot a %}{% endslot %}");
+        rejects("Duplicate slot 'a'",()->engine.validate("stick:bad"));
+        assets.put("stick:bad", "{% slot a %}{% endslot %}");
+        rejects("input-bound fragment",()->engine.validate("stick:bad"));
+        assets.put("stick:bad", "<panel>{% compose 'stick:card' %}{% fill body %}{% endfill %}{% endcompose %}</panel>");
+        var empty=engine.render("stick:bad",Map.of()).children().getFirst().children();
+        equal(1,empty.size());
+        equal("DEFAULT",empty.getFirst().text());
     }
 
     private static void expressions() {

@@ -103,6 +103,7 @@ public final class StickGameTests {
         }
         var engine = new TemplateEngine(name -> switch(name) {
             case "stick:keyed" -> resource(test, "stick_tests/keyed_choices.stick");
+            case "stick:choice" -> resource(test, "stick_tests/composed_choice.stick");
             case "stick:optional/label" -> resource(test, "stick_tests/fallback_label.stick");
             default -> null;
         });

@@ -5,19 +5,23 @@
   <text class="muted">This screen, its style and actions live in a separate mod JAR.</text>
 {% endblock %}
 {% block contents %}
-  {# This explicit key deliberately matches the Reset button's automatic position. #}
+  {# Keep the independent widget's key stable when the layout changes. #}
   <widget type="stickfixture:signal-grid" class="grid" key="root/4"
           action="activate" arg="{{ selection }}" selected="{{ selection }}" label="Signal grid" />
   {% include "stickfixture:status" with {selection: selection, count: activations} only %}
-  {% with {choices: signals, active: selection} only %}
+  {% compose "stickfixture:control-card" with {caption: "Select a signal", choices: signals, active: selection} %}
+    {% fill controls %}
     <row class="controls">
       {% for id, caption in choices %}
         <button class="secondary" key="{{ id }}" action="activate" arg="{{ id }}"
                 selected="{{ id == active }}" help="Activate the {{ caption }} signal and count one activation.">{{ caption }}</button>
       {% endfor %}
     </row>
-  {% endwith %}
+    {% endfill %}
+  {% endcompose %}
 {% endblock %}
 {% block footer %}
-  <button class="primary" action="reset">Reset</button>
+  {% compose "stickfixture:control-card" with {caption: "Session controls"} %}
+    {% fill controls %}<button class="primary" key="reset" action="reset">Reset</button>{% endfill %}
+  {% endcompose %}
 {% endblock %}

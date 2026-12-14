@@ -41,6 +41,7 @@ public final class TemplateEngine {
     private static final int MAX_XML_NODES = 4_096;
     private static final int MAX_DEPTH = 32;
     private static final int MAX_CHAIN = 24;
+    private static final int MAX_SLOTS = 16;
     private static final int MAX_CACHE = 256;
     private static final char MARK = '\uE000', END = '\uE001';
     private static final Pattern ID = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_.-]+(?:/[a-z0-9_.-]+)*");
@@ -197,6 +198,22 @@ public final class TemplateEngine {
         for(var chunk:chunks) {
             int next=switch(chunk) {
                 case Include include -> validateInclude(include,stack,validated);
+                case Compose compose -> {
+                    Document target = documentOrNull(compose.id);
+                    checkComposition(compose, target);
+                    if (compose.with instanceof MapLiteral literal)
+                        checkInputKeys(target, literal.fields.keySet(), compose.loc);
+                    else if (compose.with == null && target.inputs.requiresMap)
+                        throw compose.loc.fail("Input-bound fragment " + target.id + " requires an explicit 'with' map");
+                    int nextDepth = validateChain(compose.id, stack, validated, compose.loc, false);
+                    stack.addLast(compose.id);
+                    try {
+                        for (Block fill : compose.fills.values())
+                            nextDepth = Math.max(nextDepth, validateIncludes(fill.body, stack, validated) + 1);
+                    } finally { stack.removeLast(); }
+                    yield nextDepth;
+                }
+                case Slot slot -> validateIncludes(slot.body,stack,validated);
                 case Block block -> validateIncludes(block.body,stack,validated);
                 case WithScope with -> validateIncludes(with.body,stack,validated);
                 case Loop loop -> Math.max(validateIncludes(loop.body,stack,validated),validateIncludes(loop.empty,stack,validated));
@@ -226,6 +243,15 @@ public final class TemplateEngine {
         return depth;
     }
 
+    private static void checkComposition(Compose compose, Document target) {
+        if (target == null) throw compose.loc.fail("Missing STICK template " + compose.id);
+        if (target.inputs == null || target.slots.isEmpty())
+            throw compose.loc.fail("Composition target " + target.id + " must declare inputs and at least one slot");
+        for (Block fill : compose.fills.values())
+            if (!target.slots.contains(fill.name))
+                throw fill.loc.fail("Fragment " + target.id + " has no slot '" + fill.name + "'");
+    }
+
     private static TemplateException missingInclude(Include include) {
         return include.loc.fail(include.ids.size()==1 ? "Missing STICK template " + include.ids.getFirst()
             : "No available STICK include candidate: " + include.ids);
@@ -253,7 +279,7 @@ public final class TemplateEngine {
     }
 
     private record Cached(String source, Document document) {}
-    private record Document(String id, List<Chunk> body, String parent, Map<String, Block> blocks, Inputs inputs) {}
+    private record Document(String id, List<Chunk> body, String parent, Map<String, Block> blocks, Inputs inputs, Set<String> slots) {}
     private record Input(String name, Object fallback) {}
     private record Inputs(Location loc, List<Input> parameters, Set<String> allowed, boolean requiresMap) {}
     private record Location(String id, int line, int column) {
@@ -262,7 +288,7 @@ public final class TemplateEngine {
                 null, new Diagnostic(id, line, column, reason));
         }
     }
-    private sealed interface Chunk permits Raw, Value, If, Loop, Include, Block, SetValue, ParentContent, WithScope {
+    private sealed interface Chunk permits Raw, Value, If, Loop, Include, Block, SetValue, ParentContent, WithScope, Compose, Slot {
         Location loc();
     }
     private record Raw(Location loc, String value) implements Chunk {}
@@ -270,6 +296,8 @@ public final class TemplateEngine {
     private record If(Location loc, Expression guard, List<Chunk> yes, List<Chunk> no) implements Chunk {}
     private record Loop(Location loc, String key, String name, Expression items, List<Chunk> body, List<Chunk> empty) implements Chunk {}
     private record Include(Location loc, List<String> ids, Expression with, boolean only, boolean optional) implements Chunk {}
+    private record Compose(Location loc, String id, Expression with, Map<String, Block> fills) implements Chunk {}
+    private record Slot(Location loc, String name, List<Chunk> body) implements Chunk {}
     private record WithScope(Location loc, Expression values, boolean only, List<Chunk> body) implements Chunk {}
     private record SetValue(Location loc, String name, Expression value) implements Chunk {}
     private record Block(Location loc, String name, List<Chunk> body) implements Chunk {}
@@ -477,7 +505,11 @@ public final class TemplateEngine {
     }
 
     private void renderDocument(String id, Document known, Scope scope, RenderContext ctx) {
-        Map<String, List<Block>> overrides = new HashMap<>();
+        renderDocument(id, known, scope, ctx, new HashMap<>());
+    }
+
+    private void renderDocument(String id, Document known, Scope scope, RenderContext ctx,
+                                Map<String, List<Block>> overrides) {
         int originalDepth = ctx.active.size();
         try {
             for (String current = id; ; ) {
@@ -627,6 +659,19 @@ public final class TemplateEngine {
                                             : target.inputs.requiresMap ? null : Map.of(), ctx, loc);
                             renderDocument(target.id, target, bindings, ctx);
                         } else if(!include.optional) throw missingInclude(include);
+                    }
+                    case Compose compose -> {
+                        Document target = documentOrNull(compose.id);
+                        checkComposition(compose, target);
+                        Scope bindings = inputScope(target, compose.with == null ? Map.of() : compose.with.evaluate(scope), ctx, loc);
+                        Map<String,List<Block>> fills = new HashMap<>();
+                        compose.fills.forEach((name, fill) -> fills.put("slot:" + name, List.of(fill)));
+                        renderDocument(target.id, target, bindings, ctx, fills);
+                    }
+                    case Slot slot -> {
+                        List<Block> fill = overrides.get("slot:" + slot.name);
+                        // Slot contents execute in the fragment's lexical scope, not the caller's model.
+                        renderChunks(fill == null ? slot.body : fill.getFirst().body, scope, ctx, overrides, null);
                     }
                     case WithScope with -> renderChunks(with.body,
                         scoped(scope, with.values, with.only, loc, "'with'"), ctx, overrides, cursor);
@@ -814,6 +859,8 @@ public final class TemplateEngine {
         private final Map<String, Block> blocks = new LinkedHashMap<>();
         private int index;
         private int blockLevel;
+        private int slotOrFillLevel;
+        private final Set<String> slots = new java.util.LinkedHashSet<>();
         private String parent;
         private Inputs inputs;
 
@@ -834,7 +881,7 @@ public final class TemplateEngine {
                         throw c.loc().fail("A child template may only declare blocks outside its parent layout");
                 }
             }
-            return new Document(id, List.copyOf(body), parent, Map.copyOf(blocks), inputs);
+            return new Document(id, List.copyOf(body), parent, Map.copyOf(blocks), inputs, Set.copyOf(slots));
         }
 
         private List<Chunk> sequence(int depth) {
@@ -846,7 +893,7 @@ public final class TemplateEngine {
                     case RAW -> body.add(new Raw(t.loc, t.value));
                     case VALUE -> {
                         if(PARENT_CALL.matcher(t.value).matches()) {
-                            if(parent==null || blockLevel==0)
+                            if(parent==null || blockLevel==0 || slotOrFillLevel!=0)
                                 throw t.loc.fail("parent() is allowed only inside an overriding block");
                             body.add(new ParentContent(t.loc));
                         } else body.add(new Value(t.loc, expression(t.value, t.valueLoc)));
@@ -880,6 +927,19 @@ public final class TemplateEngine {
                                 var with = m.group(3) == null ? null : expression(m.group(3), t.argumentLoc(m.start(3)));
                                 body.add(new Include(t.loc, paths, with, m.group(4) != null, m.group(2) != null));
                             }
+                            case "compose" -> body.add(composition(t, depth + 1));
+                            case "slot" -> {
+                                if (inputs == null || slotOrFillLevel != 0 || !NAME.matcher(args).matches())
+                                    throw t.loc.fail("Expected 'slot name' in an input-bound fragment, outside other slots and fills");
+                                if (!slots.add(args)) throw t.loc.fail("Duplicate slot '" + args + "'");
+                                if (slots.size() > MAX_SLOTS) throw t.loc.fail("A fragment supports at most " + MAX_SLOTS + " slots");
+                                slotOrFillLevel++;
+                                List<Chunk> fallback;
+                                try { fallback=sequence(depth + 1); }
+                                finally { slotOrFillLevel--; }
+                                closer("endslot", t.loc);
+                                body.add(new Slot(t.loc,args,fallback));
+                            }
                             case "with" -> {
                                 Expression values = null;
                                 boolean only = args.equals("only");
@@ -907,7 +967,7 @@ public final class TemplateEngine {
                                 parent = resource(m.group(2), t.loc);
                             }
                             case "block" -> {
-                                if (!NAME.matcher(args).matches()) throw t.loc.fail("Expected: block name");
+                                if (slotOrFillLevel != 0 || !NAME.matcher(args).matches()) throw t.loc.fail("Expected 'block name' outside slots and fills");
                                 List<Chunk> inner;
                                 blockLevel++;
                                 try { inner = sequence(depth + 1); }
@@ -917,7 +977,7 @@ public final class TemplateEngine {
                                 if (blocks.putIfAbsent(args, block) != null) throw t.loc.fail("Duplicate block '" + args + "'");
                                 body.add(block);
                             }
-                            case "else", "elseif", "endif", "endfor", "endblock", "endwith" -> {
+                            case "else", "elseif", "endif", "endfor", "endblock", "endwith", "endfill", "endslot" -> {
                                 index--;
                                 return List.copyOf(body);
                             }
@@ -927,6 +987,33 @@ public final class TemplateEngine {
                 }
             }
             return List.copyOf(body);
+        }
+
+        private Compose composition(Token opening, int depth) {
+            if (depth > MAX_DEPTH) throw opening.loc.fail("Template tags are nested too deeply");
+            Matcher m = RESOURCE_ARG.matcher(opening.arguments());
+            if (!m.matches()) throw opening.loc.fail("Expected: compose quoted resource [with map expression]");
+            String path = resource(m.group(2), opening.loc);
+            Expression with = m.group(3) == null ? null : expression(m.group(3), opening.argumentLoc(m.start(3)));
+            Map<String,Block> fills = new LinkedHashMap<>();
+            while (index < tokens.size()) {
+                Token t = tokens.get(index);
+                if (t.type == TokenType.RAW && t.value.isBlank()) { index++; continue; }
+                if (t.type == TokenType.TAG && t.command().equals("endcompose")) break;
+                if (t.type != TokenType.TAG || !t.command().equals("fill") || !NAME.matcher(t.arguments()).matches())
+                    throw t.loc.fail("A composition body may only contain named fills");
+                if (fills.containsKey(t.arguments())) throw t.loc.fail("Duplicate fill '" + t.arguments() + "'");
+                if (fills.size() >= MAX_SLOTS) throw t.loc.fail("A composition supports at most " + MAX_SLOTS + " fills");
+                index++;
+                slotOrFillLevel++;
+                List<Chunk> replacement;
+                try { replacement = sequence(depth + 1); }
+                finally { slotOrFillLevel--; }
+                closer("endfill", t.loc);
+                fills.put(t.arguments(), new Block(t.loc, t.arguments(), replacement));
+            }
+            closer("endcompose", opening.loc);
+            return new Compose(opening.loc, path, with, Collections.unmodifiableMap(fills));
         }
 
         private If branch(Token t, int depth) {

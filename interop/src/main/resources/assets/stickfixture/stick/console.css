@@ -10,3 +10,5 @@
 /* Focus highlight follows keyboard movement; hovering a row changes its child buttons. */
 .controls:focus-within .secondary { border-color: #a4d5f8; }
 .controls:hover .secondary { background-color: #335570; }
+
+.control-card { gap: 5px; }
