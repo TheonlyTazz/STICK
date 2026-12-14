@@ -8,10 +8,12 @@ The tray is temporary: it isn't a block, backpack, or persistent storage.
 
 ## Try it
 
-1. Unzip the kit, then run `./gradlew runClient` (PowerShell:
-   `.\gradlew.bat runClient`). The prewired kit includes the STICK runtime.
-   If you downloaded only source, put exactly one STICK runtime JAR in
-   `libs/` or pass `-PstickJar=/path/to/runtime.jar`.
+1. Unzip **STICK-menu-starter.zip** and open a terminal beside `gradlew`.
+   The ZIP contains the project and Gradle wrapper, not the STICK runtime.
+   Put exactly one runtime JAR from the same STICK release in `libs/`, or pass
+   `-PstickJar=/path/to/runtime.jar`. Then run `./gradlew runClient`
+   (PowerShell: `.\gradlew.bat runClient`). No existing Minecraft installation
+   is needed for the development client.
 2. Join a test world, get a few amethyst shards and some dirt, and run
    `/sticktray`. Shift-click shards in and out. Dirt stays where it is.
 3. Close the screen while the tray contains shards. The items go back to

@@ -5,18 +5,24 @@ native item icon, an editable field, and a Java action. It changes no world or
 server state.
 
 **Before starting:** Install Java 25 and make sure `java -version` reports 25.
-Have a Minecraft 26.1.2 instance with NeoForge 26.1.2.130 and the STICK Alpha.76 runtime
-JAR. Gradle downloads its dependencies on a first build; that step can take
-longer than the rest of the walkthrough.
+The included Gradle wrapper provisions the Minecraft 26.1.2 / NeoForge
+26.1.2.130 development client, so an existing Minecraft installation is only
+needed if you want to test the built JAR there. Download the STICK runtime JAR
+from the same release as this ZIP. The first build downloads dependencies
+and can take longer than the walkthrough.
 
 ## 1. Launch the live preview
 
-1. Unzip **STICK-starter.zip**. Create `libs/` inside the extracted folder
-   and copy exactly one **STICK Alpha.76** runtime JAR into it. Alternatively,
-   pass `-PstickJar=/absolute/path/to/stick.jar`.
-2. Run `./gradlew runClient` (Windows PowerShell: `.\gradlew.bat runClient`).
-   It uses its own `run-preview/` game directory and loads the runtime as a
-   separate mod. Only this development launch enables the preview command.
+1. Unzip **STICK-starter.zip** and open a terminal in the folder containing
+   `gradlew`. Create `libs/` there and copy exactly one STICK runtime JAR into
+   it. The ZIP does not bundle the runtime. Alternatively, pass
+   `-PstickJar=/absolute/path/to/stick.jar`.
+2. Run `./gradlew checkStickBindings` (Windows PowerShell:
+   `.\gradlew.bat checkStickBindings`) to verify the setup and generate
+   editor completions without starting Minecraft. Then run `./gradlew runClient`
+   (PowerShell: `.\gradlew.bat runClient`). It uses its own `run-preview/`
+   game directory and loads the runtime as a separate mod. Only this
+   development launch enables the preview command.
 3. Join or create a local test world and run **`/stickstarter preview`**.
    Select **Empty**, **Edited**, or **Invalid** to exercise the exact same
    samples as the Gradle wiring check. Invalid shows an inline error and

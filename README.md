@@ -14,7 +14,10 @@ Put `stick-<version>.jar` in the matching NeoForge instance's `mods` folder. Loa
 4. For a real inventory or machine, mount the same template engine on a native menu with [`StickContainerScreen`](docs/native-menus.md). The server still owns slot rules and privileged actions. Hiding a button never enforces permissions.
 
 The [starter project](starter/README.md) compiles against the packaged STICK JAR.
-Build its standalone download with `./gradlew starterZip`. It uses the
+Build its standalone download with `./gradlew starterZip`. Both starter ZIPs
+land in `build/distributions/` and include the Gradle wrapper, not the runtime.
+Use the STICK runtime JAR from the same release in each extracted project's
+`libs/` folder. The client starter uses the
 opt-in [Stone kit](docs/stone-kit.md), so you can ship the first screen without
 writing CSS. From the extracted starter, `./gradlew runClient` opens a dev
 client: join a world, run `/stickstarter preview`, and switch between empty,
@@ -26,7 +29,9 @@ Then try `/stickstarter picker` and follow the
 
 For a first server-owned inventory, use the separate
 [Amethyst Tray starter](menu-starter/README.md). It has a real native slot,
-shift-click handling and a test for returning stacks on close.
+shift-click handling and a test for returning stacks on close. Package it
+with `./gradlew menuStarterZip`.
+Before sharing either ZIP, run the [standalone release check](docs/starter-acceptance.md).
 
 The standalone interop fixture also includes **`/stickresonator`** for native
 slots and server synchronization, and **`/stickinterop dossier`** for a
