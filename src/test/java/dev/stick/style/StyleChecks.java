@@ -265,6 +265,13 @@ public final class StyleChecks {
         reject("a {width: 101%;}", "between 0 and");
         reject("a { width: 12em; }", "expected logical px");
         reject("a { gap: -1px; }", "expected logical px");
+        reject("a { border-radius: 13px; }", "0px to 12px");
+        reject("a { border-radius: 50%; }", "0px to 12px");
+        reject("a { font-family: Verdana; }", "namespaced Minecraft font id");
+        reject("a { font-family: example:x//y; }", "namespaced Minecraft font id");
+        var glass=StyleSheet.parse("a { --corner: 9px; border-radius: var(--corner); font-family: demo:noto; backdrop-color:#10102077; }");
+        eq(glass.resolve(List.of(el("a",null,Set.of()))),Map.of("border-radius","9px","font-family","demo:noto","backdrop-color","#10102077"),
+            "paint tokens support curvature, a resource font and backdrop alpha");
         reject("a { opacity: 1.2; }", "expected a value between");
         reject("a { border: 1px dashed #fff; }", "expected border:");
         reject("a { color: #aaabbbzzz; }", "invalid hex color");

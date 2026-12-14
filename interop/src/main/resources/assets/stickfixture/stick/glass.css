@@ -1,0 +1,43 @@
+.glass {
+  --ink: #edf2ff;
+  --subtle: #c1ccdf;
+  --highlight: #91e8e3;
+  --accent: #c3b4ff;
+  --edge: #829bc060;
+  --danger: #ffb6bb;
+  --paper: #141d32e7;
+  --tile: #293858d8;
+  --input: #11182bd9;
+  width: 376px;
+  padding: 14px;
+  gap: 9px;
+  border: 1px solid #aebfe68a;
+  border-radius: 12px;
+  background-color: var(--paper);
+  backdrop-color: #111a2b47;
+}
+.glass text, .glass button { font-family: stickfixture:interface; color: var(--ink); }
+.glass .headline { font-family: stickfixture:title; font-size: 15px; }
+.glass .eyebrow { color: var(--highlight); }
+.glass .subtitle, .glass .status { color: var(--subtle); }
+.hero { gap: 10px; align-items: center; }
+.intro { width: 71%; gap: 4px; }
+.badge { width: 25%; padding: 6px 6px 6px 8px; background-color: #584b856f; border: 1px solid #b1a3e48c; border-radius: 8px; }
+.workspace { gap: 8px; }
+.form { width: 63%; padding: 9px; gap: 7px; background-color: #202b42cd; border-width: 1px; border-color: var(--edge); border-radius: 9px; }
+.side { width: 35%; gap: 7px; }
+.preview, .hint { padding: 9px; gap: 5px; background-color: var(--tile); border-width: 1px; border-color: var(--edge); border-radius: 9px; }
+.glass .preset { font-family: stickfixture:title; font-size: 16px; }
+.field { gap: 4px; }
+.input { height: 21px; color: var(--ink); background-color: var(--input); border-width: 1px; border-color: var(--edge); border-radius: 6px; }
+.input:focus { border-color: var(--accent); }
+text-field:invalid, text-field:invalid:focus { border-color: var(--danger); }
+.glass .error { color: var(--danger); }
+.footer { gap: 7px; }
+.glass button { height: 23px; border-radius: 7px; }
+.glass .ghost { background-color: #283756b8; border-width: 1px; border-color: var(--edge); }
+.glass .ghost:hover { background-color: #374c73ed; }
+.glass .primary { color: #141a2a; background-color: var(--highlight); border-width: 1px; border-color: var(--highlight); }
+.glass .primary:hover { background-color: #c1fff4; }
+.glass button:focus { border-color: var(--accent); }
+.glass button:disabled, .glass button:disabled:hover { background-color: #273148d6; color: #a7b3cd; border: 1px solid #7289b045; }

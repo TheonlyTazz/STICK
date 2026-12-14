@@ -38,7 +38,8 @@ public final class FixtureMod {
     @SubscribeEvent public static void register(RegisterClientCommandsEvent event) {
         event.getDispatcher().register(Commands.literal("stickinterop").executes(c->{queued=true;return 1;})
             .then(Commands.literal("settings").executes(c->{settingsTheme="stickfixture:settings";return 1;}))
-            .then(Commands.literal("modern").executes(c->{settingsTheme="stickfixture:modern";return 1;})));
+            .then(Commands.literal("modern").executes(c->{settingsTheme="stickfixture:glass";return 1;}))
+            .then(Commands.literal("palette").executes(c->{settingsTheme="stickfixture:modern";return 1;})));
     }
     @SubscribeEvent public static void tick(ClientTickEvent.Post event) {
         if (settingsTheme!=null) {
@@ -52,7 +53,7 @@ public final class FixtureMod {
     private static void openSettings(String stylesheet) {
         var settings = new SignalSettings(FMLPaths.CONFIGDIR.get().resolve("stickfixture/signal-settings.txt"));
         StickUi.open(new StickUi.Definition(Component.literal("Signal settings"),
-            "stickfixture:settings",stylesheet),
+            stylesheet.equals("stickfixture:glass") ? "stickfixture:glass" : "stickfixture:settings",stylesheet),
             new StickUi.Controller(settings::view,Map.of("name",settings::editName,"range",settings::editRange),
               Map.of("save", arg->settings.apply(), "discard", arg->settings.discard(),
                   "review", arg->{

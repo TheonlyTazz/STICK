@@ -299,7 +299,8 @@ final class StickScreen extends Screen {
                 case "text" -> {
                     if(flag(c,"wrap")) yield -1;
                     var padding=insets(cs);
-                    yield font.width(visualText(c))+padding[1]+padding[3]+2;
+                    String caption=visualText(c);
+                    yield (cs.containsKey("font-family") ? font.width(styled(caption,cs)) : font.width(caption))+padding[1]+padding[3]+2;
                 }
                 default -> -1;
             };
@@ -327,7 +328,7 @@ final class StickScreen extends Screen {
         if(cached!=null && cached.width==inner && cached.step==step) return cached;
         var policy=TextWrap.policy(node.tag(),node.attrs());
         var lines=inner<=0 ? List.<FormattedCharSequence>of() : TextWrap.capped(
-                font.split(Component.literal(TextWrap.bounded(content)),inner),policy.limit());
+                font.split(styled(TextWrap.bounded(content),css),inner),policy.limit());
         var wrapped=new WrappedText(inner,step,policy.reserve(),lines);
         wrapping.put(node,wrapped);
         return wrapped;
@@ -549,7 +550,8 @@ final class StickScreen extends Screen {
     }
 
     @Override public void extractRenderState(GuiGraphicsExtractor graphics,int mouseX,int mouseY,float partial) {
-        graphics.fill(0,0,width,height,0x990c0912);
+        int backdrop=root==null ? 0x990c0912 : color(root.css,"backdrop-color",0x990c0912);
+        if((backdrop>>>24)!=0) graphics.fill(0,0,width,height,backdrop);
         if(root!=null) {
             graphics.enableScissor(0,0,width,height);
             var style=bundle==null?null:bundle.style();
@@ -631,11 +633,16 @@ final class StickScreen extends Screen {
         int outline=color(css,"border-color",invalid ? 0xffe6a093 : focus ? FOCUS : palette.outline());
         int border=px(css.get("border-width"),0,activator||tag.equals("text-field")?1:0);
         if(focus && border==0 && controls!=null)border=1;
-        if(bg!=0)g.fill(r.x,r.y,r.x+r.w,r.y+r.h,bg);
-        if(border>0) drawOutline(g,r,Math.min(border,Math.min(r.w,r.h)),outline);
+        int radius=RoundedFrame.radius(r.w,r.h,px(css.get("border-radius"),0,0));
+        if(radius>0) RoundedFrame.paint(g::fill,r.x,r.y,r.w,r.h,radius,border,bg,outline);
+        else {
+            if(bg!=0)g.fill(r.x,r.y,r.x+r.w,r.y+r.h,bg);
+            if(border>0) drawOutline(g,r,Math.min(border,Math.min(r.w,r.h)),outline);
+        }
         if(focus && controls!=null && r.w>4 && r.h>4) {
             int ring=brightness(bg)>=135?0xff312639:FOCUS;
-            drawOutline(g,new Rect(r.x+1,r.y+1,r.w-2,r.h-2),1,ring);
+            if(radius>0) RoundedFrame.paint(g::fill,r.x+1,r.y+1,r.w-2,r.h-2,radius-1,1,0,ring);
+            else drawOutline(g,new Rect(r.x+1,r.y+1,r.w-2,r.h-2),1,ring);
         }
         int c=color(css,"color",palette.ink());
         if(b.wrapped!=null) {
@@ -651,10 +658,17 @@ final class StickScreen extends Screen {
         } else if(tag.equals("text") || tag.equals("button") && b.children.isEmpty()) {
             int[] in=insets(css);
             int max=Math.max(1,r.w-in[1]-in[3]-2);
-            String content=font.plainSubstrByWidth(b.visualText,max);
             int sy=r.y+(r.h-font.lineHeight)/2;
-            if(tag.equals("button")) g.text(font,content,r.x+(r.w-font.width(content))/2,sy,c,brightness(c)>100);
-            else g.text(font,content,r.x+in[3],sy,c,true);
+            if(b.css.containsKey("font-family")) {
+                var text=font.substrByWidth(styled(b.visualText,b.css),max);
+                var content=Language.getInstance().getVisualOrder(text);
+                int sx=tag.equals("button") ? r.x+(r.w-font.width(content))/2 : r.x+in[3];
+                g.text(font,content,sx,sy,c,false);
+            } else {
+                String content=font.plainSubstrByWidth(b.visualText,max);
+                if(tag.equals("button")) g.text(font,content,r.x+(r.w-font.width(content))/2,sy,c,brightness(c)>100);
+                else g.text(font,content,r.x+in[3],sy,c,true);
+            }
         } else if(tag.equals("item-icon")) {
             var stack=icons.computeIfAbsent(a.getOrDefault("item",""),StickScreen::makeStack);
             if(!stack.isEmpty()) {
@@ -699,6 +713,13 @@ final class StickScreen extends Screen {
     private static ItemStack makeStack(String item) {
         var id=Identifier.tryParse(item);
         return id==null?ItemStack.EMPTY:BuiltInRegistries.ITEM.get(id).map(h->new ItemStack(h.value())).orElse(ItemStack.EMPTY);
+    }
+
+    private static Component styled(String text,Map<String,String> css) {
+        var family=css.get("font-family");
+        var component=Component.literal(text);
+        if(family==null) return component;
+        return component.withStyle(s->s.withFont(new net.minecraft.network.chat.FontDescription.Resource(Identifier.parse(family))));
     }
 
     private static void drawOutline(GuiGraphicsExtractor g,Rect r,int t,int color) {

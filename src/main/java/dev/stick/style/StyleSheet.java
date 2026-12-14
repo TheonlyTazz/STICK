@@ -285,7 +285,15 @@ public final class StyleSheet {
         if (value.isEmpty()) throw new IllegalArgumentException("missing value");
         if (value.length() > 200) throw new IllegalArgumentException("value is too long");
         switch (key) {
-            case "color", "background-color", "border-color" -> argb(value);
+            case "color", "background-color", "border-color", "backdrop-color" -> argb(value);
+            case "border-radius" -> {
+                if (!value.matches("0|(?:[0-9]|1[0-2])px"))
+                    throw new IllegalArgumentException("expected a whole radius from 0px to 12px");
+            }
+            case "font-family" -> {
+                if (!value.matches("[a-z0-9_][a-z0-9_-]{0,47}:[a-z0-9_][a-z0-9_/-]{0,119}") || value.contains("//") || value.endsWith("/"))
+                    throw new IllegalArgumentException("expected a namespaced Minecraft font id");
+            }
             case "border-width", "gap", "font-size" -> length(value, false, false);
             case "padding" -> {
                 String[] parts = value.split("\\s+");
@@ -323,7 +331,7 @@ public final class StyleSheet {
         return switch(key) {
             case "border" -> List.of(new Declaration("border-width",null,expression,key),
                     new Declaration("border-color",null,expression,key));
-            case "color","background-color","border-color","border-width","gap","font-size","padding",
+            case "color","background-color","border-color","backdrop-color","border-width","border-radius","font-family","gap","font-size","padding",
                     "opacity","align-items","justify-content" -> List.of(new Declaration(key,null,expression,key));
             default -> {
                 if(!SIZE.contains(key)) throw new IllegalArgumentException("unsupported property");

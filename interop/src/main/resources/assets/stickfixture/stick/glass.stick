@@ -1,0 +1,33 @@
+<panel class="glass">
+  <row class="hero">
+    <column class="intro">
+      <text class="eyebrow">SIGNAL STUDIO</text>
+      <text class="headline">Signal settings</text>
+    </column>
+    <column class="badge"><text>CLIENT ONLY</text></column>
+  </row>
+  <row class="workspace">
+    <column class="form">
+      <text class="section-title">Edit signal</text>
+      {% include "stickfixture:settings-field" with {field: 'name', caption: 'Signal name', value: name, limit: 20, error: nameError} %}
+      {% include "stickfixture:settings-field" with {field: 'range', caption: 'Range (blocks)', value: range, limit: 2, error: rangeError, errorKey: 'stickfixture.settings.range_error'} %}
+    </column>
+    <column class="side">
+      <column class="preview">
+        <text class="eyebrow">SAVED PRESET</text>
+        <text class="preset" wrap="true" max-lines="2">{{ savedName }}</text>
+        <text class="subtitle">{{ savedRange ~ ' blocks of reach' }}</text>
+      </column>
+      <column class="hint">
+        <text class="section-title">Draft mode</text>
+        <text class="subtitle" wrap="true" max-lines="3">Changes stay local until you apply.</text>
+      </column>
+    </column>
+  </row>
+  <row class="footer">
+    <button class="ghost" key="discard-settings" action="discard" disabled="{{ not dirty }}">Discard</button>
+    <button class="ghost" key="review-settings" action="review" disabled="{{ not hasError }}">Review errors</button>
+    <button class="primary" key="save-settings" action="save" disabled="{{ not canSave }}">Apply changes</button>
+  </row>
+  <text class="status" wrap="true" max-lines="2" reserve-lines="1">{{ status ? status : (dirty ? 'Unsaved changes' : 'Saved settings are up to date') }}</text>
+</panel>

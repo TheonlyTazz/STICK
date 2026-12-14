@@ -155,3 +155,7 @@ When a controller knows the authored key of the field's containing row, it can r
 ### Alpha.64: modern skin, same native widgets
 
 The optional independent fixture now offers `/stickinterop modern`. It selects a token-based stylesheet for the very same settings template, Java controller and local config as `/stickinterop settings`. Inspired by [shadcn/ui's semantic tokens](https://ui.shadcn.com/docs/theming), it uses charcoal surfaces, a light primary action, and a lavender keyboard focus accent. STICK's current native renderer still draws square corners. The example does not require shadcn/ui, React, Tailwind or an embedded browser.
+
+### Alpha.65: Signal Studio, a different visual system
+
+The second visual prototype is not a palette switch. It uses a vertical editor, a side preview of saved settings, a distinct action bar, two actual Noto Sans resource fonts, bounded rounded fills and focus outlines, and alpha-blended surfaces with a lighter world backdrop. Both colors and radii operate on native UI painting. Hit regions, scroll clips, and input glyph metrics remain rectangular/native. The fixture retains both earlier designs, and all three use the same local Java settings controller.
