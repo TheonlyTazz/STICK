@@ -29,6 +29,7 @@ final class StickScreen extends Screen {
     private static final boolean REDUCED_MOTION=Boolean.getBoolean("stick.reducedMotion");
     private static final int FOCUS = 0xffffd479;
     private static final int MAX_NODES = 1024;
+    private static final int INACTIVE_POINTER=-10000;
     private final StickUi.Definition definition;
     private final StickUi.Controller controller;
     private final Screen parent;
@@ -633,7 +634,7 @@ final class StickScreen extends Screen {
                 behind.resize(width,height);
                 behind.updateView();
             }
-            behind.extractRenderState(graphics,-10000,-10000,partial);
+            behind.extractRenderState(graphics,INACTIVE_POINTER,INACTIVE_POINTER,partial);
             graphics.nextStratum();
         }
         int backdrop=modal?0x80090c18:root==null?0x990c0912
@@ -817,8 +818,9 @@ final class StickScreen extends Screen {
             // Editable glyphs use the same live cascade as the field's frame; no geometry changes.
             field.setTextColor(c);
             field.setTextColorUneditable(c);
-            field.extractRenderState(g,mx,my,dt);
-        } else if(controls instanceof ActionButton action && action.visible && tooltipText.containsKey(action)) {
+            if (mx==INACTIVE_POINTER) field.extractWidgetRenderState(g,mx,my,dt);
+            else field.extractRenderState(g,mx,my,dt);
+        } else if(mx!=INACTIVE_POINTER && controls instanceof ActionButton action && action.visible && tooltipText.containsKey(action)) {
             // The native button has an empty content draw; it still handles hover, focus and tooltip placement.
             action.extractRenderState(g,mx,my,dt);
         }
