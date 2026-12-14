@@ -1,3 +1,4 @@
+{% import "stickfixture:form-widgets" as ui %}
 <panel class="glass">
   <row class="hero">
     <column class="intro">
@@ -9,8 +10,8 @@
   <row class="workspace">
     <column class="form">
       <text class="section-title">Edit signal</text>
-      {% include "stickfixture:settings-field" with {field: 'name', caption: 'Signal name', value: name, limit: 20, reserve: 1, error: nameError} %}
-      {% include "stickfixture:settings-field" with {field: 'range', caption: 'Range (blocks)', value: range, limit: 2, reserve: 1, error: rangeError, errorKey: 'stickfixture.settings.range_error'} %}
+      {{ ui.field('name', 'Signal name', name, 20, nameError) }}
+      {{ ui.field('range', 'Range (blocks)', range, 2, rangeError, errorKey: 'stickfixture.settings.range_error') }}
     </column>
     <column class="side">
       <column class="preview">
@@ -25,9 +26,9 @@
     </column>
   </row>
   <row class="footer">
-    <button class="ghost" key="discard-settings" action="discard" disabled="{{ not dirty }}">Discard</button>
-    <button class="ghost" key="review-settings" action="review" disabled="{{ not hasError }}">Review errors</button>
-    <button class="primary" key="save-settings" action="save" disabled="{{ not canSave }}">Apply changes</button>
+    {{ ui.action('discard-settings', 'discard', 'Discard', disabled: not dirty) }}
+    {{ ui.action('review-settings', 'review', 'Review errors', disabled: not hasError) }}
+    {{ ui.action('save-settings', 'save', 'Apply changes', variant: 'primary', disabled: not canSave) }}
   </row>
   <text class="status" wrap="true" max-lines="2" reserve-lines="1">{{ status ? status : (dirty ? 'Unsaved changes' : 'Saved settings are up to date') }}</text>
 </panel>

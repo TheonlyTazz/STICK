@@ -8,6 +8,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -49,6 +50,10 @@ public final class TemplateEngine {
     private static final Pattern XML_NAME = Pattern.compile("[a-z][a-z0-9_.-]{0,63}");
     private static final Pattern FOR = Pattern.compile("(" + NAME.pattern() + ")(?:\\s*,\\s*(" + NAME.pattern() + "))?\\s+in\\s+(.+)", Pattern.DOTALL);
     private static final List<String> RESERVED_BINDINGS = List.of("loop","true","false","null","none","and","or","not","is","defined");
+    private static final Pattern MACRO_IMPORT = Pattern.compile("(['\"])([^'\"]+)\\1\\s+as\\s+(" + NAME.pattern() + ")");
+    private static final Pattern MACRO_DECL = Pattern.compile("(" + NAME.pattern() + ")\\s*\\((.*)\\)", Pattern.DOTALL);
+    private static final Pattern MACRO_CALL = Pattern.compile("(" + NAME.pattern() + ")\\.(" + NAME.pattern() + ")\\s*\\((.*)\\)", Pattern.DOTALL);
+    private static final String MACRO_WRAPPER = "_stick_macro";
     private static final Pattern RESOURCE_ARG = Pattern.compile("(['\"])([^'\"]+)\\1(?:\\s+with\\s+(.+))?", Pattern.DOTALL);
 
     private static final String QUOTED_ID = "(?:'[^']+'|\"[^\"]+\")";
@@ -208,6 +213,12 @@ public final class TemplateEngine {
                     throw new Location(doc.id,1,1).fail("Cannot extend input-bound fragment " + doc.parent);
                 depth=validateChain(doc.parent,stack,validated,new Location(doc.id,1,1),false);
             }
+            for(var imported:doc.imports.values()) {
+                requireMacroLibrary(imported.id,imported.loc);
+                depth=Math.max(depth,validateChain(imported.id,stack,validated,imported.loc,false));
+            }
+            for(var macro:doc.macros.values())
+                depth=Math.max(depth,validateIncludes(macro.body,stack,validated));
             depth=Math.max(depth, validateIncludes(doc.body,stack,validated));
             int result=depth+1;
             validated.put(id,result);
@@ -220,6 +231,11 @@ public final class TemplateEngine {
         for(var chunk:chunks) {
             int next=switch(chunk) {
                 case Include include -> validateInclude(include,stack,validated);
+                case MacroCall call -> {
+                    var macro=findMacro(call);
+                    bindMacro(call,macro,null);
+                    yield 0;
+                }
                 case Compose compose -> {
                     Document target = documentOrNull(compose.id);
                     checkComposition(compose, target);
@@ -252,6 +268,7 @@ public final class TemplateEngine {
         for(String id:include.ids) {
             var candidate = documentOrNull(id);
             if (candidate != null) {
+                if(!candidate.macros.isEmpty()) throw include.loc.fail("Macro libraries must be imported, not included");
                 requireSlotFills(candidate, Set.of(), include.loc);
                 if (candidate.inputs != null) {
                     if (include.with instanceof MapLiteral literal)
@@ -264,6 +281,52 @@ public final class TemplateEngine {
         }
         if(depth==0 && !include.optional) throw missingInclude(include);
         return depth;
+    }
+
+    private Document requireMacroLibrary(String id,Location site) {
+        Document library=documentOrNull(id);
+        if(library==null) throw site.fail("Missing macro library " + id);
+        if(library.macros.isEmpty()) throw site.fail("Not a macro library: " + id);
+        return library;
+    }
+
+    private Macro findMacro(MacroCall call) {
+        var library=requireMacroLibrary(call.library,call.loc);
+        var macro=library.macros.get(call.name);
+        if(macro==null) throw call.loc.fail("Macro '" + call.name + "' is not exported by " + call.library);
+        return macro;
+    }
+
+    /** Passing no scope checks the binding contract without ever evaluating an argument. */
+    private static Map<String,Object> bindMacro(MacroCall call,Macro macro,Scope scope) {
+        var params=macro.inputs.parameters;
+        var positional=call.args.positional;
+        var named=call.args.named;
+        if(positional.size()>params.size()) throw call.loc.fail("Too many positional arguments for macro '" + call.name + "'");
+        for(String name:named.keySet()) if(!macro.inputs.allowed.contains(name))
+            throw call.loc.fail("Unknown macro argument '" + name + "'");
+        var bound=scope==null ? null : new LinkedHashMap<String,Object>();
+        for(int i=0;i<params.size();i++) {
+            var param=params.get(i);
+            Expression arg=i<positional.size()?positional.get(i):named.get(param.name);
+            if(i<positional.size()&&named.containsKey(param.name))
+                throw call.loc.fail("Macro argument '" + param.name + "' was supplied twice");
+            if(arg==null && param.fallback==Missing.VALUE)
+                throw call.loc.fail("Missing macro argument '" + param.name + "'");
+        }
+        if(scope==null)return null;
+        // Evaluate provided arguments in the caller's written order and only after checking all names.
+        for(int i=0;i<positional.size();i++) {
+            scope.context.step(call.loc);
+            bound.put(params.get(i).name,positional.get(i).evaluate(scope));
+        }
+        for(var e:named.entrySet()) {
+            scope.context.step(call.loc);
+            bound.put(e.getKey(),e.getValue().evaluate(scope));
+        }
+        for(var param:params)
+            if(!bound.containsKey(param.name))bound.put(param.name,param.fallback);
+        return bound;
     }
 
     private static void checkComposition(Compose compose, Document target) {
@@ -310,7 +373,11 @@ public final class TemplateEngine {
     }
 
     private record Cached(String source, Document document) {}
-    private record Document(String id, List<Chunk> body, String parent, Map<String, Block> blocks, Inputs inputs, Map<String, Slot> slots, List<String> requiredSlots) {}
+    private record Document(String id, List<Chunk> body, String parent, Map<String, Block> blocks, Inputs inputs, Map<String, Slot> slots, List<String> requiredSlots,
+                            Map<String, MacroImport> imports, Map<String, Macro> macros) {}
+    private record MacroImport(Location loc, String id) {}
+    private record Macro(Inputs inputs, List<Chunk> body) {}
+    private record MacroArgs(List<Expression> positional, Map<String,Expression> named) {}
     private record Input(String name, Object fallback) {}
     private record Inputs(Location loc, List<Input> parameters, Set<String> allowed, boolean requiresMap) {}
     private record Location(String id, int line, int column) {
@@ -319,7 +386,7 @@ public final class TemplateEngine {
                 null, new Diagnostic(id, line, column, reason));
         }
     }
-    private sealed interface Chunk permits Raw, Value, If, Loop, Include, Block, SetValue, ParentContent, WithScope, Compose, Slot {
+    private sealed interface Chunk permits Raw, Value, If, Loop, Include, Block, SetValue, ParentContent, WithScope, Compose, Slot, MacroCall {
         Location loc();
     }
     private record Raw(Location loc, String value) implements Chunk {}
@@ -329,6 +396,7 @@ public final class TemplateEngine {
     private record Include(Location loc, List<String> ids, Expression with, boolean only, boolean optional) implements Chunk {}
     private record Compose(Location loc, String id, Expression with, Map<String, Block> fills) implements Chunk {}
     private record Slot(Location loc, String name, List<Chunk> body, boolean required) implements Chunk {}
+    private record MacroCall(Location loc, String library, String name, MacroArgs args) implements Chunk {}
     private record WithScope(Location loc, Expression values, boolean only, List<Chunk> body) implements Chunk {}
     private record SetValue(Location loc, String name, Expression value) implements Chunk {}
     private record Block(Location loc, String name, List<Chunk> body) implements Chunk {}
@@ -461,6 +529,7 @@ public final class TemplateEngine {
         private final StringBuilder output = new StringBuilder();
         private final List<SourceSpan> spans = new ArrayList<>();
         private final List<String> values = new ArrayList<>();
+        private final Set<String> macroGuards = new HashSet<>();
         private final ArrayDeque<String> active = new ArrayDeque<>();
         private int steps;
         private int valueChars;
@@ -528,6 +597,13 @@ public final class TemplateEngine {
             append(String.valueOf(MARK) + values.size() + END, location, false);
             values.add(text);
         }
+        void openMacro(Location loc) {
+            String guard=String.valueOf(MARK)+values.size()+END;
+            values.add("");
+            macroGuards.add(guard);
+            append("<"+MACRO_WRAPPER+" guard=\""+guard+"\">",loc,false);
+        }
+
         void enter(String id) {
             if (active.contains(id)) throw new TemplateException("Circular STICK template chain: " + active + " -> " + id);
             if (active.size() >= MAX_CHAIN) throw new TemplateException("STICK template chain is too deep");
@@ -548,6 +624,7 @@ public final class TemplateEngine {
                 Document doc = known == null ? documentOrNull(current) : known;
                 known = null;
                 if (doc == null) throw new TemplateException("Missing STICK template " + current);
+                if (!doc.macros.isEmpty()) throw new Location(current,1,1).fail("Macro libraries must be imported, not rendered");
                 if (!current.equals(id) && doc.inputs != null)
                     throw new Location(id,1,1).fail("Cannot extend input-bound fragment " + current);
                 if (doc.parent == null) {
@@ -705,6 +782,16 @@ public final class TemplateEngine {
                         // Slot contents execute in the fragment's lexical scope, not the caller's model.
                         renderChunks(fill == null ? slot.body : fill.getFirst().body, scope, ctx, overrides, null);
                     }
+                    case MacroCall call -> {
+                        var macro=findMacro(call);
+                        var bindings=bindMacro(call,macro,scope);
+                        ctx.enter(call.library);
+                        try {
+                            ctx.openMacro(loc);
+                            renderChunks(macro.body,new Scope(bindings,null,ctx),ctx,Map.of(),null);
+                            ctx.append("</"+MACRO_WRAPPER+">",loc,false);
+                        } finally {ctx.active.removeLast();}
+                    }
                     case WithScope with -> renderChunks(with.body,
                         scoped(scope, with.values, with.only, loc, "'with'"), ctx, overrides, cursor);
                     case Block block -> {
@@ -767,7 +854,7 @@ public final class TemplateEngine {
     }
 
     private static Node readXml(String id, RenderContext ctx) {
-        var handler = new TreeHandler(ctx.values);
+        var handler = new TreeHandler(ctx.values,ctx.macroGuards);
         try {
             var factory = SAXParserFactory.newInstance();
             factory.setNamespaceAware(false);
@@ -781,6 +868,7 @@ public final class TemplateEngine {
             parser.setProperty(XMLConstants.ACCESS_EXTERNAL_DTD, "");
             parser.setProperty(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
             parser.parse(new InputSource(new StringReader(ctx.output.toString())), handler);
+            if (!handler.macroGuards.isEmpty()) throw new TemplateException("A macro call must occur inside a widget's child content");
             if (handler.root == null) throw new TemplateException("Template " + id + " must produce one root widget");
             return handler.root;
         } catch (SAXParseException e) {
@@ -806,12 +894,16 @@ public final class TemplateEngine {
 
     private static final class TreeHandler extends DefaultHandler {
         private final List<String> values;
+        private final Set<String> macroGuards;
         private final ArrayDeque<TreeFrame> stack = new ArrayDeque<>();
         private Node root;
         private int nodes;
         private int decodedChars;
         private Locator locator;
-        TreeHandler(List<String> values) { this.values = values; }
+        TreeHandler(List<String> values,Set<String> macroGuards) {
+            this.values = values;
+            this.macroGuards = macroGuards.isEmpty() ? Collections.emptySet() : new HashSet<>(macroGuards);
+        }
 
         @Override public void setDocumentLocator(Locator locator) { this.locator = locator; }
         @Override public InputSource resolveEntity(String publicId, String systemId) throws SAXException { throw new SAXException("External entities are forbidden"); }
@@ -822,6 +914,12 @@ public final class TemplateEngine {
         @Override
         public void startElement(String uri, String localName, String qName, Attributes attributes) throws SAXException {
             if (stack.size() >= MAX_DEPTH || ++nodes > MAX_XML_NODES) throw new SAXException("Widget tree exceeds its depth or node limit");
+            if (qName.equals(MACRO_WRAPPER)) {
+                if(stack.isEmpty() || attributes.getLength()!=1 || !macroGuards.remove(attributes.getValue("guard")))
+                    throw new SAXException("A macro call must occur inside a widget's child content");
+                stack.addLast(new TreeFrame(qName,Map.of(),new ArrayList<>(),new StringBuilder()));
+                return;
+            }
             if (!XML_NAME.matcher(qName).matches()) throw new SAXException("Invalid widget tag name");
             if (attributes.getLength() > 64) throw new SAXException("Widget has too many attributes");
             Map<String, String> attrs = new LinkedHashMap<>();
@@ -840,6 +938,12 @@ public final class TemplateEngine {
         @Override
         public void endElement(String uri, String localName, String qName) throws SAXException {
             TreeFrame frame = stack.removeLast();
+            if(frame.tag.equals(MACRO_WRAPPER)) {
+                if(!decode(frame.text.toString()).isBlank())
+                    throw new SAXException("A macro must emit widgets, not loose text");
+                stack.peekLast().children.addAll(frame.children);
+                return;
+            }
             Node node = new Node(frame.tag, frame.attrs, frame.children, decode(frame.text.toString().strip()));
             if (stack.isEmpty()) root = node;
             else stack.peekLast().children.add(node);
@@ -893,6 +997,9 @@ public final class TemplateEngine {
         private int blockLevel;
         private int slotOrFillLevel;
         private final Map<String,Slot> slots = new LinkedHashMap<>();
+        private final Map<String,MacroImport> imports = new LinkedHashMap<>();
+        private final Map<String,Macro> macros = new LinkedHashMap<>();
+        private boolean insideMacro;
         private String parent;
         private Inputs inputs;
 
@@ -913,8 +1020,11 @@ public final class TemplateEngine {
                         throw c.loc().fail("A child template may only declare blocks outside its parent layout");
                 }
             }
+            if(!macros.isEmpty() && (parent!=null || inputs!=null || !onlyWhitespace(body)))
+                throw new Location(id,1,1).fail("A macro library may contain only imports and macro declarations");
             return new Document(id, List.copyOf(body), parent, Map.copyOf(blocks), inputs, Collections.unmodifiableMap(new LinkedHashMap<>(slots)),
-                slots.values().stream().filter(Slot::required).map(Slot::name).toList());
+                slots.values().stream().filter(Slot::required).map(Slot::name).toList(),
+                Collections.unmodifiableMap(new LinkedHashMap<>(imports)), Collections.unmodifiableMap(new LinkedHashMap<>(macros)));
         }
 
         private List<Chunk> sequence(int depth) {
@@ -929,7 +1039,15 @@ public final class TemplateEngine {
                             if(parent==null || blockLevel==0 || slotOrFillLevel!=0)
                                 throw t.loc.fail("parent() is allowed only inside an overriding block");
                             body.add(new ParentContent(t.loc));
-                        } else body.add(new Value(t.loc, expression(t.value, t.valueLoc)));
+                        } else {
+                            var match=MACRO_CALL.matcher(t.value);
+                            if(match.matches()) {
+                                var imported=imports.get(match.group(1));
+                                if(imported==null) throw t.loc.fail("Unknown macro import '" + match.group(1) + "'");
+                                var loc=advanceSource(t.valueLoc,t.value,0,match.start(3));
+                                body.add(new MacroCall(t.loc,imported.id,match.group(2),new ExpressionParser(match.group(3),loc).macroArgs()));
+                            } else body.add(new Value(t.loc, expression(t.value, t.valueLoc)));
+                        }
                     }
                     case TAG -> {
                         String args = t.arguments();
@@ -939,6 +1057,27 @@ public final class TemplateEngine {
                                         || body.stream().anyMatch(c -> !(c instanceof Raw r && r.value.isBlank())))
                                     throw t.loc.fail("'inputs' is allowed once at the start of a standalone fragment");
                                 inputs = new ExpressionParser(args,t.argumentLoc(0)).inputContract(t.loc);
+                            }
+                            case "import" -> {
+                                Matcher m=MACRO_IMPORT.matcher(args);
+                                if(depth!=0 || !onlyWhitespace(body) || !m.matches())
+                                    throw t.loc.fail("Expected: top-level import 'namespace:path' as alias before markup");
+                                if(imports.size()>=16) throw t.loc.fail("A template supports at most 16 imports");
+                                if(imports.putIfAbsent(m.group(3),new MacroImport(t.loc,resource(m.group(2),t.loc)))!=null)
+                                    throw t.loc.fail("Duplicate macro import '" + m.group(3) + "'");
+                            }
+                            case "macro" -> {
+                                var m=MACRO_DECL.matcher(args);
+                                if(depth!=0 || parent!=null || inputs!=null || !onlyWhitespace(body) || !m.matches())
+                                    throw t.loc.fail("Expected: top-level macro name(arguments) in a macro library");
+                                if(macros.size()>=32) throw t.loc.fail("A library supports at most 32 macros");
+                                var signature=new ExpressionParser(m.group(2),t.argumentLoc(m.start(2))).inputContract(t.loc);
+                                List<Chunk> inner;
+                                insideMacro=true;
+                                try {inner=sequence(depth+1);} finally {insideMacro=false;}
+                                closer("endmacro",t.loc);
+                                if(macros.putIfAbsent(m.group(1),new Macro(signature,inner))!=null)
+                                    throw t.loc.fail("Duplicate macro '" + m.group(1) + "'");
                             }
                             case "if" -> body.add(branch(t, depth + 1));
                             case "for" -> {
@@ -1008,7 +1147,7 @@ public final class TemplateEngine {
                                 parent = resource(m.group(2), t.loc);
                             }
                             case "block" -> {
-                                if (slotOrFillLevel != 0 || !NAME.matcher(args).matches()) throw t.loc.fail("Expected 'block name' outside slots and fills");
+                                if (insideMacro || slotOrFillLevel != 0 || !NAME.matcher(args).matches()) throw t.loc.fail("Expected 'block name' outside macros, slots and fills");
                                 List<Chunk> inner;
                                 blockLevel++;
                                 try { inner = sequence(depth + 1); }
@@ -1018,7 +1157,7 @@ public final class TemplateEngine {
                                 if (blocks.putIfAbsent(args, block) != null) throw t.loc.fail("Duplicate block '" + args + "'");
                                 body.add(block);
                             }
-                            case "else", "elseif", "endif", "endfor", "endblock", "endwith", "endfill", "endslot" -> {
+                            case "else", "elseif", "endif", "endfor", "endblock", "endwith", "endfill", "endslot", "endmacro" -> {
                                 index--;
                                 return List.copyOf(body);
                             }
@@ -1028,6 +1167,10 @@ public final class TemplateEngine {
                 }
             }
             return List.copyOf(body);
+        }
+
+        private static boolean onlyWhitespace(List<Chunk> body) {
+            return body.stream().allMatch(c -> c instanceof Raw r && r.value.isBlank());
         }
 
         private Compose composition(Token opening, int depth) {
@@ -1255,6 +1398,25 @@ public final class TemplateEngine {
                 need(",");
             } while (true);
             return new Inputs(directive,List.copyOf(parameters),Set.copyOf(names),requiresMap);
+        }
+
+        MacroArgs macroArgs() {
+            List<Expression> positional=new ArrayList<>();
+            Map<String,Expression> named=new LinkedHashMap<>();
+            while(head().kind!=ExprKind.END) {
+                if(positional.size()+named.size()>=16) throw error(head().offset,"Macro calls support at most 16 arguments");
+                if(head().kind==ExprKind.WORD && tokens.get(index+1).text.equals(":")) {
+                    var name=head();
+                    index+=2;
+                    if(named.putIfAbsent(name.text,conditional())!=null)
+                        throw error(name.offset,"Duplicate macro argument '" + name.text + "'");
+                } else {
+                    if(!named.isEmpty()) throw error(head().offset,"Positional macro arguments must precede named arguments");
+                    positional.add(conditional());
+                }
+                if(head().kind!=ExprKind.END) need(",");
+            }
+            return new MacroArgs(List.copyOf(positional),Collections.unmodifiableMap(named));
         }
 
         Expression parse() {

@@ -1,0 +1,9 @@
+{% macro action(key, handler, caption, variant = 'ghost', disabled = false, checked = null) %}
+  <button class="{{ variant }}" key="{{ key }}" action="{{ handler }}" disabled="{{ disabled }}"
+    {% if checked is not same as(null) %}checked="{{ checked }}"{% endif %}>{{ caption }}</button>
+{% endmacro %}
+
+{% macro field(key, label, value, limit, error, errorKey = null, reserve = 1) %}
+  {% include "stickfixture:settings-field" with {field: key, caption: label, value: value, limit: limit,
+      error: error, errorKey: errorKey, reserve: reserve} %}
+{% endmacro %}

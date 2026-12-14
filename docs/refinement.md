@@ -167,3 +167,7 @@ The optional independent fixture's `/stickinterop hero` is a native landing view
 STICK accepts the bounded paint preset `background-motion: aurora`, with optional `motion-color` and `motion-period: 4000ms` to `20000ms`. It only moves decorative background paint; text, focus, layout, and click targets don't move. It does not interpret `@keyframes`, transforms, timelines or arbitrary browser CSS. The demo exposes an explicit Toggle motion control, and `-Dstick.reducedMotion=true` makes the runtime's effects static. It does not automatically read OS preferences.
 
 Large wrapped headings with a resource font now reserve the authored line size and use a baseline offset, rather than clipping tall glyphs to the vanilla pixel font's line box.
+
+### Alpha.67: reusable template APIs, not just another skin
+
+[Twig's imported macros](https://twig.symfony.com/doc/3.x/tags/macro.html) let authors centralize a component and call it with arguments. STICK now supports a bounded version: authors declare widget macros in a dedicated library, import it under a local namespace, and call it with positional or named data arguments. Libraries can use their own imports. Macro calls produce sibling widgets, not a string or arbitrary Java. Defaults are scalar literals, and lint checks call signatures even in inactive branches. There are no dynamic names, arbitrary callable values, variadics, direct `from` imports, or using macros in attributes or as chained filters.

@@ -25,6 +25,27 @@ Put `stick-<version>.jar` in the matching NeoForge instance's `mods` folder. Loa
 
 See the bundled [alias editor](src/main/resources/assets/stick/stick/demo/alias.stick) and [Java controller](src/main/java/dev/stick/client/StickClient.java) for complete working examples. The template syntax is a subset inspired by Twig and Blade; arbitrary PHP/Twig/Laravel templates are not compatible.
 
+### Import a widget macro library
+
+A dedicated library such as `example:controls` may export multiple explicit widget factories:
+
+```twig
+{% macro button(key, action, title = 'Apply', disabled = false) %}
+  <button key="{{ key }}" action="{{ action }}" disabled="{{ disabled }}">{{ title }}</button>
+{% endmacro %}
+```
+
+Open an independent template with a literal namespace import before markup (after `extends`, if used):
+
+```twig
+{% import 'example:controls' as ui %}
+<panel>
+  {{ ui.button('save', 'save', title: 'Apply settings', disabled: not canSave) }}
+</panel>
+```
+
+The macro gets only its arguments, not the caller's model or imports. Named arguments follow positional arguments. A declared scalar default applies only to omitted inputs, not null. The rendered output must be complete sibling widgets inside a parent widget, not loose text, an attribute value, or a filterable HTML string. Original interpolation remains escaped. Macro names are literal, libraries may have up to 32 macros and 16 imports, and imports are cyclically checked. The independent settings screen and hero share one macro library for their native actions.
+
 ### Reusable components
 
 Pass named data into a reusable widget fragment with `include … with … only`. The fragment cannot read the caller’s other bindings. This follows [Twig’s explicit include scope](https://twig.symfony.com/doc/3.x/tags/include.html) without adding arbitrary template callbacks.
@@ -165,7 +186,7 @@ GameTest writes `build/stick-gametest.xml`. The client smoke test is separate: o
 
 ## Test a separate consuming mod
 
-Run `./gradlew interopJar lintStickInterop`. Install the separate `stick-interop-fixture-0.1.15.jar` alongside STICK, then use **`/stickinterop`**. The fixture supplies its own stylesheet, template, controller and custom widget from an independent mod JAR. Its template extends STICK's workbench across namespaces. The standalone fixture is not bundled inside the STICK runtime. Try **`/stickinterop modern`** for the alternate translucent two-column Signal Studio. **`/stickinterop palette`** keeps the earlier palette-only prototype; **`/stickinterop settings`** keeps the original screen. Use **`/stickinterop settings`** for the separate Java controller example: live field errors, draft versus saved values, keyboard Apply, Discard, and local persistence.
+Run `./gradlew interopJar lintStickInterop`. Install the separate `stick-interop-fixture-0.1.16.jar` alongside STICK, then use **`/stickinterop`**. The fixture supplies its own stylesheet, template, controller and custom widget from an independent mod JAR. Its template extends STICK's workbench across namespaces. The standalone fixture is not bundled inside the STICK runtime. Try **`/stickinterop modern`** for the alternate translucent two-column Signal Studio. **`/stickinterop palette`** keeps the earlier palette-only prototype; **`/stickinterop settings`** keeps the original screen. Use **`/stickinterop settings`** for the separate Java controller example: live field errors, draft versus saved values, keyboard Apply, Discard, and local persistence.
 
 To discover what fragments a dependency exports, run `java -cp stick.jar dev.stick.tool.UiLint --contracts your/assets dependency/assets`. It emits one deterministic JSON report containing normal lint diagnostics and the valid fragment contracts. Each contract lists its source position, input names and which are required, plus the names, requirements and positions of slots. It does not expose default contents or controller data. Duplicate or invalid components are not advertised. Existing `--json` output is unchanged.
 

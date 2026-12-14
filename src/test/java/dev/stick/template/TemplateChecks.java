@@ -27,6 +27,7 @@ public final class TemplateChecks {
         declaredFragmentInputs();
         namedSlotComposition();
         requiredSlotContracts();
+        importedMacros();
         declaredFragmentDefaults();
         lintFragmentInputKeys();
         optionalIncludes();
@@ -241,6 +242,66 @@ public final class TemplateChecks {
         equal("<a\"/><button/> >",injection.render("stick:concat",Map.of("value","a\"/><button/> ")).attrs().get("label"));
         var budget=new TemplateEngine(id->"<panel>{% for n in values %}{% set unused = payload ~ payload %}{% endfor %}</panel>");
         rejects("derived text limit",()->budget.render("stick:concat",Map.of("values",Collections.nCopies(32,0),"payload","p".repeat(8192))));
+    }
+
+
+    private static void importedMacros() {
+        var assets=new HashMap<>(Map.of(
+            "stick:layout","<panel>{% block main %}{% endblock %}</panel>",
+            "stick:label","{% macro label(title) %}<text>{{ title }}</text>{% endmacro %}",
+            "stick:kit","""
+               {% import 'stick:label' as parts %}
+               {% macro action(key, role = 'secondary', caption = 'Default', enabled = true) %}
+                   <button key="{{ key }}" class="{{ role }}" disabled="{{ not enabled }}">{{ caption }}</button>
+                   {{ parts.label(secret ?? 'isolated') }}
+               {% endmacro %}
+               """,
+            "stick:page","""
+               {% extends 'stick:layout' %}
+               {% import 'stick:kit' as ui %}
+               {% block main %}
+                 {{ ui.action('apply', caption: supplied, enabled: false) }}
+                 {{ ui.action('cancel', 'outline') }}
+               {% endblock %}
+               """
+        ));
+        var engine=new TemplateEngine(assets::get);
+        engine.validate("stick:page");
+        equal(List.of("<widget />","isolated","Default","isolated"),
+            engine.render("stick:page", Map.of("supplied","<widget />","secret","hidden")).children().stream().map(Node::text).toList());
+        var first=engine.render("stick:page", Map.of()).children().getFirst();
+        equal("apply",first.attrs().get("key"));
+        equal("secondary",first.attrs().get("class"));
+        equal("true",first.attrs().get("disabled"));
+        equal("button",first.tag());
+        rejects("imported, not rendered",()->engine.render("stick:kit", Map.of()));
+        assets.put("stick:bad","{% include 'stick:kit' %}");
+        rejects("imported, not included",()->engine.validate("stick:bad"));
+        for(var test:Map.of(
+            "unknown",Map.entry("ui.missing()", "not exported"),
+            "required",Map.entry("ui.action(caption: 'text')", "Missing macro argument 'key'"),
+            "extraneous",Map.entry("ui.action('a', extra: 1)", "Unknown macro argument 'extra'"),
+            "duplicate",Map.entry("ui.action('a', key: 'b')", "supplied twice"),
+            "reordered",Map.entry("ui.action(key: 'a', 'b')", "must precede named"),
+            "overflow",Map.entry("ui.action('a','b','c',true,'d')", "Too many positional")
+        ).values()) {
+            assets.put("stick:bad","{% import 'stick:kit' as ui %}<panel>{% if false %}{{ "+test.getKey()+" }}{% endif %}</panel>");
+            rejects(test.getValue(),()->engine.validate("stick:bad"));
+        }
+        assets.put("stick:bad","{% import 'stick:kit' as ui %}<panel title=\"{{ ui.action('a') }}\" />");
+        rejects("rendered markup",()->engine.render("stick:bad", Map.of()));
+        assets.put("stick:bad","{% import 'stick:kit' as ui %}<panel><!-- {{ ui.action('a') }} --></panel>");
+        rejects("inside a widget",()->engine.render("stick:bad", Map.of()));
+        assets.put("stick:bad","{% import 'stick:kit' as ui %}{{ ui.action('a') }}");
+        rejects("child content",()->engine.render("stick:bad", Map.of()));
+        assets.put("stick:bad","{% macro plain() %}loose text{% endmacro %}");
+        assets.put("stick:page","{% import 'stick:bad' as ui %}<panel>{{ ui.plain() }}</panel>");
+        rejects("not loose text",()->engine.render("stick:page", Map.of()));
+        assets.put("stick:bad","{% import 'stick:page' as page %}{% macro a() %}<text/>{% endmacro %}");
+        assets.put("stick:page","{% import 'stick:bad' as b %}{% macro p() %}<text/>{% endmacro %}");
+        rejects("Circular",()->engine.validate("stick:page"));
+        assets.put("stick:bad","{% macro a() %}<text/>{% endmacro %}<text>Not a library</text>");
+        rejects("may contain only imports and macro declarations",()->engine.validate("stick:bad"));
     }
 
     private static void expressions() {
