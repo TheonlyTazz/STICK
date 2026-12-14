@@ -36,6 +36,7 @@ public final class DemoResourceChecks {
         var active=engine.render("stick:demo/map",Map.of("selected",west,"shelves",List.of(west,east),"activeCount",1,"blockedCount",1));
         assertValue(tone(active,"ACTIVE").equals("good"),"changing shelf updates the status tone");
         assertValue(find(active,"shelves").children().getFirst().children().size()==2,"batched layout places two normal rows in one group");
+        assertValue("grid".equals(find(active,"shelves").attrs().get("navigation")),"two-column shelf list opts into directional focus");
         assertValue(find(active,"shelves").children().getFirst().children().getFirst().attrs().get("key").equals("east"),
                 "shelf picker sorts presentation order without rewriting keys");
         assertValue(find(active,"west").attrs().get("selected").equals("true"),"shelf list stays in sync");
@@ -61,6 +62,7 @@ public final class DemoResourceChecks {
         assertValue(find(lastPage,"previous").attrs().get("disabled").equals("false"),"last page can go backward");
         assertValue(find(lastPage,"next").attrs().get("disabled").equals("true"),"last page cannot advance");
         assertValue(find(lastPage,"results-9")!=null,"page revision resets the list's scroll identity");
+        assertValue(!find(lastPage,"results-9").attrs().containsKey("navigation"),"one-column alias results retain legacy navigation");
         assertValue(find(lastPage,"alias").attrs().get("submit").equals("save"),"Alias Enter points to the visible Save button key");
         assertValue(!find(lastPage,"query").attrs().containsKey("submit"),"typing a search never submits the alias");
         var idsOn=find(lastPage,"toggle-ids");
@@ -91,7 +93,7 @@ public final class DemoResourceChecks {
         assertValue(hintContrast(palette,root,Set.of())>=4.5,"Stone empty hint meets the normal-text contrast target");
         assertValue(hintContrast(palette,root,Set.of("disabled"))>=4.5,"Stone disabled hint remains legible");
         assertValue(!palette.resolve(List.of(invalid)).containsKey("placeholder-color"),"unstyled controls retain their native hint style");
-        System.out.println("STICK: 44 bundled demo asset checks passed");
+        System.out.println("STICK: 46 bundled demo asset checks passed");
     }
     private static double hintContrast(StyleSheet style,StyleSheet.Element root,Set<String> states) {
         var fields=style.resolve(List.of(root,new StyleSheet.Element("text-field","",Set.of(),states)));

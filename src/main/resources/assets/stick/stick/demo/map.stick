@@ -1,7 +1,7 @@
 {% extends "stick:demo/workbench" %}
 {% block heading %}
   {{ parent() }}
-  <text class="muted">Sample data. Click a shelf on the map or choose one below.</text>
+  <text class="muted">Click a shelf, or use arrow keys and Enter in the list.</text>
 {% endblock %}
 {% block contents %}
   <row class="body">
@@ -12,7 +12,7 @@
   {% set onlyBlocked = blockedOnly ?? false %}
   {% set displayShelves = onlyBlocked ? (shelves | filter(shelf => shelf.blocked)) : shelves %}
   {% set shelfRows = displayShelves | sort_by(shelf => shelf.label) | map(shelf => {id: shelf.id, label: shelf.label, tag: shelf.blocked ? ' [blocked]' : ''}) %}
-  <scroll-list class="choices" scrollbar="true" key="{{ onlyBlocked ? 'shelves-blocked' : 'shelves' }}">
+  <scroll-list class="choices" scrollbar="true" navigation="grid" key="{{ onlyBlocked ? 'shelves-blocked' : 'shelves' }}">
     {% for shelfGroup in shelfRows | batch(2) %}
       <row>
         {% for shelf in shelfGroup %}

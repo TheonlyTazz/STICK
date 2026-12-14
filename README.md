@@ -355,6 +355,18 @@ Parent-dependent input styles work during painting. For example, `.controls:focu
 
 Add `scrollbar="true"` to a `<scroll-list>` to reserve a narrow gutter. The thumb appears only when there is overflow, tracks wheel and keyboard movement, and can be dragged or repositioned by clicking the track. The gutter stays reserved when a filter leaves fewer items, so the results do not shift sideways. It is not a Tab stop; keyboard focus still moves directly among controls. Page Up and Page Down move about one viewport while keeping the same column when possible. Navigation never activates an action. Narrow lists without room for the gutter keep their original layout.
 
+For multi-column button lists, set `navigation="grid"` on the `<scroll-list>`.
+Use Twig-style `batch(...)` to build rows if your controller supplies a flat list.
+Plain Left/Right moves within the current row without wrapping. Up/Down
+prefers the same column, then the closest available row when the column has
+no reachable button. Disabled buttons are skipped and clipped rows scroll
+into view when possible. Tab order, Home/End, and Page Up/Down keep their
+existing behavior. Arrows move focus only; Enter activates. Text field,
+slider, native inventory, and window shortcuts are unchanged. Try it in
+`/stick map`. This native behavior is informed by the
+[APG layout grid pattern](https://www.w3.org/WAI/ARIA/apg/patterns/grid/);
+it does not implement web ARIA roles.
+
 ### Scoped theme tokens
 
 Set a custom property on a parent and read it from any descendant with `var()`. Tokens use case-sensitive `--names`. They follow selector specificity on the element that declares them and inherit their computed value, so a child's override does not rewrite an alias computed on its parent.

@@ -1208,9 +1208,11 @@ final class StickScreen extends Screen {
         if(key==GLFW.GLFW_KEY_TAB
                 && (event.modifiers() & (GLFW.GLFW_MOD_CONTROL|GLFW.GLFW_MOD_ALT|GLFW.GLFW_MOD_SUPER))==0
                 && updateView() && moveTab((event.modifiers() & GLFW.GLFW_MOD_SHIFT)!=0)) return true;
-        boolean navigation=key==GLFW.GLFW_KEY_UP||key==GLFW.GLFW_KEY_DOWN||key==GLFW.GLFW_KEY_HOME||key==GLFW.GLFW_KEY_END
+        boolean navigation=key==GLFW.GLFW_KEY_LEFT||key==GLFW.GLFW_KEY_RIGHT
+                ||key==GLFW.GLFW_KEY_UP||key==GLFW.GLFW_KEY_DOWN||key==GLFW.GLFW_KEY_HOME||key==GLFW.GLFW_KEY_END
                 ||key==GLFW.GLFW_KEY_PAGE_UP||key==GLFW.GLFW_KEY_PAGE_DOWN;
-        if(navigation && getFocused() instanceof ActionButton action && root!=null && moveInsideList(action,key)) return true;
+        boolean plain=(event.modifiers() & (GLFW.GLFW_MOD_SHIFT|GLFW.GLFW_MOD_CONTROL|GLFW.GLFW_MOD_ALT|GLFW.GLFW_MOD_SUPER))==0;
+        if(navigation && getFocused() instanceof ActionButton action && root!=null && moveInsideList(action,key,plain)) return true;
         return super.keyPressed(event);
     }
 
@@ -1246,17 +1248,38 @@ final class StickScreen extends Screen {
         super.removed();
     }
 
-    private boolean moveInsideList(ActionButton current,int key) {
+    private boolean moveInsideList(ActionButton current,int key,boolean plain) {
         var active=widgetBoxes.get(current);
         if(active==null)return false;
         Box list=active.parent;
         while(list!=null&&!list.node.tag().equals("scroll-list"))list=list.parent;
         if(list==null)return false;
+        boolean grid="grid".equals(list.node.attrs().get("navigation"));
+        if(!grid && (key==GLFW.GLFW_KEY_LEFT || key==GLFW.GLFW_KEY_RIGHT)) return false;
+        if(grid && !plain) return false;
         var choices=new ArrayList<Box>();
         collectActions(list,list,choices);
         int start=0;
         while(start<choices.size() && choices.get(start)!=active) start++;
         if(start==choices.size())return false;
+        if(grid) {
+            var direction=switch(key) {
+                case GLFW.GLFW_KEY_LEFT -> GridFocus.Direction.LEFT;
+                case GLFW.GLFW_KEY_RIGHT -> GridFocus.Direction.RIGHT;
+                case GLFW.GLFW_KEY_UP -> GridFocus.Direction.UP;
+                case GLFW.GLFW_KEY_DOWN -> GridFocus.Direction.DOWN;
+                default -> null;
+            };
+            if(direction!=null) {
+                var boxes=new ArrayList<GridFocus.Bounds>(choices.size());
+                for(Box choice:choices) {
+                    var r=choice.bounds;
+                    boxes.add(new GridFocus.Bounds(r.x,r.y,r.w,r.h));
+                }
+                for(int i:GridFocus.order(boxes,start,direction)) if(focusChoice(choices.get(i))) break;
+                return true; // Keep arrows inside this grid even at an edge.
+            }
+        }
         switch(key) {
             case GLFW.GLFW_KEY_PAGE_UP, GLFW.GLFW_KEY_PAGE_DOWN -> {
                 var viewport=scrollWindows.get(list.key);
