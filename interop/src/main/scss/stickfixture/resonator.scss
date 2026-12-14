@@ -1,0 +1,42 @@
+$ink: #eae3f4;
+$muted: #baaaca;
+$violet: #ad7be3;
+$well: #221e2e;
+#resonator {
+  backdrop-color: #9c0e0a16;
+  background-color: #342942;
+  border-color: #6f5483;
+  border-width: 1px;
+  padding: 9px;
+  gap: 5px;
+  text { color: $ink; text-shadow: none; }
+  .heading {
+    height: 15px; gap: 6px;
+    .title { width: 124px; color: #fff3ff; }
+    .eyebrow { color: $violet; }
+  }
+  .work {
+    height: 66px; gap: 6px;
+    .chamber, .controls {
+      gap: 3px; padding: 5px; background-color: #2a2335; border-color: #584566; border-width: 1px;
+    }
+    .chamber { width: 110px; }
+    .muted, .state { color: $muted; }
+    .glow { color: #e3b8ff; }
+    .slots { height: 20px; gap: 4px; align-items: center; }
+    .conversion { gap: 1px; }
+    .conversion-label { color: #cfb8e3; }
+    .meter { height: 6px; }
+    .modes { height: 15px; gap: 3px; }
+    button {
+      height: 15px; color: $ink; background-color: #493958; border-color: #6e537e; border-width: 1px;
+      &:checked { background-color: #694d7f; border-color: $violet; }
+      &:hover, &:focus { border-color: #eccafe; }
+    }
+    text-field { height: 16px; background-color: $well; border-color: #655071; }
+  }
+  .inventory-label, .footer { color: $muted; }
+  .inventory { gap: 1px; }
+  .inventory-row { gap: 1px; height: 18px; }
+  menu-slot { width: 18px; height: 18px; background-color: $well; border-width: 1px; border-color: #775f88; }
+}

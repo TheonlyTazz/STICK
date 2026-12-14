@@ -1,6 +1,8 @@
 package dev.stickfixture;
 
 import dev.stick.client.StickUi;
+import dev.stickfixture.machine.ResonatorFixture;
+import net.neoforged.bus.api.IEventBus;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.commands.Commands;
@@ -33,6 +35,8 @@ public final class FixtureMod {
         signals.put("EAST", "East");
         SIGNALS = Collections.unmodifiableMap(signals);
     }
+    public FixtureMod(IEventBus bus) {ResonatorFixture.register(bus);}
+    private FixtureMod() {}
     private String selected="CENTER";
     private int activations;
 

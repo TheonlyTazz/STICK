@@ -24,8 +24,8 @@ import java.util.function.Consumer;
 
 final class StickScreen extends Screen {
     private static final Set<String> TAGS = Set.of("screen","panel","row","column","text","text-field",
-            "button","item-icon","scroll-list","widget","spacer");
-    private static final Set<String> LEAVES = Set.of("text","text-field","item-icon","spacer","widget");
+            "button","item-icon","scroll-list","widget","spacer","menu-slot");
+    private static final Set<String> LEAVES = Set.of("text","text-field","item-icon","spacer","widget","menu-slot");
     private static final boolean REDUCED_MOTION=Boolean.getBoolean("stick.reducedMotion");
     private static final int FOCUS = 0xffffd479;
     private static final int MAX_NODES = 1024;
@@ -33,6 +33,8 @@ final class StickScreen extends Screen {
     private final StickUi.Definition definition;
     private final StickUi.Controller controller;
     private final Screen parent;
+    private final StickContainerScreen<?> menuHost;
+    private Assets.Bundle deferredMenuAssets;
     private record Chrome(int title,int side,int footer,int grip,int closeWidth) {}
     private static final Chrome GLASS=new Chrome(19,3,11,10,20);
     private static final Chrome INVENTORY=new Chrome(15,3,8,8,16);
@@ -90,8 +92,14 @@ final class StickScreen extends Screen {
 
     StickScreen(StickUi.Definition definition, StickUi.Controller controller, Screen parent,
                 StickUi.WindowOptions windowOptions,boolean modal) {
+        this(definition,controller,parent,windowOptions,modal,null);
+    }
+
+    StickScreen(StickUi.Definition definition,StickUi.Controller controller,Screen parent,
+                StickUi.WindowOptions windowOptions,boolean modal,StickContainerScreen<?> menuHost) {
         super(definition.title());
         this.definition = definition; this.controller = controller; this.parent = parent;
+        this.menuHost=menuHost;
         this.windowOptions=windowOptions;
         this.modal=modal;
         this.reloadProbe=new ReloadProbe(definition.template(),definition.stylesheet());
@@ -128,7 +136,16 @@ final class StickScreen extends Screen {
         } else invalidateView();
     }
 
+    void prepareMenu() { updateView(); }
+
     @Override public void tick() {
+        if (menuHost!=null && menuHost.deferLayout()) return;
+        if(deferredMenuAssets!=null) {
+            var ready=deferredMenuAssets;
+            deferredMenuAssets=null;
+            try {install(ready);}
+            catch(RuntimeException e) {rememberFailure(ready,e);}
+        }
         var language=Language.getInstance();
         if(layoutLanguage!=language) {
             layoutLanguage=language;
@@ -201,9 +218,10 @@ final class StickScreen extends Screen {
             var failure=problem;
             client.execute(() -> {
                 pending=false;
-                if (client.screen != this || next.equals(previous)) return;
+                if (client.screen != (menuHost==null?this:menuHost) || next.equals(previous)) return;
                 observed=next;
                 if(failure!=null) { rememberFailure(ready,failure); return; }
+                if (menuHost!=null && menuHost.deferLayout()) {deferredMenuAssets=ready;return;}
                 try {install(ready);}
                 catch(RuntimeException e) {rememberFailure(ready,e);}
             });
@@ -241,6 +259,8 @@ final class StickScreen extends Screen {
         WidgetTextKeys.validate(node.tag(),a,node.text(),!node.children().isEmpty());
         TextWrap.lineLimit(node.tag(),a);
         ScrollBar.enabled(node.tag(),a);
+        if(node.tag().equals("menu-slot") && (menuHost==null || !a.containsKey("bind")))
+            throw new IllegalArgumentException("menu-slot requires a native container and bind name");
         var key=a.get("key");
         if(key!=null && (key.isEmpty() || key.length()>160 || !explicit.add(key)))
             throw new IllegalArgumentException("Invalid or duplicate widget key: "+key);
@@ -268,12 +288,25 @@ final class StickScreen extends Screen {
         var windows = new HashMap<WidgetKey,ScrollViewport>();
         Box layout;
         try {
-            if (windowOptions==null) {
+            if (menuHost!=null) {
+                if (menuHost.layoutLeft()<0 || menuHost.layoutTop()<0)
+                    throw new IllegalArgumentException("Window too small for this menu; reduce Minecraft GUI scale");
+                layout=place(node,style,List.of(),null,"root",menuHost.layoutLeft(),menuHost.layoutTop(),
+                    menuHost.layoutWidth(),menuHost.layoutHeight(),0,windows);
+            } else if (windowOptions==null) {
                 int h=measure(node, style, List.of(), w, height, 0);
                 layout=place(node,style,List.of(),null,"root",(width-w)/2,Math.max(8,(height-h)/2),w,h,0,windows);
             } else layout=placeInWindow(node,style,windows);
         } finally {
             wrapping.clear();
+        }
+        Map<String,MenuPlacements.Point> nativeLayout=null;
+        if(menuHost!=null) {
+            var sockets=new ArrayList<MenuPlacements.Socket>();
+            var controls=new ArrayList<MenuPlacements.Area>();
+            collectMenuGeometry(layout,false,sockets,controls);
+            var r=layout.bounds;
+            nativeLayout=MenuPlacements.prepare(menuHost.slotNames(),new MenuPlacements.Area(r.x,r.y,r.w,r.h),sockets,controls);
         }
         layoutLanguage=Language.getInstance();
         scrollWindows=Map.copyOf(windows);
@@ -293,6 +326,21 @@ final class StickScreen extends Screen {
         else if (focus instanceof AbstractWidget aw && aw.visible && aw.active && widgets.containsValue(aw)) setFocused(aw);
         else clearFocus();
         if (icons.size()>256) icons.clear();
+        if(nativeLayout!=null) menuHost.commitPlacements(nativeLayout);
+    }
+
+    private static void collectMenuGeometry(Box box,boolean inScroll,List<MenuPlacements.Socket> sockets,
+                                            List<MenuPlacements.Area> controls) {
+        var r=box.bounds;
+        var area=new MenuPlacements.Area(r.x,r.y,r.w,r.h);
+        String tag=box.node.tag();
+        if(tag.equals("menu-slot")) {
+            if(inScroll || flag(box.node,"disabled")) throw new IllegalArgumentException("A native slot cannot scroll or be disabled by a template");
+            sockets.add(new MenuPlacements.Socket(box.node.attrs().get("bind"),area));
+        } else if(tag.equals("text-field") || tag.equals("button") || tag.equals("widget") && box.node.attrs().containsKey("action")) {
+            controls.add(area);
+        }
+        for(var child:box.children) collectMenuGeometry(child,inScroll||tag.equals("scroll-list"),sockets,controls);
     }
 
     private Box placeInWindow(Node node,StyleSheet style,Map<WidgetKey,ScrollViewport> windows) {
@@ -369,6 +417,7 @@ final class StickScreen extends Screen {
             var cs=style.resolve(path(path,element(c,Set.of())));
             int natural=switch(c.tag()) {
                 case "item-icon" -> 16;
+            case "menu-slot" -> MenuPlacements.SOCKET;
                 case "text" -> {
                     if(flag(c,"wrap")) yield -1;
                     var padding=insets(cs);
@@ -429,6 +478,7 @@ final class StickScreen extends Screen {
                 yield TextWrap.contentHeight(Math.max(wrapped.lines.size(),wrapped.reserve),wrapped.step,wrapped.lineBox);
             }
             case "item-icon" -> 16;
+            case "menu-slot" -> MenuPlacements.SOCKET;
             case "button","text-field" -> 20;
             case "widget" -> 54;
             case "spacer" -> 6;
@@ -492,7 +542,7 @@ final class StickScreen extends Screen {
                 total+=heights[i]+gap;
             }
             total=Math.max(0,total-gap);
-            if(n.tag().equals("scroll-list") || parent==null && h>height-16) {
+            if(n.tag().equals("scroll-list") || parent==null && menuHost==null && h>height-16) {
                 int viewH=parent==null ? Math.min(h,Math.max(0,height-16)) : h;
                 int max=Math.max(0,total-viewH+p[0]+p[2]);
                 var window = new ScrollViewport(y, viewH, scroll.getOrDefault(box.key,0), max);
@@ -1155,6 +1205,7 @@ final class StickScreen extends Screen {
     @Override public boolean isPauseScreen() {return false;}
     @Override public void onClose() {
         var client=Minecraft.getInstance();
+        if(menuHost!=null) {menuHost.onClose();return;}
         if (client.screen!=this) return;
         client.setScreen(parent);
         if (modal) reactivateParent();

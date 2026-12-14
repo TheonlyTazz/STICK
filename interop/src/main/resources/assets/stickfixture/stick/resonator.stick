@@ -1,0 +1,43 @@
+<screen id="resonator">
+  <row class="heading">
+    <text class="title" text-key="stickfixture.resonator.title">Amethyst Resonator</text>
+    <text class="eyebrow" text-key="stickfixture.resonator.subtitle">STICK WORKSHOP</text>
+  </row>
+  <row class="work">
+    <column class="chamber">
+      <text class="muted" text-key="stickfixture.resonator.chamber">Resonance chamber</text>
+      <row class="slots">
+        <menu-slot key="input-slot" bind="input" />
+        <column class="conversion">
+          <text class="conversion-label" text-key="stickfixture.resonator.conversion">4 to 1</text>
+          <widget class="meter" key="meter" type="stickfixture:meter" />
+        </column>
+        <menu-slot key="output-slot" bind="output" />
+      </row>
+      {% if working %}
+        <text class="state glow" text-key="stickfixture.resonator.running">Resonating...</text>
+      {% else %}
+        <text class="state" text-key="stickfixture.resonator.waiting">Insert shards</text>
+      {% endif %}
+    </column>
+    <column class="controls">
+      <text class="muted" text-key="stickfixture.resonator.controls">Resonance profile</text>
+      <row class="modes">
+        <button key="patient" action="patient" label-key="stickfixture.resonator.patient" label="Gentle" checked="{{ patient }}" />
+        <button key="quick" action="quick" label-key="stickfixture.resonator.quick" label="Pulse" checked="{{ quick }}" />
+      </row>
+      <text-field key="note" model="name" label-key="stickfixture.resonator.note" label="Local session note" placeholder-key="stickfixture.resonator.placeholder" placeholder="Session note..." value="{{ draft }}" max-length="30" />
+    </column>
+  </row>
+  <text class="inventory-label" text-key="container.inventory">Inventory</text>
+  <column class="inventory">
+    {% for slots in slotRows %}
+      <row class="inventory-row">
+        {% for slot in slots %}
+          <menu-slot key="{{ slot }}" bind="{{ slot }}" />
+        {% endfor %}
+      </row>
+    {% endfor %}
+  </column>
+  <text class="footer" text-key="stickfixture.resonator.footer">Shift-click to transfer</text>
+</screen>

@@ -1,1 +1,15 @@
-{"stickfixture.settings.range_error":"Enter a whole number from 1 to 64."}
+{
+  "stickfixture.settings.range_error": "Enter a whole number from 1 to 64.",
+  "stickfixture.resonator.title": "Amethyst Resonator",
+  "stickfixture.resonator.subtitle": "STICK WORKSHOP",
+  "stickfixture.resonator.chamber": "Resonance chamber",
+  "stickfixture.resonator.conversion": "4 to 1",
+  "stickfixture.resonator.running": "Resonating...",
+  "stickfixture.resonator.waiting": "Insert shards",
+  "stickfixture.resonator.controls": "Resonance profile",
+  "stickfixture.resonator.patient": "Gentle",
+  "stickfixture.resonator.quick": "Pulse",
+  "stickfixture.resonator.note": "Local session note",
+  "stickfixture.resonator.placeholder": "Session note...",
+  "stickfixture.resonator.footer": "Shift-click to transfer"
+}

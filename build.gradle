@@ -48,6 +48,8 @@ tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
  'PageFocusChecks':'dev.stick.client.PageFocusChecks',
  'FocusRequestChecks':'dev.stick.client.FocusRequestChecks',
  'WindowGeometryChecks':'dev.stick.client.WindowGeometryChecks',
+ 'MenuPlacementChecks':'dev.stick.client.MenuPlacementChecks',
+ 'WindowedCatalogChecks':'dev.stick.client.WindowedCatalogChecks',
  'SubmitChecks':'dev.stick.client.SubmitChecks',
  'WidgetTextChecks':'dev.stick.client.WidgetTextChecks',
  'TranslationAuditChecks':'dev.stick.tool.TranslationAuditChecks',
@@ -68,7 +70,7 @@ tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
 // These are dependency-free executable checks, not JUnit classes.
 tasks.test {
     failOnNoDiscoveredTests = false
-    dependsOn('runTemplateChecks', 'runStyleChecks', 'runAliasChecks', 'runCatalogPagerChecks', 'runDemoResourceChecks', 'runScrollChecks', 'runScrollBarChecks', 'runPageFocusChecks', 'runFocusRequestChecks', 'runWindowGeometryChecks', 'runSubmitChecks', 'runWidgetTextChecks', 'runTranslationAuditChecks', 'runTextWrapChecks', 'runRoundedFrameChecks', 'runAuroraMotionChecks', 'runMapWidgetChecks', 'runLintChecks', 'runReloadProbeChecks')
+    dependsOn('runTemplateChecks', 'runStyleChecks', 'runAliasChecks', 'runCatalogPagerChecks', 'runDemoResourceChecks', 'runScrollChecks', 'runScrollBarChecks', 'runPageFocusChecks', 'runFocusRequestChecks', 'runWindowGeometryChecks', 'runMenuPlacementChecks', 'runWindowedCatalogChecks', 'runSubmitChecks', 'runWidgetTextChecks', 'runTranslationAuditChecks', 'runTextWrapChecks', 'runRoundedFrameChecks', 'runAuroraMotionChecks', 'runMapWidgetChecks', 'runLintChecks', 'runReloadProbeChecks')
 }
 
 
@@ -100,7 +102,7 @@ def interopJar = tasks.register('interopJar', Jar) {
     description = 'Build a standalone mod that exercises public STICK widgets, templates and actions.'
     from(sourceSets.interop.output)
     archiveBaseName = 'stick-interop-fixture'
-    archiveVersion = '0.1.20'
+    archiveVersion = '0.1.21'
 }
 tasks.check.configure { dependsOn(interopJar) }
 

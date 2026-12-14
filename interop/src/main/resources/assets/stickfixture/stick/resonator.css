@@ -1,0 +1,97 @@
+#resonator {
+  backdrop-color: rgba(156, 14, 10, 0.0862745098);
+  background-color: #342942;
+  border-color: #6f5483;
+  border-width: 1px;
+  padding: 9px;
+  gap: 5px;
+}
+#resonator text {
+  color: #eae3f4;
+  text-shadow: none;
+}
+#resonator .heading {
+  height: 15px;
+  gap: 6px;
+}
+#resonator .heading .title {
+  width: 124px;
+  color: #fff3ff;
+}
+#resonator .heading .eyebrow {
+  color: #ad7be3;
+}
+#resonator .work {
+  height: 66px;
+  gap: 6px;
+}
+#resonator .work .chamber, #resonator .work .controls {
+  gap: 3px;
+  padding: 5px;
+  background-color: #2a2335;
+  border-color: #584566;
+  border-width: 1px;
+}
+#resonator .work .chamber {
+  width: 110px;
+}
+#resonator .work .muted, #resonator .work .state {
+  color: #baaaca;
+}
+#resonator .work .glow {
+  color: #e3b8ff;
+}
+#resonator .work .slots {
+  height: 20px;
+  gap: 4px;
+  align-items: center;
+}
+#resonator .work .conversion {
+  gap: 1px;
+}
+#resonator .work .conversion-label {
+  color: #cfb8e3;
+}
+#resonator .work .meter {
+  height: 6px;
+}
+#resonator .work .modes {
+  height: 15px;
+  gap: 3px;
+}
+#resonator .work button {
+  height: 15px;
+  color: #eae3f4;
+  background-color: #493958;
+  border-color: #6e537e;
+  border-width: 1px;
+}
+#resonator .work button:checked {
+  background-color: #694d7f;
+  border-color: #ad7be3;
+}
+#resonator .work button:hover, #resonator .work button:focus {
+  border-color: #eccafe;
+}
+#resonator .work text-field {
+  height: 16px;
+  background-color: #221e2e;
+  border-color: #655071;
+}
+#resonator .inventory-label, #resonator .footer {
+  color: #baaaca;
+}
+#resonator .inventory {
+  gap: 1px;
+}
+#resonator .inventory-row {
+  gap: 1px;
+  height: 18px;
+}
+#resonator menu-slot {
+  width: 18px;
+  height: 18px;
+  background-color: #221e2e;
+  border-width: 1px;
+  border-color: #775f88;
+}

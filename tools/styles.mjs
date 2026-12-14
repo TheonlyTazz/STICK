@@ -4,8 +4,10 @@ import { fileURLToPath } from 'node:url';
 import * as sass from 'sass';
 
 const project = dirname(dirname(fileURLToPath(import.meta.url)));
-const sourceRoot = resolve(project, 'src/main/scss');
-const assetsRoot = resolve(project, 'src/main/resources/assets');
+const rootDirs = ['', 'interop'].map(module => ({
+  sourceRoot: resolve(project, module, 'src/main/scss'),
+  assetsRoot: resolve(project, module, 'src/main/resources/assets')
+}));
 const check = process.argv.includes('--check');
 const watchMode = process.argv.includes('--watch');
 
@@ -25,9 +27,10 @@ function entries(root) {
 }
 
 function compileAll() {
-  const sources = entries(sourceRoot).sort();
+  const sources = rootDirs.flatMap(({ sourceRoot, assetsRoot }) =>
+    entries(sourceRoot).sort().map(source => ({ source, sourceRoot, assetsRoot })));
   if (sources.length === 0) throw new Error('No SCSS entry points found.');
-  const results = sources.map((source) => {
+  const results = sources.map(({ source, sourceRoot, assetsRoot }) => {
     const input = relative(sourceRoot, source).split(sep);
     const namespace = input.shift();
     if (!/^[a-z0-9_.-]+$/.test(namespace) || input.length === 0 ||
@@ -76,11 +79,13 @@ function run() {
 
 if (watchMode) {
   let timer;
-  const watcher = watch(sourceRoot, { recursive: true }, () => {
-    clearTimeout(timer);
-    timer = setTimeout(run, 125);
-  });
-  watcher.on('error', (error) => { console.error(error.message); process.exitCode = 1; });
+  for (const { sourceRoot } of rootDirs) {
+    const watcher = watch(sourceRoot, { recursive: true }, () => {
+      clearTimeout(timer);
+      timer = setTimeout(run, 125);
+    });
+    watcher.on('error', (error) => { console.error(error.message); process.exitCode = 1; });
+  }
   run();
   console.log('Watching SCSS. CSS is updated only after a successful compile (Ctrl+C to stop).');
 } else if (!run()) process.exitCode = 1;

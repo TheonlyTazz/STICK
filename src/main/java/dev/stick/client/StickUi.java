@@ -135,13 +135,20 @@ public final class StickUi {
      * If the region is missing, crosses a scroll viewport, or cannot fit, reveal the control alone.
      */
     public static boolean requestFocus(Screen screen, String authoredKey, String regionKey) {
-        if (!(screen instanceof StickScreen stick)) return false;
+        var stick = surface(screen);
+        if (stick==null) return false;
         var client=Minecraft.getInstance();
         return client!=null && client.isSameThread() && client.screen==screen && stick.requestFocus(authoredKey,regionKey);
     }
 
     /** Mark an externally updated controller dirty; call on the client thread. */
     public static void refresh(Screen screen) {
-        if (screen instanceof StickScreen stick) stick.invalidateView();
+        var stick=surface(screen);
+        if(stick!=null) stick.invalidateView();
+    }
+
+    private static StickScreen surface(Screen screen) {
+        return screen instanceof StickScreen stick ? stick
+            : screen instanceof StickContainerScreen<?> nativeMenu ? nativeMenu.surface() : null;
     }
 }
