@@ -1,20 +1,57 @@
-# STICK starter: Lantern label
+# Your first STICK screen
 
-A minimal independent NeoForge 26.1.2 / Java 25 mod. The screen has a live text
-field and an explicit Java action. It changes a local preview only.
+Build a client-side mod that gives a lantern a custom label. The screen uses a
+native item icon, an editable field, and a Java action. It changes no world or
+server state.
 
-1. From the STICK repository root, build this project with
-   `./gradlew -p starter build -PstickJar="$PWD/build/libs/stick-0.1.0-alpha.71.jar"`.
-   Use `gradlew.bat` on Windows. Outside this repository use Gradle 9.2.1 or copy
-   the repository's `gradlew`, `gradlew.bat`, and `gradle/wrapper` into the starter.
-2. Install both the starter JAR and STICK in a Minecraft 26.1.2 instance
-   running NeoForge 26.1.2.130, enter a world, and run `/stickstarter`.
-3. Type a label. Press Enter or click **Apply label**. The item icon stays the
-   vanilla lantern; only the heading changes.
-4. Edit `scss/main.scss` and compile with Dart Sass (for example
-   `npx --yes sass@1.109.0 --no-source-map scss/main.scss src/main/resources/assets/stickstarter/stick/main.css`).
-   Minecraft only reads the resulting CSS. Use the STICK development assets
-   flag documented in the main repository to watch local edits.
+**Before starting:** Install Java 25 and make sure `java -version` reports 25.
+Have a Minecraft 26.1.2 instance with NeoForge 26.1.2.130 and the STICK runtime
+JAR. Gradle downloads its dependencies on a first build; that step can take
+longer than the rest of the walkthrough.
 
-For a real inventory menu, use the [Resonator walkthrough](../docs/native-menus.md)
-instead of copying the client-only example's controller.
+## 1. Build and open the sample
+
+1. Unzip **STICK-starter.zip**. From the extracted project, create `libs/` and
+   copy exactly one STICK runtime JAR into it. Alternatively, pass
+   `-PstickJar=/absolute/path/to/stick.jar` at build time.
+2. Run `./gradlew build` on macOS/Linux or `.\gradlew.bat build` in Windows
+   PowerShell. On Unix, use `chmod +x gradlew` if extraction lost permissions.
+3. Put `build/libs/stick-starter-0.1.0.jar` and the separate STICK runtime
+   JAR in your Minecraft instance’s `mods/` directory, then launch it.
+4. Join a world and run `/stickstarter`. Type **Violet lantern** and press
+   **Enter**. The heading updates, but the item remains the vanilla lantern.
+
+## 2. Make one change
+
+Open `src/main/resources/assets/stickstarter/stick/main.stick`. Replace
+`minecraft:lantern` with `minecraft:soul_lantern`. Rebuild, replace the starter
+JAR in your instance, restart, and reopen the screen. The icon now uses the
+soul lantern while the form still works.
+
+| To change… | Start here |
+|---|---|
+| Layout, icon, labels | `src/main/resources/assets/stickstarter/stick/main.stick` |
+| Spacing and colors | `src/main/resources/assets/stickstarter/stick/main.css` |
+| Data and what Apply does | `src/main/java/example/stickstarter/StarterClient.java` |
+
+The template’s `model="name"` selects the registered input handler. Its
+`action="apply"` selects the Java action. The field’s `submit="save"` names the
+button’s **key**, so Enter uses the same action as the button.
+
+## Troubleshooting
+
+- **Gradle cannot find Java 25:** point `JAVA_HOME` at the Java 25 JDK,
+  not its `bin` folder, and run `./gradlew --version` again.
+- **Missing STICK:** the development copy in `libs/` is compile-only.
+  The Minecraft instance also needs the separate runtime JAR under `mods/`.
+- **Command not found:** run it after joining a world, from the client
+  where the starter JAR is installed. It does not require server permissions.
+
+## Next steps
+
+Sass is optional. To try it from this project, edit `scss/main.scss` and use
+`npx --yes sass@1.109.0 --no-source-map scss/main.scss src/main/resources/assets/stickstarter/stick/main.css`.
+Minecraft reads only the resulting CSS.
+
+In the full STICK source, see `docs/native-menus.md` for real inventories and
+server-authoritative actions; this starter intentionally does neither.

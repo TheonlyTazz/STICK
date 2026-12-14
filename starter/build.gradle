@@ -6,18 +6,31 @@ group = 'example.stickstarter'
 version = '0.1.0'
 java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 
-def stickJar = file(providers.gradleProperty('stickJar').getOrElse('libs/stick-0.1.0-alpha.71.jar'))
+def packaged = fileTree('libs') { include 'stick-*.jar'; exclude 'stick-interop-*', 'stick-starter-*', '*-sources.jar' }.files
+def supplied = providers.gradleProperty('stickJar').orNull
+def stickJar = supplied != null ? file(supplied) : (packaged.size() == 1 ? packaged.first() : null)
+tasks.register('verifyStickJar') {
+    doLast {
+        if (stickJar == null || !stickJar.isFile()) {
+            throw new GradleException('Put exactly one STICK runtime JAR in libs/, or pass -PstickJar=/path/to/stick.jar. Do not copy the fixture or starter JAR as the runtime.')
+        }
+        def zip = new java.util.zip.ZipFile(stickJar)
+        try {
+            if (zip.getEntry('dev/stick/client/StickUi.class') == null) {
+                throw new GradleException("Not a STICK runtime JAR: ${stickJar.name}")
+            }
+        } finally { zip.close() }
+    }
+}
 dependencies {
     // At runtime install STICK as a separate mod; don't shade it into this JAR.
-    compileOnly files(stickJar)
+    if (stickJar != null) compileOnly files(stickJar)
 }
 neoForge {
     version = '26.1.2.130'
     mods { stickstarter { sourceSet(sourceSets.main) } }
 }
 tasks.named('compileJava') {
-    doFirst {
-        if (!stickJar.isFile()) throw new GradleException('Copy the STICK JAR into starter/libs or set -PstickJar=/path/to/STICK.jar')
-    }
+    dependsOn('verifyStickJar')
     options.encoding = 'UTF-8'
 }

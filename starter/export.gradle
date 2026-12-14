@@ -1,0 +1,11 @@
+tasks.register('starterZip', Zip) {
+    group = 'distribution'
+    description = 'Package the standalone starter and its Gradle wrapper (not the STICK runtime).'
+    archiveFileName = 'STICK-starter.zip'
+    destinationDirectory = layout.buildDirectory.dir('distributions')
+    into('STICK-starter') {
+        from('starter') { exclude 'export.gradle', '.gradle/**', 'build/**', 'libs/**' }
+        from('gradlew', 'gradlew.bat')
+        from('gradle/wrapper') { into 'gradle/wrapper' }
+    }
+}
