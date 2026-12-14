@@ -124,6 +124,17 @@ def lintStickInterop = tasks.register('lintStickInterop', JavaExec) {
 }
 tasks.check.configure { dependsOn(lintStickInterop) }
 
+def lintStickStarter = tasks.register('lintStickStarter', JavaExec) {
+    group = 'verification'
+    description = 'Lint the exported starter against the bundled STICK components.'
+    dependsOn(tasks.classes)
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'dev.stick.tool.UiLint'
+    args(project.file('starter/src/main/resources/assets').absolutePath,
+         project.file('src/main/resources/assets').absolutePath)
+}
+tasks.check.configure { dependsOn(lintStickStarter) }
+
 // Exercise the independent mod's own persistence without putting fixture classes in the STICK JAR.
 sourceSets {
     interopTest {

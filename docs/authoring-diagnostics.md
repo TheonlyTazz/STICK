@@ -15,6 +15,10 @@ available template APIs.
    and arity, and the resource IDs behind component aliases. It excludes
    default values and model data. The additions to format version 1 don't
    change the existing `contracts` array.
+
+   ```sh
+   java -cp build/libs/stick-0.1.0-alpha.72.jar dev.stick.tool.UiLint --contracts      starter/src/main/resources/assets src/main/resources/assets
+   ```
 3. Set `-Dstick.devResources=/absolute/path/to/dev-assets` or
    `-Dstick.inspector=true` when testing a real screen. If a widget refers
    to an unregistered Java name, STICK points to the authored tag, including
