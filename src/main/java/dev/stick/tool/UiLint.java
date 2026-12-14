@@ -10,6 +10,7 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -30,23 +31,27 @@ public final class UiLint {
     private record Result(int templates, int stylesheets, List<Problem> problems,
                           List<TemplateEngine.FragmentContract> contracts,
                           List<TemplateEngine.MacroContract> macros,
-                          List<TemplateEngine.ComponentImport> componentImports) {}
+                          List<TemplateEngine.ComponentImport> componentImports,
+                          Map<String,Path> sourceFiles) {}
 
     public static void main(String[] args) throws IOException {
         boolean contracts=args.length>0 && args[0].equals("--contracts");
         boolean json=contracts || args.length>0 && args[0].equals("--json");
+        boolean editor=args.length>0 && args[0].equals("--editor");
         List<Path> roots;
         int errors;
         try {
-            roots=Arrays.stream(args).skip(json ? 1 : 0).map(Path::of).toList();
-            errors=contracts ? contractsJson(roots,System.out) : json ? lintJson(roots,System.out) : lint(roots,System.out,System.err);
+            roots=Arrays.stream(args).skip(json || editor ? 1 : 0).map(Path::of).toList();
+            errors=contracts ? contractsJson(roots,System.out) : json ? lintJson(roots,System.out)
+                    : editor ? lintEditor(roots,System.out,System.err) : lint(roots,System.out,System.err);
         } catch (IOException | IllegalArgumentException ex) {
-            if (!json) throw ex;
-            writeJson(new Result(0,0,List.of(new Problem(null,"scan",ex.getMessage())),List.of(),List.of(),List.of()),System.out,contracts);
+            if (!json && !editor) throw ex;
+            if(editor) System.err.println("STICK error: "+singleLine(ex.getMessage()));
+            else writeJson(new Result(0,0,List.of(new Problem(null,"scan",ex.getMessage())),List.of(),List.of(),List.of(),Map.of()),System.out,contracts);
             errors=1;
         }
         if(errors!=0) {
-            if(json) System.exit(1);
+            if(json || editor) System.exit(1);
             throw new IllegalStateException("STICK UI lint found "+errors+" problem(s)");
         }
     }
@@ -82,11 +87,50 @@ public final class UiLint {
         return result.problems.size();
     }
 
+    /**
+     * Emit one compiler-style diagnostic per distinct origin, suitable for IDE problem matchers.
+     * Logical diagnostics without a unique physical origin are not turned into file links.
+     */
+    public static int lintEditor(List<Path> roots, PrintStream out, PrintStream err) throws IOException {
+        Result result=inspect(roots,false);
+        var lines=new LinkedHashSet<String>();
+        for(var problem: result.problems) {
+            var loc=problem.location;
+            String message=singleLine(loc==null ? problem.detail : loc.message());
+            String extension=problem.kind.equals("stylesheet") ? ".css" : ".stick";
+            Path file=loc==null ? null : result.sourceFiles.get(loc.resourceId()+extension);
+            if(file!=null) {
+                String path=file.toString();
+                if(path.equals(singleLine(path))) {
+                    lines.add("STICK "+path+":"+loc.line()+":"+loc.column()+": error: "+message);
+                    continue;
+                }
+            }
+            String asset=loc!=null ? loc.resourceId()+":"+loc.line()+":"+loc.column() : problem.asset;
+            lines.add("STICK error: "+(asset==null ? "" : singleLine(asset)+": ")+message);
+        }
+        lines.forEach(err::println);
+        out.println("STICK UI lint: "+result.templates+" templates, "+result.stylesheets+" stylesheets, "
+                +lines.size()+" problem(s)");
+        return lines.size();
+    }
+
+    private static String singleLine(String text) {
+        if(text==null) return "Unknown lint error";
+        var line=new StringBuilder(text.length());
+        for(int i=0;i<text.length();i++) {
+            char ch=text.charAt(i);
+            line.append(Character.isISOControl(ch) || ch=='\u2028' || ch=='\u2029' ? ' ' : ch);
+        }
+        return line.toString();
+    }
+
     private static Result inspect(List<Path> roots,boolean catalog) throws IOException {
         if(roots.isEmpty() || roots.size()>16) throw new IllegalArgumentException("Expected 1–16 distinct asset roots");
         var templates=new TreeMap<String,String>();
         var styles=new TreeMap<String,String>();
         var failures=new TreeMap<String,Problem>();
+        var sourceFiles=new TreeMap<String,Path>();
         long total=0;
         int scanned=0;
         for (Path assets: roots) {
@@ -115,10 +159,11 @@ public final class UiLint {
                         if(data.length>FILE_LIMIT) {failures.put(rel.toString(),new Problem(rel.toString(),"file","File exceeds 128 KiB"));continue;}
                         contents=new String(data,StandardCharsets.UTF_8);
                     }
+                    String name=id+(template?".stick":".css");
                     if((template?templates:styles).putIfAbsent(id,contents)!=null) {
-                        String name=id+(template?".stick":".css");
                         failures.put(name,new Problem(name,"duplicate","Duplicate asset across lint roots"));
-                    }
+                        sourceFiles.remove(name);
+                    } else sourceFiles.put(name,file.toAbsolutePath().normalize());
                 }
             }
         }
@@ -153,8 +198,8 @@ public final class UiLint {
             }
         }
         if(templates.isEmpty()&&styles.isEmpty()&&failures.isEmpty())
-            return new Result(0,0,List.of(new Problem(null,"empty","No .stick or .css files found below assets/<namespace>/stick/")),List.of(),List.of(),List.of());
-        return new Result(templates.size(),styles.size(),List.copyOf(failures.values()),List.copyOf(found),List.copyOf(macros),List.copyOf(components));
+            return new Result(0,0,List.of(new Problem(null,"empty","No .stick or .css files found below assets/<namespace>/stick/")),List.of(),List.of(),List.of(),Map.of());
+        return new Result(templates.size(),styles.size(),List.copyOf(failures.values()),List.copyOf(found),List.copyOf(macros),List.copyOf(components),Map.copyOf(sourceFiles));
     }
 
     private static void writeJson(Result result,PrintStream out,boolean catalog) {

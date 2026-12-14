@@ -68,12 +68,46 @@ public final class LintChecks {
             if(UiLint.lintJson(java.util.List.of(empty),new PrintStream(out))!=1
                 || !out.toString().contains("\"kind\":\"empty\"")) throw new AssertionError(out);
             checkContracts(root, dep, out);
+            checkEditor(root.resolve("editor project"),root.resolve("library assets"),out,err);
             System.out.println("STICK lint checks passed: valid assets, unreachable include, bad CSS, circular includes, cross-mod dependencies, collisions and contract catalogs");
         } finally {
             try(var walk=Files.walk(root)){
                 for(var path:walk.sorted(Comparator.reverseOrder()).toList())Files.delete(path);
             }
         }
+    }
+
+    private static void checkEditor(java.nio.file.Path root, java.nio.file.Path dep,
+                                    ByteArrayOutputStream out, ByteArrayOutputStream err) throws Exception {
+        var assets=Files.createDirectories(root.resolve("preview/stick"));
+        var base=Files.createDirectories(dep.resolve("kit/stick"));
+        var css=assets.resolve("main.css");
+        var shared=base.resolve("partial.stick");
+        var entry=assets.resolve("main.stick");
+        Files.writeString(entry,"<panel>{% include 'kit:partial' %}</panel>");
+        Files.writeString(shared,"<text>\n{{ value | typo }}</text>");
+        Files.writeString(css,"/* intro */\r\npanel {display:grid;}");
+        out.reset();
+        err.reset();
+        var roots=java.util.List.of(root,dep);
+        if(UiLint.lintEditor(roots,new PrintStream(out),new PrintStream(err))!=2) throw new AssertionError(err);
+        String report=err.toString();
+        if(report.lines().count()!=2 || !report.contains("STICK "+shared.toAbsolutePath()+":2:12: error: Unknown template filter 'typo'")
+                || !report.contains("STICK "+css.toAbsolutePath()+":2:8: error: display: unsupported property")
+                || report.contains(entry.toString())) throw new AssertionError(report);
+        Files.writeString(shared,"<text>Fixed</text>");
+        Files.writeString(css,"panel {color:gold;}");
+        err.reset();
+        if(UiLint.lintEditor(roots,new PrintStream(out),new PrintStream(err))!=0 || err.size()!=0) throw new AssertionError(err);
+
+        Files.writeString(assets.resolve("other.stick"),"<panel>{% include 'kit:partial' %}</panel>");
+        var duplicate=Files.createDirectories(root.resolve("kit/stick")).resolve("partial.stick");
+        Files.writeString(duplicate,"<text>{{ value | typo }}</text>");
+        err.reset();
+        UiLint.lintEditor(roots,new PrintStream(out),new PrintStream(err));
+        report=err.toString();
+        if(!report.contains("STICK error: kit:partial.stick: Duplicate asset") || report.contains(shared.toString())
+                || report.contains(duplicate.toString())) throw new AssertionError(report);
     }
 
     private static void checkContracts(java.nio.file.Path root, java.nio.file.Path dep, ByteArrayOutputStream out) throws Exception {

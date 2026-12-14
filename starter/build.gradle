@@ -47,6 +47,28 @@ tasks.named('compileJava') {
     options.encoding = 'UTF-8'
 }
 
+// Lint the original source files and runtime-provided components without compiling the mod.
+def stickLintAssets = layout.buildDirectory.dir('stick-lint-dependencies')
+def unpackStickLintAssets = tasks.register('unpackStickLintAssets', Sync) {
+    dependsOn('verifyStickJar')
+    if (stickJar != null) {
+        from(zipTree(stickJar)) {
+            include 'assets/stick/stick/**/*.stick', 'assets/stick/stick/**/*.css'
+        }
+    }
+    into stickLintAssets
+}
+def sourceLint = tasks.register('lintStickSource', JavaExec) {
+    group = 'verification'
+    description = 'Check template and CSS source with file-linked diagnostics, without launching Minecraft.'
+    dependsOn unpackStickLintAssets
+    if (stickJar != null) classpath = files(stickJar)
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    mainClass = 'dev.stick.tool.UiLint'
+    args '--editor', file('src/main/resources/assets'), stickLintAssets.get().dir('assets').asFile
+}
+tasks.named('check') { dependsOn sourceLint }
+
 sourceSets {
     bindingChecks {
         compileClasspath += sourceSets.main.output

@@ -86,6 +86,12 @@ server-authoritative actions; this starter intentionally does neither.
 
 ## Check your Java wiring without running Minecraft
 
+Start with `./gradlew lintStickSource` (PowerShell:
+`.\\gradlew.bat lintStickSource`) or the **STICK: lint templates and CSS**
+VS Code task. It jumps to errors in the template or compiled CSS, even inside
+an included partial. It also checks inactive branches without running Java
+controller actions. Use the runtime JAR from the same release as this ZIP.
+
 Run `./gradlew checkStickBindings` (or `.\gradlew.bat checkStickBindings`).
 It renders the empty, edited, and invalid samples in normal and preview modes against the same action and input
 names used by the live Java screen. Change `handler="apply"` to

@@ -9,6 +9,11 @@ available template APIs.
    syntax, compiled CSS and static dependencies, including unused branches.
    Pass an explicit dependency asset root if you import a template from a
    different mod. It never loads Minecraft or executes a controller.
+   To get file-linked errors, run `UiLint --editor <asset-root> [dependency-roots…]`
+   with the packaged JAR. The editor format reports the originating physical file,
+   even when the error comes from a fragment included in several screens. It
+   emits one marker per origin rather than a marker on each includer. A diagnostic
+   without a unique source file stays a plain error. JSON output is unchanged.
 2. Run the packaged CLI with `--contracts` and your
    `src/main/resources/assets` root when you need to see what the project
    exports. The JSON reports fragment inputs and slots, macro argument names
@@ -55,6 +60,13 @@ without opening Minecraft. It also exports
 as an optional completion source, plus an editor-neutral JSON diagnostics
 report. This is completion data, not a syntax extension or an IDE plugin:
 Gradle reports failures; VS Code suggests names in attribute values.
+
+Use the starter's **STICK: lint templates and CSS** VS Code task
+(`./gradlew lintStickSource`) for parse errors, unsupported CSS properties,
+and static dependency problems. It opens the authored `.stick` or compiled
+`.css` location in the Problems panel, and resolves bundled Stone components
+from the installed STICK JAR. It doesn't compile the mod or launch Minecraft.
+Use **STICK: check bindings** for the separate Java controller contract.
 
 For `range-field`, each sample also checks the rendered bounds, step, value
 format, label, and unit using the same numeric rules as Minecraft. An invalid
