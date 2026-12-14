@@ -7,7 +7,7 @@ For an automated release check, build the runtime JAR and run the following
 from the STICK root with Python 3 (use `py -3` on Windows if needed):
 
 ```sh
-python3 tools/check-starter-exports.py build/libs/stick-0.1.0-alpha.96.jar
+python3 tools/check-starter-exports.py build/libs/stick-0.1.0-alpha.97.jar
 ```
 
 Use the JAR for the release you are checking. The command regenerates both
@@ -16,9 +16,10 @@ and repairs a controller binding in the client starter and a template include
 and a native slot name in the menu starter, then verifies that the tray
 inventory GameTest ran.
 It does not launch a graphical client. To test continuous lint as well, pass
-`--watch-client` before the JAR path. On a local filesystem with Gradle file
-watching, this saves a bad binding, invalid CSS, and a renamed Java action in
-one watcher session, checking that diagnostics disappear after each repair.
+`--watch-client`, `--watch-menu`, or both before the JAR path. On a local
+filesystem with Gradle file watching, each selected starter is tested in one
+session: a bad binding, invalid CSS, and a renamed Java registration each
+produce a source-linked diagnostic that disappears after the repair.
 Add Gradle flags such as
 `--console=plain` after the JAR path if needed.
 To test the verifier itself without running Gradle, use

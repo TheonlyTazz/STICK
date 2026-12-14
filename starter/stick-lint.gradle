@@ -1,3 +1,5 @@
+import java.nio.file.Files
+
 // Shared by the two standalone starters. The consumer resolves the runtime JAR.
 def stickJar = project.ext.stickLintRuntimeJar
 // Lint original source files and runtime components without compiling the mod.
@@ -19,10 +21,20 @@ def sourceLint = tasks.register('lintStickSource', JavaExec) {
     if (stickJar != null) classpath = files(stickJar)
     javaLauncher = javaToolchains.launcherFor(java.toolchain)
     mainClass = 'dev.stick.tool.UiLint'
-    // JavaExec arguments alone do not declare the files that Gradle watches.
+    // Continuous Gradle needs both declared files and a real output to watch this task.
     inputs.files(fileTree(stickSourceAssets) {
         include '*/stick/**/*.stick', '*/stick/**/*.css'
     }).withPathSensitivity(PathSensitivity.RELATIVE)
+    def stamp = layout.buildDirectory.file('stick-lint/source-passed.txt')
+    outputs.file(stamp)
+    // Re-emit editor diagnostics even when only the other watcher task was affected.
+    outputs.upToDateWhen { false }
+    doFirst { Files.deleteIfExists(stamp.get().asFile.toPath()) }
+    doLast {
+        def file = stamp.get().asFile
+        file.parentFile.mkdirs()
+        file.setText('STICK source validation passed\n', 'UTF-8')
+    }
     args '--editor', stickSourceAssets.asFile, stickLintAssets.get().dir('assets').asFile
 }
 tasks.named('check') { dependsOn sourceLint }

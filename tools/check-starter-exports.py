@@ -116,8 +116,39 @@ def watch_flags(flags):
 
 
 def check_client_watch(project, flags):
+    assets = project / "src/main/resources/assets/stickstarter/stick"
+    template, css = assets / "main.stick", assets / "main.css"
+    controller = project / "src/main/java/example/stickstarter/LanternState.java"
+    check_watch(project, flags, "STICK: watch source and bindings", [
+        (template, b'handler="apply"', b'handler="aplpy"', template, b'handler="apply"',
+         ("aplpy", "Did you mean 'apply'?"), None),
+        (css, None, b"#lantern {\n", css, None, (), "STICK controller bindings passed"),
+        (controller, b'bound.put("apply",', b'bound.put("applyNow",',
+         template, b'handler="apply"', ("Unknown action 'apply'",), None),
+    ])
+
+
+def check_menu_watch(project, flags):
+    assets = project / "src/main/resources/assets/sticktray/stick"
+    template, css = assets / "tray.stick", assets / "tray.css"
+    contract = project / "src/main/java/example/sticktray/TraySlotContract.java"
+    def check_completions(edited):
+        expected = "trays" if edited == contract else "tray"
+        require(menu_editor_values(project) == {expected, *(f"p-{i}" for i in range(36))},
+                "Editor suggestions must follow the currently compiled menu slot names")
+
+    check_watch(project, flags, "STICK: watch source and native menu bindings", [
+        (template, b'bind="tray"', b'bind="tary"', template, b'bind="tray"',
+         ("tary", "Did you mean 'tray'?"), None),
+        (css, None, b"slot {\n", css, None, (), "STICK native menu bindings passed"),
+        (contract, b'names.put("tray",', b'names.put("trays",', template, b'bind="tray"',
+         ("'tray'", "Did you mean 'trays'?"), None),
+    ], verify_editor=check_completions, no_game_compile=True)
+
+
+def check_watch(project, flags, label, edits, *, verify_editor=None, no_game_compile=False):
     settings = json.loads((project / ".vscode/tasks.json").read_text(encoding="utf-8"))
-    task = next(task for task in settings["tasks"] if task["label"] == "STICK: watch source and bindings")
+    task = next(task for task in settings["tasks"] if task["label"] == label)
     matcher = task["problemMatcher"]
     background = matcher["background"]
     require(task["isBackground"] and background["activeOnStart"], "Watcher must match its first build")
@@ -125,13 +156,7 @@ def check_client_watch(project, flags):
     ends = re.compile(background["endsPattern"])
     problem = re.compile(matcher["pattern"]["regexp"])
     wrapper = project / ("gradlew.bat" if os.name == "nt" else "gradlew")
-    assets = project / "src/main/resources/assets/stickstarter/stick"
-    template, css = assets / "main.stick", assets / "main.css"
-    controller = project / "src/main/java/example/stickstarter/LanternState.java"
-    original = {path: path.read_bytes() for path in (template, css, controller)}
-    marker, registration = b'handler="apply"', b'bound.put("apply",'
-    require(original[template].count(marker) == 1 and original[controller].count(registration) == 1,
-            "The client starter must have one Apply action and one registration")
+    original = {path: path.read_bytes() for path, *_ in edits}
     with subprocess.Popen([str(wrapper), *watch_flags(flags), *task["args"]], cwd=project, text=True,
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as watcher:
         lines = Queue()
@@ -174,28 +199,30 @@ def check_client_watch(project, flags):
 
         try:
             expect_clean(first=True)
-            template.write_bytes(original[template].replace(marker, b'handler="aplpy"'))
-            issues, transcript = next_build()
-            line = original[template][:original[template].index(marker)].count(b"\n") + 1
-            require(any(path == template and at == line and "aplpy" in message
-                        and "Did you mean 'apply'?" in message for path, at, message in issues),
-                    "Expected the watcher to report the Apply typo:\n" + transcript)
-            template.write_bytes(original[template])
-            expect_clean()
-            css.write_bytes(b"#lantern {\n" + original[css])
-            issues, transcript = next_build()
-            require(any(path == css for path, _, _ in issues)
-                    and "STICK controller bindings passed" in transcript,
-                    "Expected a linked CSS diagnostic and an independent bindings check:\n" + transcript)
-            css.write_bytes(original[css])
-            expect_clean()
-            controller.write_bytes(original[controller].replace(registration, b'bound.put("applyNow",'))
-            issues, transcript = next_build()
-            require(any(path == template and at == line and "Unknown action 'apply'" in message
-                        for path, at, message in issues),
-                    "Expected the watcher to notice the Java registration changed:\n" + transcript)
-            controller.write_bytes(original[controller])
-            expect_clean()
+            if verify_editor:
+                verify_editor(None)
+            for path, find, replacement, location, anchor, fragments, other_check in edits:
+                if find is not None:
+                    require(original[path].count(find) == 1, f"Expected a single marker in {path.name}")
+                changed = replacement + original[path] if find is None else original[path].replace(find, replacement)
+                line = None if anchor is None else original[location][:original[location].index(anchor)].count(b"\n") + 1
+                path.write_bytes(changed)
+                issues, transcript = next_build()
+                require("BUILD FAILED" in transcript and
+                        any(found == location and (line is None or line == at)
+                            and all(fragment in message for fragment in fragments)
+                            for found, at, message in issues) and
+                        (other_check is None or other_check in transcript),
+                        f"Expected a linked watch failure after editing {path.name}:\n" + transcript)
+                if verify_editor:
+                    verify_editor(path)
+                path.write_bytes(original[path])
+                expect_clean()
+                if verify_editor:
+                    verify_editor(None)
+            if no_game_compile:
+                require(not (project / "build/classes/java/main").exists(),
+                        "The native menu watcher unexpectedly compiled Minecraft Java")
         finally:
             watcher.stdin.close()
             try:
@@ -207,7 +234,7 @@ def check_client_watch(project, flags):
             for path, contents in original.items():
                 if path.read_bytes() != contents:
                     path.write_bytes(contents)
-    print("Verified saved template, CSS, and Java errors clear in one Gradle watch session.", flush=True)
+    print(f"Verified {label}: saved template, CSS, and Java errors clear in one session.", flush=True)
 
 
 def check_menu_source(project, flags):
@@ -260,7 +287,16 @@ def check_menu_bindings(project, flags):
     report = json.loads(report_file.read_text(encoding="utf-8"))
     require(not report["problems"] and len(report["completions"]["bind"]) == 37,
             "Expected all 37 slot registrations to pass after repair")
-    print("Verified native menu binding typo, source link, and recovery.", flush=True)
+    require(menu_editor_values(project) == {"tray", *(f"p-{i}" for i in range(36))},
+            "Expected the editor to suggest precisely the Java menu slot names")
+    print("Verified native menu binding typo, source link, recovery, and 37 editor suggestions.", flush=True)
+
+
+def menu_editor_values(project):
+    data = json.loads((project / "build/stick-bindings/menu.html-data.json").read_text(encoding="utf-8"))
+    menu_slot = next(tag for tag in data["tags"] if tag["name"] == "menu-slot")
+    bind = next(attribute for attribute in menu_slot["attributes"] if attribute["name"] == "bind")
+    return {value["name"] for value in bind["values"]}
 
 
 def check_menu(project, flags):
@@ -277,6 +313,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--watch-client", action="store_true",
                         help="Also test saving edits in a live Gradle session (requires file watching)")
+    parser.add_argument("--watch-menu", action="store_true",
+                        help="Also test the native menu starter's live Gradle session")
     parser.add_argument("runtime", type=Path, help="Built STICK runtime JAR to install in each starter")
     parser.add_argument("gradle_args", nargs=argparse.REMAINDER, help="Extra flags for every Gradle invocation")
     options = parser.parse_args()
@@ -295,9 +333,11 @@ def main():
             if name == "STICK-menu-starter":
                 check_menu_source(project, flags)
                 check_menu_bindings(project, flags)
-            check(project, flags)
+            if name == "STICK-menu-starter" and options.watch_menu:
+                check_menu_watch(project, flags)
             if name == "STICK-starter" and options.watch_client:
                 check_client_watch(project, flags)
+            check(project, flags)
 
 
 if __name__ == "__main__":

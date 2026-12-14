@@ -88,7 +88,12 @@ def menuBindings = tasks.register('checkStickMenuBindings', JavaExec) {
     mainClass = 'example.sticktray.CheckTrayBindings'
     def assets = file('src/main/resources/assets')
     inputs.files(fileTree(assets) { include '*/stick/**/*.stick' }).withPathSensitivity(PathSensitivity.RELATIVE)
+    def report = layout.buildDirectory.file('stick-bindings/menu-report.json')
+    def editorData = layout.buildDirectory.file('stick-bindings/menu.html-data.json')
+    outputs.files(report, editorData)
+    // Continuous builds must replay diagnostics for the editor's next Problems batch.
+    outputs.upToDateWhen { false }
     args assets, layout.buildDirectory.dir('stick-lint-dependencies/assets').get().asFile,
-         layout.buildDirectory.file('stick-bindings/menu-report.json').get().asFile
+         report.get().asFile, editorData.get().asFile
 }
 tasks.named('check') { dependsOn menuBindings }

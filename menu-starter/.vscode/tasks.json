@@ -1,0 +1,86 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "STICK: lint templates and CSS",
+      "type": "shell",
+      "command": "./gradlew",
+      "windows": {
+        "command": ".\\gradlew.bat"
+      },
+      "args": [
+        "lintStickSource",
+        "--console=plain"
+      ],
+      "problemMatcher": {
+        "owner": "stick-source",
+        "fileLocation": "absolute",
+        "pattern": {
+          "regexp": "^STICK (.+\\.(?:stick|css)):(\\d+):(\\d+): (error): (.*)$",
+          "file": 1,
+          "line": 2,
+          "column": 3,
+          "severity": 4,
+          "message": 5
+        }
+      }
+    },
+    {
+      "label": "STICK: check native menu bindings",
+      "type": "shell",
+      "command": "./gradlew",
+      "windows": {
+        "command": ".\\gradlew.bat"
+      },
+      "args": [
+        "checkStickMenuBindings",
+        "--console=plain"
+      ],
+      "problemMatcher": {
+        "owner": "stick",
+        "fileLocation": "absolute",
+        "pattern": {
+          "regexp": "^STICK (.+\\.stick):(\\d+):(\\d+): (error): (.*)$",
+          "file": 1,
+          "line": 2,
+          "column": 3,
+          "severity": 4,
+          "message": 5
+        }
+      }
+    },
+    {
+      "label": "STICK: watch source and native menu bindings",
+      "type": "shell",
+      "command": "./gradlew",
+      "windows": {
+        "command": ".\\gradlew.bat"
+      },
+      "args": [
+        "lintStickSource",
+        "checkStickMenuBindings",
+        "--continue",
+        "--continuous",
+        "--console=plain"
+      ],
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "stick-watch",
+        "fileLocation": "absolute",
+        "pattern": {
+          "regexp": "^STICK (.+\\.(?:stick|css)):(\\d+):(\\d+): (error): (.*)$",
+          "file": 1,
+          "line": 2,
+          "column": 3,
+          "severity": 4,
+          "message": 5
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "^Change detected, executing build\\.\\.\\.$",
+          "endsPattern": "^Waiting for changes to input files\\b"
+        }
+      }
+    }
+  ]
+}

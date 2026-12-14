@@ -21,7 +21,10 @@ tasks.register('menuStarterZip', Zip) {
     archiveFileName = 'STICK-menu-starter.zip'
     destinationDirectory = layout.buildDirectory.dir('distributions')
     into('STICK-menu-starter') {
-        from('menu-starter') { include 'build.gradle', 'settings.gradle', 'README.md', 'src/**' }
+        from('menu-starter') {
+            include 'build.gradle', 'settings.gradle', 'README.md', 'src/**',
+                    '.vscode/settings.json', '.vscode/tasks.json'
+        }
         from('starter/stick-lint.gradle')
         from('gradlew') { filePermissions { unix('rwxr-xr-x') } }
         from('gradlew.bat')

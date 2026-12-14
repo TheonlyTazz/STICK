@@ -26,6 +26,12 @@ public final class CheckTrayBindings {
             report.writeJson(out);
             if(out.checkError()) throw new IOException("Could not write STICK report: "+reportFile);
         }
+        Path editorFile=Path.of(args[3]);
+        Files.createDirectories(editorFile.toAbsolutePath().getParent());
+        try(var out=new PrintStream(Files.newOutputStream(editorFile),false,StandardCharsets.UTF_8)) {
+            BindingLint.writeHtmlCustomData(out,names,Map.of());
+            if(out.checkError()) throw new IOException("Could not write STICK editor data: "+editorFile);
+        }
         for(var issue:report.problems()) {
             var loc=issue.definition()!=null?issue.definition():issue.source();
             String where=report.template();

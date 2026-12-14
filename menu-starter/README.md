@@ -48,6 +48,30 @@ lives at `build/stick-bindings/menu-report.json`. Both checks run with
 one in `CheckTrayBindings.java`. Still use `runClient` to verify placement and
 `runGameTestServer` for ownership and item movement.
 
+## Get feedback as you edit
+
+[Twig's syntax-validation recipe](https://twig.symfony.com/doc/3.x/recipes.html#validating-the-template-syntax)
+separates parsing from checks that need render context. Use the same split
+here: lint the source first, then render the example against Java's slot table.
+
+Open the unzipped project folder in VS Code. In **Tasks: Run Task**, select
+**STICK: watch source and native menu bindings**. Saving changes to a template,
+CSS, or the shared Java slot table reruns the checks. Click an error in
+**Problems** to jump to the source. Fix a misspelled tray binding and save again
+to clear it. Stop the task when done. No Minecraft restart or IDE extension is
+needed. For the same checks in a terminal:
+
+```sh
+./gradlew lintStickSource checkStickMenuBindings --continue --continuous --console=plain
+```
+
+The binding check also generates HTML editor data from the slot table. In
+a literal `<menu-slot bind="">`, use the editor's completion shortcut to
+offer `tray` and `p-0` through `p-35`. If suggestions don't appear after
+the first generation or a Java rename, run **Developer: Reload Window**.
+This is HTML editor assistance, not validation of a Twig-style expression
+inside the attribute. The checker validates rendered sample bindings.
+
 ## Copy these pieces
 
 | File | Job |
