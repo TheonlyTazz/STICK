@@ -21,7 +21,8 @@ import java.util.LinkedHashMap;
 @EventBusSubscriber(modid=FixtureMod.ID,value=Dist.CLIENT)
 public final class FixtureMod {
     public static final String ID="stickfixture";
-    private static boolean queued, settingsQueued;
+    private static boolean queued;
+    private static String settingsTheme;
     private static final String[] KEYS={"WEST","CENTER","EAST"};
     private static final Map<String,String> SIGNALS;
     static {
@@ -36,17 +37,22 @@ public final class FixtureMod {
 
     @SubscribeEvent public static void register(RegisterClientCommandsEvent event) {
         event.getDispatcher().register(Commands.literal("stickinterop").executes(c->{queued=true;return 1;})
-            .then(Commands.literal("settings").executes(c->{settingsQueued=true;return 1;})));
+            .then(Commands.literal("settings").executes(c->{settingsTheme="stickfixture:settings";return 1;}))
+            .then(Commands.literal("modern").executes(c->{settingsTheme="stickfixture:modern";return 1;})));
     }
     @SubscribeEvent public static void tick(ClientTickEvent.Post event) {
-        if (settingsQueued) {settingsQueued=false;openSettings();}
+        if (settingsTheme!=null) {
+            String theme=settingsTheme;
+            settingsTheme=null;
+            openSettings(theme);
+        }
         else if(queued) {queued=false;new FixtureMod().open();}
     }
 
-    private static void openSettings() {
+    private static void openSettings(String stylesheet) {
         var settings = new SignalSettings(FMLPaths.CONFIGDIR.get().resolve("stickfixture/signal-settings.txt"));
         StickUi.open(new StickUi.Definition(Component.literal("Signal settings"),
-            "stickfixture:settings","stickfixture:settings"),
+            "stickfixture:settings",stylesheet),
             new StickUi.Controller(settings::view,Map.of("name",settings::editName,"range",settings::editRange),
               Map.of("save", arg->settings.apply(), "discard", arg->settings.discard(),
                   "review", arg->{

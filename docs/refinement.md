@@ -151,3 +151,7 @@ Twig themes let authors control the space around error messages; Minecraft needs
 ### Alpha.63: reveal the label and error together with the field
 
 When a controller knows the authored key of the field's containing row, it can request that region as context. Like a Symfony field row, the region can contain both a label and validation message. STICK still focuses only the field. The whole region is revealed when it fits; a screen with a missing, unrelated or oversized region falls back to revealing just the control.
+
+### Alpha.64: modern skin, same native widgets
+
+The optional independent fixture now offers `/stickinterop modern`. It selects a token-based stylesheet for the very same settings template, Java controller and local config as `/stickinterop settings`. Inspired by [shadcn/ui's semantic tokens](https://ui.shadcn.com/docs/theming), it uses charcoal surfaces, a light primary action, and a lavender keyboard focus accent. STICK's current native renderer still draws square corners. The example does not require shadcn/ui, React, Tailwind or an embedded browser.

@@ -1,0 +1,75 @@
+/* Native STICK stylesheet. Semantic tokens inspired by shadcn/ui; original colors and spacing. */
+.workbench {
+  --surface: #111116;
+  --panel: #1b1b22;
+  --input: #17171e;
+  --foreground: #f1f0f5;
+  --muted: #b7b6c4;
+  --line: #44444f;
+  --line-soft: #34343f;
+  --primary: #efedf7;
+  --primary-ink: #1d1b28;
+  --primary-hover: #d7cdff;
+  --secondary: #22222b;
+  --secondary-hover: #30303e;
+  --ring: #b7a4ff;
+  --invalid: #ffabae;
+  --disabled: #1c1c23;
+  --disabled-ink: #a4a3b4;
+
+  width: 364px;
+  padding: 14px;
+  gap: 10px;
+  background-color: var(--surface);
+  color: var(--foreground);
+  border-width: 1px;
+  border-color: var(--line);
+}
+
+.workbench text { color: var(--foreground); }
+.header, .field { gap: 6px; }
+.header .eyebrow { color: var(--ring); }
+.header .title { color: var(--foreground); }
+.workbench .muted, .workbench .notice { color: var(--muted); }
+.fields, .controls { gap: 8px; }
+.settings-body { height: 118px; gap: 8px; }
+.saved {
+  padding: 8px;
+  gap: 5px;
+  background-color: var(--panel);
+  border-width: 1px;
+  border-color: var(--line-soft);
+}
+.saved .eyebrow { color: var(--muted); }
+
+.input {
+  height: 22px;
+  background-color: var(--input);
+  color: var(--foreground);
+  border-width: 1px;
+  border-color: var(--line);
+}
+.input:hover { border-color: var(--muted); }
+.input:focus { border-color: var(--ring); }
+text-field:invalid, text-field:invalid:focus { border-color: var(--invalid); }
+.workbench .error { color: var(--invalid); }
+
+.primary, .secondary { height: 23px; border-width: 1px; }
+.primary {
+  background-color: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-ink);
+}
+.primary:hover { background-color: var(--primary-hover); border-color: var(--primary-hover); }
+.secondary {
+  background-color: var(--secondary);
+  border-color: var(--line);
+  color: var(--foreground);
+}
+.secondary:hover { background-color: var(--secondary-hover); }
+.primary:focus, .secondary:focus { border-color: var(--ring); }
+.primary:disabled, .secondary:disabled, .primary:disabled:hover, .secondary:disabled:hover {
+  background-color: var(--disabled);
+  border-color: var(--line-soft);
+  color: var(--disabled-ink);
+}
