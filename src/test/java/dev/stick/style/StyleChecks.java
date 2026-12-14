@@ -278,6 +278,9 @@ public final class StyleChecks {
         var glass=StyleSheet.parse("a { --corner: 9px; border-radius: var(--corner); font-family: demo:noto; backdrop-color:#10102077; }");
         eq(glass.resolve(List.of(el("a",null,Set.of()))),Map.of("border-radius","9px","font-family","demo:noto","backdrop-color","#10102077"),
             "paint tokens support curvature, a resource font and backdrop alpha");
+        eq(StyleSheet.parse("panel { --ink-shadow: none; } panel text { text-shadow: var(--ink-shadow); }")
+                .resolve(List.of(el("panel",null,Set.of()),el("text",null,Set.of()))).get("text-shadow"),"none","inventory text can opt out of shadows using a scoped token");
+        reject("a { text-shadow: 1px 2px black; }", "expected text-shadow: none");
         reject("a { opacity: 1.2; }", "expected a value between");
         reject("a { border: 1px dashed #fff; }", "expected border:");
         reject("a { color: #aaabbbzzz; }", "invalid hex color");
