@@ -47,6 +47,7 @@ public final class TemplateChecks {
         reverseCollections();
         slicedCollections();
         splitText();
+        projectColumns();
         joinedText();
         concatenatedText();
         replaceText();
@@ -779,6 +780,31 @@ public final class TemplateChecks {
         rejects("slice' length",()->expressionText("rows | slice(1,2147483648)",ctx));
         rejects("slice' expects text",()->expressionText("true | slice(0)",ctx));
         equal("4",expressionText("rows | length",ctx));
+    }
+
+    private static void projectColumns() {
+        var model = Map.<String,Object>of("field", "id");
+        equal("oak,birch", expressionText("[{id:'oak'}, {}, 5, {id:'birch'}] | column(field) | join(',')", model));
+        equal("z,a", expressionText("{north:{id:'z'}, south:{id:'a'}} | column('id') | join(',')", model));
+        equal("true/3", expressionText("([{id:null}] | column(field) | first) is same as(null) }}/{{ [{id:false},{id:0},{id:''},{}] | column(field) | length", model));
+        var typedRows = Map.of("rows", List.of(Map.of("id", false), Map.of("id", 0), Map.of("id", "")));
+        equal("true", expressionText("""
+                ((rows | column('id'))[0] is same as(false)) and
+                ((rows | column('id'))[1] is same as(0)) and
+                ((rows | column('id'))[2] is same as(''))
+                """, typedRows));
+        rejects("derived collection limit", () -> expressionText("rows | map(row => rows | column('id')) | length",
+                Map.of("rows", Collections.nCopies(300, Map.of("id", "oak")))));
+        equal("0/0", expressionText("missing | column('id') | length }}/{{ null | column('id') | length", model));
+        equal("literal", expressionText("[{'item.id':'literal', item:{id:'nested'}}] | column('item.id') | first", model));
+        equal("<button />", expressionText("[{id:'<button />'}] | column('id') | first", model));
+        rejects("'column' expects a field name", () -> expressionText("[] | column(1)", model));
+        rejects("'column' expects a field name", () -> expressionText("[] | column(field)", Map.of("field", "x".repeat(257))));
+        rejects("stick:project:2:13: 'column' expects a list or a map",
+                () -> new TemplateEngine(id -> "<text>\n{{  false | column('id') }}\n</text>").render("stick:project", model));
+        var absent = Collections.nCopies(300, Map.of());
+        rejects("evaluation limit", () -> expressionText("rows | map(row => rows | column('absent')) | length",
+                Map.of("rows", absent)));
     }
 
     private static void splitText() {

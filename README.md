@@ -213,6 +213,16 @@ An empty separator makes Unicode code-point chunks with a positive width
 coerce numbers to text, limits separators to 64 UTF-16 units, and charges
 text and intermediate fields to the render budget. The results are still data.
 
+Use [`column`](https://twig.symfony.com/doc/3.x/filters/column.html) to pull one
+field out of controller rows without an arrow expression. For example,
+`recipeRows | column('itemId') | join(', ')` creates a short ingredient tooltip.
+The result is a list in the original row order, including for keyed maps.
+Rows without the exact key (including non-map rows) are skipped; explicit null,
+false, zero, and empty values are retained. The field name is a literal map key,
+not a path or Java property, and is limited to 256 UTF-16 units. Missing or null
+input is an empty list. Keep the original keyed rows for interactive widgets
+that depend on stable action IDs rather than relying on projected list positions.
+
 Use [`replace`](https://twig.symfony.com/doc/3.x/filters/replace.html) to fill named placeholders in a display label: `caption | replace({'{item}': item.name, '{count}': count})`. Pass text and a map of literal placeholders to scalar values. Longer overlapping placeholders win regardless of map order. Replacements are not scanned again, and the result remains escaped text, not markup. STICK caps this at 32 placeholders of 1–64 characters each, 4096 input characters, and a shared per-render work and output budget.
 
 An optional model binding can use `{{ caption ?? 'Untitled' }}`. This replaces missing or null values without replacing `false`, zero, or empty text. `is defined` tests whether a binding exists, even when its value is null. Use `is empty` or `is iterable` to distinguish a supplied list or map from missing or scalar data. Zero and whitespace-only strings are not empty. Use parentheses around fallbacks mixed with boolean expressions if you share templates with older Twig versions; STICK follows the [lower precedence documented for Twig 4](https://twig.symfony.com/doc/3.x/operators_precedence.html).

@@ -2227,6 +2227,12 @@ public final class TemplateEngine {
                     e=scope->batch(base.evaluate(scope),width.evaluate(scope),
                             fill==null?Missing.VALUE:normalizeCollectionValue(fill.evaluate(scope)),
                             keepKeys==null?true:keepKeys.evaluate(scope),scope.context,source);
+                } else if (name.text.equals("column")) {
+                    need("(");
+                    Expression field = conditional();
+                    need(")");
+                    var source = advanceSource(loc, input, 0, name.offset);
+                    e = scope -> column(base.evaluate(scope), field.evaluate(scope), scope.context, source);
                 } else if (name.text.equals("split")) {
                     need("(");
                     Expression delimiter = conditional();
@@ -3066,6 +3072,26 @@ public final class TemplateEngine {
             }
             default -> throw loc.fail("'" + name + "' expects text, a list, or a map");
         };
+    }
+
+    private static List<Object> column(Object input, Object field, RenderContext ctx, Location loc) {
+        if (!(field instanceof String name) || name.length() > 256)
+            throw loc.fail("'column' expects a field name of at most 256 characters");
+        if (nil(input)) return List.of();
+        Collection<?> rows = switch (input) {
+            case List<?> list -> list;
+            case Map<?, ?> map -> map.values();
+            default -> throw loc.fail("'column' expects a list or a map of rows");
+        };
+        var out = new ArrayList<Object>();
+        for (Object value : rows) {
+            ctx.step(loc);
+            if (!(value instanceof Map<?, ?> row) || !row.containsKey(name)) continue;
+            ctx.deriveCollection(1, loc);
+            out.add(row.get(name));
+        }
+        // List.copyOf rejects explicit nulls, which must survive projection.
+        return Collections.unmodifiableList(out);
     }
 
     private static Object reverse(Object data, RenderContext ctx, Location loc) {
