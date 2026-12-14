@@ -47,32 +47,8 @@ tasks.named('compileJava') {
     options.encoding = 'UTF-8'
 }
 
-// Lint the original source files and runtime-provided components without compiling the mod.
-def stickSourceAssets = layout.projectDirectory.dir('src/main/resources/assets')
-def stickLintAssets = layout.buildDirectory.dir('stick-lint-dependencies')
-def unpackStickLintAssets = tasks.register('unpackStickLintAssets', Sync) {
-    dependsOn('verifyStickJar')
-    if (stickJar != null) {
-        from(zipTree(stickJar)) {
-            include 'assets/stick/stick/**/*.stick', 'assets/stick/stick/**/*.css'
-        }
-    }
-    into stickLintAssets
-}
-def sourceLint = tasks.register('lintStickSource', JavaExec) {
-    group = 'verification'
-    description = 'Check template and CSS source with file-linked diagnostics, without launching Minecraft.'
-    dependsOn unpackStickLintAssets
-    if (stickJar != null) classpath = files(stickJar)
-    javaLauncher = javaToolchains.launcherFor(java.toolchain)
-    mainClass = 'dev.stick.tool.UiLint'
-    // JavaExec arguments alone do not declare the files that Gradle watches.
-    inputs.files(fileTree(stickSourceAssets) {
-        include '*/stick/**/*.stick', '*/stick/**/*.css'
-    }).withPathSensitivity(PathSensitivity.RELATIVE)
-    args '--editor', stickSourceAssets.asFile, stickLintAssets.get().dir('assets').asFile
-}
-tasks.named('check') { dependsOn sourceLint }
+ext.stickLintRuntimeJar = stickJar
+apply from: 'stick-lint.gradle'
 
 sourceSets {
     bindingChecks {

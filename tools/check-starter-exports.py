@@ -17,7 +17,7 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 WRAPPER_FILES = {
-    "README.md", "build.gradle", "settings.gradle", "gradlew", "gradlew.bat",
+    "README.md", "build.gradle", "settings.gradle", "stick-lint.gradle", "gradlew", "gradlew.bat",
     "gradle/wrapper/gradle-wrapper.jar", "gradle/wrapper/gradle-wrapper.properties",
 }
 
@@ -210,6 +210,29 @@ def check_client_watch(project, flags):
     print("Verified saved template, CSS, and Java errors clear in one Gradle watch session.", flush=True)
 
 
+def check_menu_source(project, flags):
+    template = project / "src/main/resources/assets/sticktray/stick/tray.stick"
+    original = template.read_bytes()
+    marker = b"'sticktray:slot-row'"
+    require(original.count(marker) == 1, "The menu starter must have one row include")
+    line = original[:original.index(marker)].count(b"\n") + 1
+    try:
+        # Break only the include reference, not the Java or menu layout.
+        template.write_bytes(original.replace(marker, b"'sticktray:slot-rows'"))
+        failure = gradle(project, flags, "lintStickSource", capture=True)
+        diagnostic = re.compile(
+            rf"^STICK {re.escape(str(template))}:{line}:[1-9][0-9]*: error: .*sticktray:slot-rows",
+            re.MULTILINE,
+        )
+        require(failure.returncode != 0 and diagnostic.search(failure.stdout),
+                "Expected a linked missing-include diagnostic:\n" + failure.stdout)
+        require(not (project / "build/classes/java/main").exists(),
+                "Static menu lint unexpectedly compiled Minecraft Java")
+    finally:
+        template.write_bytes(original)
+    gradle(project, flags, "lintStickSource")
+
+
 def check_menu(project, flags):
     gradle(project, flags, "build", "runGameTestServer")
     root = ET.parse(project / "build/tray-gametest.xml").getroot()
@@ -239,6 +262,8 @@ def main():
             project = unpack(ROOT / "build/distributions" / f"{name}.zip", Path(directory))
             (project / "libs").mkdir()
             shutil.copyfile(runtime, project / "libs/stick-runtime.jar")
+            if name == "STICK-menu-starter":
+                check_menu_source(project, flags)
             check(project, flags)
             if name == "STICK-starter" and options.watch_client:
                 check_client_watch(project, flags)

@@ -6,7 +6,7 @@ tasks.register('starterZip', Zip) {
     into('STICK-starter') {
         from('starter') {
             // A developer's run-preview contains local worlds, logs and options. Never distribute it.
-            include 'build.gradle', 'settings.gradle', 'README.md', 'TEST-DRIVE.md', 'PICKER.md',
+            include 'build.gradle', 'settings.gradle', 'stick-lint.gradle', 'README.md', 'TEST-DRIVE.md', 'PICKER.md',
                     'src/**', 'scss/**', '.vscode/settings.json', '.vscode/tasks.json'
         }
         from('gradlew') { filePermissions { unix('rwxr-xr-x') } }
@@ -22,6 +22,7 @@ tasks.register('menuStarterZip', Zip) {
     destinationDirectory = layout.buildDirectory.dir('distributions')
     into('STICK-menu-starter') {
         from('menu-starter') { include 'build.gradle', 'settings.gradle', 'README.md', 'src/**' }
+        from('starter/stick-lint.gradle')
         from('gradlew') { filePermissions { unix('rwxr-xr-x') } }
         from('gradlew.bat')
         from('gradle/wrapper') { into 'gradle/wrapper' }

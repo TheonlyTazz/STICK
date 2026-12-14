@@ -56,3 +56,8 @@ tasks.named('compileJava') {
     dependsOn('verifyStickJar')
     options.encoding = 'UTF-8'
 }
+
+ext.stickLintRuntimeJar = stickJar
+// The export places the shared script next to this build file.
+def lintScript = file('stick-lint.gradle')
+apply from: (lintScript.isFile() ? lintScript : file('../starter/stick-lint.gradle'))

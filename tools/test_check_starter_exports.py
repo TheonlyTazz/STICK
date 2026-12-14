@@ -2,6 +2,7 @@
 from pathlib import Path
 import runpy
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 from zipfile import ZipFile, ZipInfo
@@ -40,6 +41,33 @@ class StarterChecks(unittest.TestCase):
                     self.assertFalse((self.root / "STICK-starter").exists())
                 else:
                     self.assertTrue((unpack(path, self.root) / "gradlew").is_file())
+
+    def test_menu_source_requires_linked_failure_and_restores_template(self):
+        check_source = CHECKS["check_menu_source"]
+        template = self.root / "src/main/resources/assets/sticktray/stick/tray.stick"
+        template.parent.mkdir(parents=True)
+        original = b"<screen>\n{% include 'sticktray:slot-row' %}\n</screen>\n"
+        for linked in (False, True):
+            with self.subTest(linked=linked):
+                template.write_bytes(original)
+
+                def gradle(*args, capture=False):
+                    self.assertEqual(args[2], "lintStickSource")
+                    if capture:
+                        self.assertIn(b"'sticktray:slot-rows'", template.read_bytes())
+                        output = (f"STICK {template}:2:4: error: Missing sticktray:slot-rows"
+                                  if linked else "Missing sticktray:slot-rows")
+                        return SimpleNamespace(returncode=1, stdout=output)
+                    self.assertEqual(original, template.read_bytes())
+                    return None
+
+                with patch.dict(check_source.__globals__, gradle=gradle):
+                    if linked:
+                        check_source(self.root, [])
+                    else:
+                        with self.assertRaises(ValueError):
+                            check_source(self.root, [])
+                self.assertEqual(original, template.read_bytes())
 
     def test_menu_report_must_contain_a_passing_inventory_test(self):
         check_menu = CHECKS["check_menu"]

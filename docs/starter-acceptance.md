@@ -7,12 +7,13 @@ For an automated release check, build the runtime JAR and run the following
 from the STICK root with Python 3 (use `py -3` on Windows if needed):
 
 ```sh
-python3 tools/check-starter-exports.py build/libs/stick-0.1.0-alpha.81.jar
+python3 tools/check-starter-exports.py build/libs/stick-0.1.0-alpha.95.jar
 ```
 
 Use the JAR for the release you are checking. The command regenerates both
-ZIPs, builds fresh extracted copies in a temporary directory, tests a broken
-and repaired binding, and verifies that the tray inventory GameTest ran.
+ZIPs and builds fresh extracted copies in a temporary directory. It breaks
+and repairs a controller binding in the client starter and a template include
+in the menu starter, then verifies that the tray inventory GameTest ran.
 It does not launch a graphical client. To test continuous lint as well, pass
 `--watch-client` before the JAR path. On a local filesystem with Gradle file
 watching, this saves a bad binding, invalid CSS, and a renamed Java action in
@@ -35,7 +36,10 @@ To check the archives manually:
    with `handler="aplpy"`. Run `./gradlew checkStickBindings` and verify the
    task fails, names the missing action, and points to the template. Restore
    the file and rerun the task to verify it passes.
-4. In **STICK-menu-starter**, run `./gradlew build runGameTestServer`.
+4. In **STICK-menu-starter**, change the include target in `tray.stick` to
+   `sticktray:slot-rows`. Run `./gradlew lintStickSource` and check for a file
+   and line at the include. Restore the original and rerun lint, then run
+   `./gradlew build runGameTestServer`.
    Open `build/tray-gametest.xml` and check that the tray inventory test was
    discovered and passed. That test exercises the server-owned slot.
 5. To check the player experience, follow each starter README using

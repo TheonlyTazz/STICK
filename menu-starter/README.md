@@ -25,6 +25,21 @@ For an existing NeoForge client/server, `./gradlew build` creates
 `build/libs/stick-menu-starter-0.1.0.jar`. Install that JAR and STICK in
 both places. In singleplayer, one copy of each JAR serves both logical sides.
 
+## Check a template before opening Minecraft
+
+Run `./gradlew lintStickSource` (PowerShell: `.\gradlew.bat lintStickSource`)
+with the same runtime JAR installed in `libs/` or passed via `-PstickJar`.
+The task reads the editable templates and CSS in this project and the stock
+STICK components from the runtime JAR. A malformed template or missing
+literal include fails with a file, line, and column. The task also runs
+during `check` and `build`. No Minecraft classes are compiled or launched by
+the lint task itself.
+
+To try it, rename `sticktray:slot-row` to `sticktray:slot-rows` in
+`tray.stick`, run lint, and then undo the change. Static lint doesn't know
+whether Java created a matching native slot for each socket. Use
+`runClient` to verify placement and `runGameTestServer` for item movement.
+
 ## Copy these pieces
 
 | File | Job |
