@@ -135,3 +135,7 @@ Bounded positional string arguments let languages reorder values without changin
 ### Alpha.59: compose text without becoming executable markup
 
 [Twig's text concatenation operator](https://twig.symfony.com/doc/3.x/templates.html#other-operators) gives authors a short way to assemble captions and labels. STICK accepts it for scalar values, preserves normal escaping and caps derived text across the full render. The separate settings fixture can keep the field name in the native widget's accessibility label, followed by its current validation error, without handing Java code to the template.
+
+### Alpha.60: semantic validation for native text fields
+
+[Symfony's Twig form themes](https://symfony.com/doc/current/form/form_customization.html#twig-form-functions) connect an invalid field to its error, without running validation in its presentation layer. STICK's `field-error` binds controller-provided text to the field's native narration label and exposes `:invalid` for styling. Fallback colors keep an error outline separate from the focus ring. A localized error uses the same bounded translations and audit rules as other widget text. Template authors can still render an inline message for sighted users; the controller remains responsible for blocking invalid saves.

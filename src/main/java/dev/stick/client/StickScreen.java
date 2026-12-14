@@ -231,6 +231,7 @@ final class StickScreen extends Screen {
         if(flag(n,"disabled")) all.add("disabled");
         if(flag(n,"selected")) all.add("selected");
         if(flag(n,"checked")) all.add("checked");
+        if(WidgetTextKeys.hasFieldError(attrs)) all.add("invalid");
         return new StyleSheet.Element(n.tag(),attrs.getOrDefault("id",""),classes,all);
     }
 
@@ -429,7 +430,9 @@ final class StickScreen extends Screen {
         boolean disabled=flag(box.node,"disabled");
         if(box.node.tag().equals("text-field")) {
             var old=previous.get(box.key);
-            var label=Component.literal(localized(box.node,"label-key",a.getOrDefault("label","Input")));
+            var title=localized(box.node,"label-key",a.getOrDefault("label","Input"));
+            var message=localized(box.node,"field-error-key",a.getOrDefault("field-error",""));
+            var label=Component.literal(WidgetTextKeys.fieldNarration(title,message));
             var f=old instanceof EditBox e?e:new EditBox(font,r.x+4,r.y+4,Math.max(1,r.w-8),Math.max(1,r.h-8),label);
             f.setResponder(null);
             f.setRectangle(Math.max(1,r.w-8),Math.max(1,r.h-8),r.x+4,r.y+4);
@@ -599,7 +602,9 @@ final class StickScreen extends Screen {
         ControlPalette palette=ControlPalette.forWidget(activator,tag.equals("text-field"),
                 flag(b.node,"disabled"),flag(b.node,"checked"));
         int bg=color(css,"background-color",palette.fill());
-        int outline=color(css,"border-color",focus?FOCUS:palette.outline());
+        // Preserve the focus ring separately from the outer error border.
+        boolean invalid=b.selectors.states().contains("invalid");
+        int outline=color(css,"border-color",invalid ? 0xffe6a093 : focus ? FOCUS : palette.outline());
         int border=px(css.get("border-width"),0,activator||tag.equals("text-field")?1:0);
         if(focus && border==0 && controls!=null)border=1;
         if(bg!=0)g.fill(r.x,r.y,r.x+r.w,r.y+r.h,bg);

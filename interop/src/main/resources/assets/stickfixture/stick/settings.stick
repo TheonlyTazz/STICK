@@ -7,7 +7,7 @@
 {% block contents %}
   <row class="fields">
     {% include "stickfixture:settings-field" with {field: 'name', caption: 'Signal name', value: name, limit: 20, error: nameError} %}
-    {% include "stickfixture:settings-field" with {field: 'range', caption: 'Range (blocks)', value: range, limit: 2, error: rangeError} %}
+    {% include "stickfixture:settings-field" with {field: 'range', caption: 'Range (blocks)', value: range, limit: 2, error: rangeError, errorKey: 'stickfixture.settings.range_error'} %}
   </row>
   <column class="saved">
     <text class="eyebrow">SAVED SETTINGS</text>

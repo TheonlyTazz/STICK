@@ -23,6 +23,18 @@ final class WidgetTextKeys {
         if(help!=null && (!helpSupported || help.length()>MAX_TRANSLATED_CHARS))
             throw new IllegalArgumentException("'help' is limited to 1024 characters on an interactive widget");
         check(attrs,"help-key",helpSupported,help);
+        String fieldError=attrs.get("field-error");
+        if(fieldError!=null && (!tag.equals("text-field") || fieldError.length()>MAX_TRANSLATED_CHARS))
+            throw new IllegalArgumentException("'field-error' is limited to 1024 characters on a text field");
+        check(attrs,"field-error-key",tag.equals("text-field"),fieldError);
+    }
+
+    static boolean hasFieldError(Map<String,String> attrs) {
+        return !attrs.getOrDefault("field-error","").isBlank();
+    }
+
+    static String fieldNarration(String label,String error) {
+        return error.isBlank() ? label : label + ": " + error;
     }
 
     private static String argPrefix(String attribute) {
@@ -31,6 +43,7 @@ final class WidgetTextKeys {
             case "label-key" -> "label-arg-";
             case "placeholder-key" -> "placeholder-arg-";
             case "help-key" -> "help-arg-";
+            case "field-error-key" -> "field-error-arg-";
             default -> throw new IllegalArgumentException("Unknown translation attribute " + attribute);
         };
     }

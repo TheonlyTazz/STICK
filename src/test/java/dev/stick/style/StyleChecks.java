@@ -192,6 +192,9 @@ public final class StyleChecks {
             .alias-editor .result:focus { border-width: 2px; }
             .alias-editor .result:disabled { opacity: .42; }
             toggle:checked { color: lime; }
+            text-field { border-color: green; }
+            text-field:invalid { border-color: red; }
+            text-field:invalid:focus { border-width: 2px; }
             """);
         Element root = el("panel", null, Set.of("alias-editor"));
         eq(sheet.resolve(List.of(root)), Map.of("background-color", "#1b1826", "padding", "8px 10px 12px 10px"), "root styling");
@@ -201,6 +204,10 @@ public final class StyleChecks {
             Map.of("color", "white", "width", "100%", "background-color", "#302940", "border-color", "#ffd479", "border-width", "2px", "opacity", ".42"),
             "compound pseudo-classes combine, shorthand participates in cascade");
         eq(sheet.resolve(List.of(el("toggle", null, Set.of(), "checked"))), Map.of("color", "lime"), "checked pseudo-class");
+        eq(sheet.resolve(List.of(el("text-field",null,Set.of(),"invalid","focus"))),
+            Map.of("border-color","red","border-width","2px"),"invalid and focus compose");
+        eq(sheet.resolve(List.of(el("text-field",null,Set.of(),"focus"))),
+            Map.of("border-color","green"),"fresh valid input clears invalid styling");
     }
 
     private static void specificityAndOrder() {

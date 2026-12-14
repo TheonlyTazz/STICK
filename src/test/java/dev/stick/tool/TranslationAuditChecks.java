@@ -62,6 +62,8 @@ public final class TranslationAuditChecks {
         rejects(()->LanguageCatalog.nonblankKeys("{\"a\":\"A\",}"));
         rejects(()->LanguageCatalog.nonblankKeys("{} trailing"));
 
+        var field=TemplateEngine.translationReferences("demo:field", "<text-field field-error-key='demo.bad_range'/>");
+        expect(field.size()==1 && field.getFirst().attribute().equals("field-error-key") && field.getFirst().key().equals("demo.bad_range"));
         var root=Files.createTempDirectory("stick-translations");
         try {
             var assets=Files.createDirectories(root.resolve("assets"));

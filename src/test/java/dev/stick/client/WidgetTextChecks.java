@@ -52,7 +52,20 @@ public final class WidgetTextChecks {
         reject("button",Map.of("help","x".repeat(1025)),"",false);
         reject("button",Map.of("help-key","mod.help"),"",false);
         reject("button",Map.of("help-arg-1","no key","help","Fallback"),"",false);
-        System.out.println("STICK widget localization checks passed (38 contracts)");
+        var field=Map.of("field-error","Range: %s max","field-error-key","mod.err","field-error-arg-1","64");
+        WidgetTextKeys.validate("text-field",field,"",false);
+        expect(WidgetTextKeys.hasFieldError(field));
+        expect(!WidgetTextKeys.hasFieldError(Map.of()));
+        expect(!WidgetTextKeys.hasFieldError(Map.of("field-error","  ")));
+        String translated=WidgetTextKeys.resolve(field,"field-error-key","Range: %s max",(k,f)->"Höchstens %s");
+        expect(WidgetTextKeys.fieldNarration("Reichweite",translated).equals("Reichweite: Höchstens 64"));
+        expect(WidgetTextKeys.fieldNarration("Range","").equals("Range"));
+        expect(WidgetTextKeys.resolve(field,"field-error-key","Range: %s max",(k,f)->"%2$s").equals("Range: 64 max"));
+        reject("button",Map.of("field-error","Wrong target"),"",false);
+        reject("text-field",Map.of("field-error","x".repeat(1025)),"",false);
+        reject("text-field",Map.of("field-error"," ", "field-error-key","mod.err"),"",false);
+        reject("text-field",Map.of("field-error-arg-1","64"),"",false);
+        System.out.println("STICK widget localization checks passed (49 contracts)");
     }
     private static void expect(boolean ok) {
         if(!ok) throw new AssertionError("Unexpected localized text");

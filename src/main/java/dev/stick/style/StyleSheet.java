@@ -18,7 +18,7 @@ public final class StyleSheet {
     private static final int MAX_SELECTOR_PARTS = 16;
     private static final int MAX_PATH = 128;
     private static final int MAX_DECLARATIONS = 64;
-    private static final Set<String> STATES = Set.of("hover", "focus", "focus-within", "selected", "disabled", "checked");
+    private static final Set<String> STATES = Set.of("hover", "focus", "focus-within", "selected", "disabled", "checked", "invalid");
     private static final Set<String> SIZE = Set.of("width", "height", "min-width", "min-height", "max-width", "max-height");
     private static final Set<String> ALIGN = Set.of("start", "end", "center", "stretch", "flex-start", "flex-end", "space-between", "space-around", "space-evenly");
     private static final Pattern LENGTH = Pattern.compile("([0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(px|%)?");

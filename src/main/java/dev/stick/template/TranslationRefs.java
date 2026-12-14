@@ -7,7 +7,7 @@ import java.util.regex.Pattern;
 
 /** Finds authored attributes without rendering template branches or evaluating expressions. */
 final class TranslationRefs {
-    private static final Set<String> ATTRS=Set.of("text-key","label-key","placeholder-key","help-key");
+    private static final Set<String> ATTRS=Set.of("text-key","label-key","placeholder-key","help-key","field-error-key");
     private static final Pattern KEY=Pattern.compile("[A-Za-z0-9][A-Za-z0-9_.-]{0,127}");
     record Hit(int at,int singleExpression,String attribute,String key,String kind) {}
     private TranslationRefs() {}
