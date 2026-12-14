@@ -165,3 +165,5 @@ The second visual prototype is not a palette switch. It uses a vertical editor, 
 The optional independent fixture's `/stickinterop hero` is a native landing view with a visual focus, one main action, and a distinct decorative illustration. The presentation takes cues from [Linear](https://linear.app/homepage) and [Apple](https://www.apple.com/macbook-pro/liquid-retina-xdr-display/), not their layouts, graphics or frontend stacks.
 
 STICK accepts the bounded paint preset `background-motion: aurora`, with optional `motion-color` and `motion-period: 4000ms` to `20000ms`. It only moves decorative background paint; text, focus, layout, and click targets don't move. It does not interpret `@keyframes`, transforms, timelines or arbitrary browser CSS. The demo exposes an explicit Toggle motion control, and `-Dstick.reducedMotion=true` makes the runtime's effects static. It does not automatically read OS preferences.
+
+Large wrapped headings with a resource font now reserve the authored line size and use a baseline offset, rather than clipping tall glyphs to the vanilla pixel font's line box.

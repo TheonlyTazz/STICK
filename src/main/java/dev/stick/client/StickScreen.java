@@ -62,7 +62,7 @@ final class StickScreen extends Screen {
     }
     private record Box(Node node, WidgetKey key, Rect bounds, StyleSheet.Element selectors,
                        Map<String,String> css, String visualText, WrappedText wrapped, Box parent, List<Box> children) {}
-    private record WrappedText(int width, int step, int reserve, List<FormattedCharSequence> lines) {}
+    private record WrappedText(int width, int step, int reserve, int lineBox, int glyphOffset, List<FormattedCharSequence> lines) {}
     private record BarTarget(Rect track,Rect hit,ScrollBar geometry) {}
     private record BarGrab(WidgetKey key,double offsetInThumb) {}
     private record PaintState(StyleSheet style, StyleSheet.InputSelectors input,
@@ -330,7 +330,11 @@ final class StickScreen extends Screen {
         var policy=TextWrap.policy(node.tag(),node.attrs());
         var lines=inner<=0 ? List.<FormattedCharSequence>of() : TextWrap.capped(
                 font.split(styled(TextWrap.bounded(content),css),inner),policy.limit());
-        var wrapped=new WrappedText(inner,step,policy.reserve(),lines);
+        // Minecraft resource fonts can have glyphs that extend upward from the default line origin.
+        // An authored line size reserves a full line box and leaves room above those glyphs.
+        int lineBox=css.containsKey("font-family") ? step : font.lineHeight;
+        int glyphOffset=(lineBox-font.lineHeight+1)/2;
+        var wrapped=new WrappedText(inner,step,policy.reserve(),lineBox,glyphOffset,lines);
         wrapping.put(node,wrapped);
         return wrapped;
     }
@@ -350,7 +354,7 @@ final class StickScreen extends Screen {
             case "text" -> {
                 if(!flag(n,"wrap")) yield lineStep(css);
                 var wrapped=wrap(n,css,w,p,visualText(n));
-                yield TextWrap.contentHeight(Math.max(wrapped.lines.size(),wrapped.reserve),wrapped.step,font.lineHeight);
+                yield TextWrap.contentHeight(Math.max(wrapped.lines.size(),wrapped.reserve),wrapped.step,wrapped.lineBox);
             }
             case "item-icon" -> 16;
             case "button","text-field" -> 20;
@@ -654,11 +658,11 @@ final class StickScreen extends Screen {
         if(b.wrapped!=null) {
             var wrapped=b.wrapped;
             int[] in=insets(b.css);
-            int count=TextWrap.visibleCount(wrapped.lines.size(),r.h-in[0]-in[2],wrapped.step,font.lineHeight);
+            int count=TextWrap.visibleCount(wrapped.lines.size(),r.h-in[0]-in[2],wrapped.step,wrapped.lineBox);
             if(count>0) {
                 int x=r.x+in[3], y=r.y+in[0];
                 g.enableScissor(x,y,x+wrapped.width,r.y+r.h-in[2]);
-                for(int i=0;i<count;i++) g.text(font,wrapped.lines.get(i),x,y+i*wrapped.step,c,true);
+                for(int i=0;i<count;i++) g.text(font,wrapped.lines.get(i),x,y+wrapped.glyphOffset+i*wrapped.step,c,true);
                 g.disableScissor();
             }
         } else if(tag.equals("text") || tag.equals("button") && b.children.isEmpty()) {
