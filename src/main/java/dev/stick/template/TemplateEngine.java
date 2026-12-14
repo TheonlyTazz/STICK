@@ -2254,6 +2254,20 @@ public final class TemplateEngine {
                     var source = advanceSource(loc, input, 0, name.offset);
                     e = scope -> reduceCollection(base.evaluate(scope), accumulator, item, key, body,
                                                   initial, scope, source);
+                } else if (name.text.equals("round")) {
+                    Expression precision = null, method = null;
+                    if (accept("(") && !accept(")")) {
+                        precision = conditional();
+                        if (accept(",")) method = conditional();
+                        need(")");
+                    }
+                    var digits = precision;
+                    var direction = method;
+                    var source = advanceSource(loc, input, 0, name.offset);
+                    e = scope -> round(base.evaluate(scope),
+                            digits == null ? BigDecimal.ZERO : digits.evaluate(scope),
+                            direction == null ? "common" : direction.evaluate(scope),
+                            scope.context, source);
                 } else if (name.text.equals("format_number") || name.text.equals("format_date")) {
                     Expression setting = null, locale = null;
                     if (accept("(") && !accept(")")) {
@@ -2832,6 +2846,28 @@ public final class TemplateEngine {
             index++;
         }
         return result;
+    }
+
+    private static BigDecimal round(Object value, Object precision, Object method,
+                                    RenderContext ctx, Location source) {
+        ctx.step(source);
+        if (!(value instanceof BigDecimal number)) throw source.fail("'round' expects a number");
+        int scale = Integer.MIN_VALUE;
+        if (precision instanceof BigDecimal digits) {
+            try { scale = digits.intValueExact(); }
+            catch (ArithmeticException ignored) { /* validation below */ }
+        }
+        if (scale < -12 || scale > 12)
+            throw source.fail("'round' precision must be a whole number from -12 to 12");
+        if (!(method instanceof String name))
+            throw source.fail("'round' method must be common, ceil or floor");
+        var mode = switch (name) {
+            case "common" -> java.math.RoundingMode.HALF_UP;
+            case "ceil" -> java.math.RoundingMode.CEILING;
+            case "floor" -> java.math.RoundingMode.FLOOR;
+            default -> throw source.fail("'round' method must be common, ceil or floor");
+        };
+        return number.scale() <= scale ? number : number.setScale(scale, mode);
     }
 
     private static String formatValue(boolean numeric, Object value, Object setting, Object localeArg,

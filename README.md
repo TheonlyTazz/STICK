@@ -213,6 +213,13 @@ result. Reversal and text counting use the existing render limits.
 
 Use [`join`](https://twig.symfony.com/doc/3.x/filters/join.html) for short summaries and tooltips: `materials | join(', ', ' and ')` uses a different last separator. Lists and maps join their values in order; an empty input or null produces no text. Nested collections are not implicitly converted to text. Derived text is bounded per screen render and escaped before it can enter markup.
 
+Use [`round`](https://twig.symfony.com/doc/3.x/filters/round.html) for values that
+should remain numeric: `elapsed | round(1)` rounds to the nearest tenth, and
+`usage | round(0, 'ceil')` rounds up to a whole number. A precision from -12
+through 12 is supported; available modes are `common` (ties away from zero),
+`ceil`, and `floor`. Use `format_number` instead when you need localized text
+with a fixed number of digits.
+
 Use [`split`](https://twig.symfony.com/doc/3.x/filters/split.html) to turn controller text
 into display rows: `tags | split(',') | map(tag => tag | trim) | filter(tag => tag is not empty)`.
 The separator is literal text, not a regular expression. Without a limit, empty

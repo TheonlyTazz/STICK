@@ -42,6 +42,7 @@ public final class TemplateChecks {
         collectionTests();
         collectionPredicates();
         extrema();
+        decimalRounding();
         containmentExpressions();
         strictComparisons();
         textEdgeComparisons();
@@ -734,6 +735,24 @@ public final class TemplateChecks {
             "nil is defined }}/{{ missing is defined }}/{{ missing is not defined and missing is empty", ctx));
         rejects("Unknown template test 'sequence'", () -> new TemplateEngine(id -> "<t>{{ data is sequence }}</t>").validate("stick:wrong"));
         rejects("Expected a template test", () -> new TemplateEngine(id -> "<t>{{ data is 'empty' }}</t>").validate("stick:wrong"));
+    }
+
+    private static void decimalRounding() {
+        var input = Map.<String, Object>of("value", new java.math.BigDecimal("42.55"), "digits", 1);
+        equal("43/43", expressionText("value|round }}/{{ value|round()", input));
+        equal("42.6/42.5", expressionText("value|round(digits) }}/{{ value|round(1, 'floor')", input));
+        equal("2/-2", expressionText("1.5|round }}/{{ (-1.5)|round", input));
+        equal("-1.2/-1.3", expressionText("(-1.25)|round(1, 'ceil') }}/{{ (-1.25)|round(1, 'floor')", input));
+        equal("150/-150", expressionText("145|round(-1) }}/{{ (-145)|round(-1)", input));
+        equal("true", expressionText("(value|round(1)) == 42.6", input));
+        equal("9007199254740993", expressionText("9007199254740992.5|round", input));
+        for (String invalid : List.of("null", "missing", "'2'", "1.5", "13", "-13", "2147483648"))
+            rejects("'round' precision", () -> expressionText("value|round(" + invalid + ")", input));
+        for (String invalid : List.of("null", "missing", "'nearest'", "true"))
+            rejects("'round' method", () -> expressionText("value|round(1," + invalid + ")", input));
+        rejects("'round' expects a number", () -> expressionText("'42.55'|round", input));
+        var diagnostic = new TemplateEngine(id -> "<panel>\n  <text>{{ value | round(13) }}</text>\n</panel>");
+        rejects("stick:round:2:20", () -> diagnostic.render("stick:round", input));
     }
 
     private static void extrema() {

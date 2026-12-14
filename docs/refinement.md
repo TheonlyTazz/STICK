@@ -250,3 +250,12 @@ Inspired by [Twig's iterable operators](https://twig.symfony.com/doc/3.x/templat
 [Like Twig](https://twig.symfony.com/doc/3.x/functions/min.html), STICK can obtain the minimum
 or maximum from arguments, a list, or map values. Unlike Twig, STICK does not coerce mixed types.
 These are data-only display helpers; they do not sort the input or replace server-side validation.
+
+## Alpha.93: Decimal rounding for UI values
+
+Inspired by [Twig's round filter](https://twig.symfony.com/doc/3.x/filters/round.html),
+`elapsed | round(1)` rounds a decimal and keeps it numeric for further expressions.
+Precision defaults to zero and ranges from -12 (round to multiples of a trillion)
+to 12. `common` rounds ties away from zero, `ceil` rounds toward positive infinity,
+and `floor` toward negative infinity. Invalid input is reported at the filter.
+Use `format_number` for locale-specific display and fixed trailing zeroes.
