@@ -88,7 +88,23 @@ public final class DemoResourceChecks {
         assertValue(palette.resolve(List.of(root,invalid)).get("border-color").equals("#ac4635"),
             "Stone focused field retains validation emphasis");
         assertValue(!palette.resolve(List.of(disabled)).containsKey("background-color"),"Stone does not leak to other screens");
-        System.out.println("STICK: 41 bundled demo asset checks passed");
+        assertValue(hintContrast(palette,root,Set.of())>=4.5,"Stone empty hint meets the normal-text contrast target");
+        assertValue(hintContrast(palette,root,Set.of("disabled"))>=4.5,"Stone disabled hint remains legible");
+        assertValue(!palette.resolve(List.of(invalid)).containsKey("placeholder-color"),"unstyled controls retain their native hint style");
+        System.out.println("STICK: 44 bundled demo asset checks passed");
+    }
+    private static double hintContrast(StyleSheet style,StyleSheet.Element root,Set<String> states) {
+        var fields=style.resolve(List.of(root,new StyleSheet.Element("text-field","",Set.of(),states)));
+        double fg=luminance(StyleSheet.argb(fields.get("placeholder-color")));
+        double bg=luminance(StyleSheet.argb(fields.get("background-color")));
+        return (Math.max(fg,bg)+0.05)/(Math.min(fg,bg)+0.05);
+    }
+    private static double luminance(int color) {
+        return 0.2126*linear(color>>>16)+0.7152*linear(color>>>8)+0.0722*linear(color);
+    }
+    private static double linear(int component) {
+        double c=(component&255)/255d;
+        return c<=0.04045?c/12.92:Math.pow((c+0.055)/1.055,2.4);
     }
     private static String read(String id,String suffix){
         var parts=id.split(":");

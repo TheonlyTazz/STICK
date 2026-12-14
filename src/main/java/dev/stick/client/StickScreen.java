@@ -5,6 +5,7 @@ import dev.stick.template.TemplateEngine.InspectedView;
 import dev.stick.template.TemplateEngine.Node;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -614,11 +615,11 @@ final class StickScreen extends Screen {
             var title=localized(box.node,"label-key",a.getOrDefault("label","Input"));
             var message=localized(box.node,"field-error-key",a.getOrDefault("field-error",""));
             var label=Component.literal(WidgetTextKeys.fieldNarration(title,message));
-            var f=old instanceof EditBox e?e:new EditBox(font,r.x+4,r.y+4,Math.max(1,r.w-8),Math.max(1,r.h-8),label);
+            var f=old instanceof StickEditBox e?e:new StickEditBox(font,r.x+4,r.y+4,Math.max(1,r.w-8),Math.max(1,r.h-8),label);
             f.setResponder(null);
             f.setRectangle(Math.max(1,r.w-8),Math.max(1,r.h-8),r.x+4,r.y+4);
             f.setMessage(label);
-            f.setHint(Component.literal(localized(box.node,"placeholder-key",a.getOrDefault("placeholder",""))));
+            f.hintText=localized(box.node,"placeholder-key",a.getOrDefault("placeholder",""));
             installHelp(f,box.node);
             f.setMaxLength(Math.max(1,Math.min(256,px(a.get("max-length"),0,96))));
             f.setBordered(false);
@@ -907,10 +908,12 @@ final class StickScreen extends Screen {
             catch(RuntimeException e) {error=compact(e);}
             finally {g.disableScissor();}
         }
-        if(controls instanceof EditBox field && field.visible) {
+        if(controls instanceof StickEditBox field && field.visible) {
             // Editable glyphs use the same live cascade as the field's frame; no geometry changes.
             field.setTextColor(c);
             field.setTextColorUneditable(c);
+            // Same cascade as the field, while Minecraft owns hint visibility, selection and IME.
+            field.updateHint(css.get("placeholder-color"));
             if (mx==INACTIVE_POINTER) field.extractWidgetRenderState(g,mx,my,dt);
             else field.extractRenderState(g,mx,my,dt);
         } else if(mx!=INACTIVE_POINTER && controls instanceof ActionButton action && action.visible && tooltipText.containsKey(action)) {
@@ -1283,6 +1286,30 @@ final class StickScreen extends Screen {
         client.setScreen(parent);
         if (modal) reactivateParent();
     }
+    private static final class StickEditBox extends EditBox {
+        private final Font fieldFont;
+        private String hintText="";
+        private String shownText,shownColor;
+        private int shownWidth=-1;
+
+        StickEditBox(Font font,int x,int y,int width,int height,Component label) {
+            super(font,x,y,width,height,label);
+            fieldFont=font;
+        }
+
+        void updateHint(String color) {
+            int width=getInnerWidth();
+            if(width==shownWidth && hintText.equals(shownText) && Objects.equals(color,shownColor)) return;
+            shownWidth=width;
+            shownText=hintText;
+            shownColor=color;
+            var hint=Component.literal(fieldFont.plainSubstrByWidth(hintText,Math.max(0,width)));
+            // Native text styles support RGB here. The stylesheet forbids translucent hint colors.
+            if(color!=null) hint.withColor(StyleSheet.argb(color)&0xffffff);
+            setHint(hint);
+        }
+    }
+
     private static final class ActionButton extends Button {
         Runnable callback=()->{};
         Consumer<MouseButtonEvent> pointer;

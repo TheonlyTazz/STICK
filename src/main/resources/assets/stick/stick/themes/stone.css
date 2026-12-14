@@ -11,7 +11,7 @@
 .stone .stone-field { gap: 3px; }
 .stone .stone-error { color: #752b24; }
 .stone text-field {
-  height: 20px; color: #ffffff; background-color: #3b3b3b; border: 1px solid #202020;
+  height: 20px; color: #ffffff; placeholder-color: #d0d0d0; background-color: #3b3b3b; border: 1px solid #202020;
 }
 .stone text-field:focus { border-color: #537846; }
 .stone text-field:invalid, .stone text-field:invalid:focus { border-color: #ac4635; }

@@ -273,6 +273,17 @@ public final class StyleChecks {
             "bounded opt-in motion supports tokens");
         reject("a { border-radius: 13px; }", "0px to 12px");
         reject("a { border-radius: 50%; }", "0px to 12px");
+        reject("text-field { placeholder-color: transparent; }", "opaque placeholder color");
+        reject("text-field { placeholder-color: rgba(200, 200, 200, 0.5); }", "opaque placeholder color");
+        var hints=StyleSheet.parse("panel { --hint: #d0d0d0; } text-field { placeholder-color: var(--hint); color: white; }"
+                + " text-field:hover { placeholder-color: #ffffff; }");
+        var parent=el("panel",null,Set.of());
+        eq(hints.resolve(List.of(parent,el("text-field",null,Set.of()))),
+                Map.of("placeholder-color","#d0d0d0","color","white"),"hint resolves a scoped token without altering field ink");
+        eq(hints.resolve(List.of(parent,new StyleSheet.Element("text-field",null,Set.of(),Set.of("hover")))),
+                Map.of("placeholder-color","#ffffff","color","white"),"live hover can override hint color only");
+        var badHint=StyleSheet.parse("text-field { --hint: transparent; placeholder-color: var(--hint); }");
+        eq(badHint.resolve(List.of(el("text-field",null,Set.of()))),Map.of(),"wrong-type token falls back to native hint");
         reject("a { font-family: Verdana; }", "namespaced Minecraft font id");
         reject("a { font-family: example:x//y; }", "namespaced Minecraft font id");
         var glass=StyleSheet.parse("a { --corner: 9px; border-radius: var(--corner); font-family: demo:noto; backdrop-color:#10102077; }");

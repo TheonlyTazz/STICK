@@ -204,3 +204,16 @@ provides an empty state without clearing the selected item. The form and
 picker have separate offline checks and reports even though editor
 autocomplete now lists both sets of names. The sample is deliberately
 limited to four curated options, not a substitute for the windowed catalogue.
+
+### Alpha.77: visible native text-field hints
+
+Twig's [isolated partials](https://twig.symfony.com/doc/3.x/functions/include_only.html)
+keep copyable field markup focused on input values and labels. STICK keeps
+hint presentation in the theme, so all plain or partial-backed native fields
+can opt in without changing bindings. Minecraft's dark gray default hint
+was hard to read on Stone's charcoal field. Stone now styles it with
+`placeholder-color`, validated against the
+[4.5:1 normal-text contrast target](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)
+on its enabled and disabled fills. This is a palette check, not an
+accessibility conformance claim for the full mod. Unstyled fields retain the
+native hint color; width clipping prevents an overlong hint spilling out.

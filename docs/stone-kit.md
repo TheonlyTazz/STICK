@@ -34,3 +34,11 @@ states. Choose a stable, unique key for every control. The bundled
 Use the default at GUI Scale 2, then check your translated captions at your
 smallest supported window. Native menu slots still require a
 `StickContainerScreen` and its normal binding validation.
+
+Empty fields use a readable muted placeholder. For your own stylesheet,
+set `placeholder-color` to an opaque color (or an opaque color token)
+independently of `color`, which controls entered text. The normal cascade
+also applies to hint color. Minecraft decides when the hint is visible:
+it disappears when the box gains focus or contains a value, and long hints
+are clipped to the usable text width. Use a real visible label for essential
+instructions rather than relying on a placeholder.
