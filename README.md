@@ -46,6 +46,31 @@ Open an independent template with a literal namespace import before markup (afte
 
 The macro gets only its arguments, not the caller's model or imports. Named arguments follow positional arguments. A declared scalar default applies only to omitted inputs, not null. The rendered output must be complete sibling widgets inside a parent widget, not loose text, an attribute value, or a filterable HTML string. Original interpolation remains escaped. Macro names are literal, libraries may have up to 32 macros and 16 imports, and imports are cyclically checked. The independent settings screen and hero share one macro library for their native actions.
 
+#### Selective imports and variadic macros
+
+Import specific exports before markup; the local alias defaults to the export's name. Multiple exports can share one directive. Aliases cannot collide with other imports in the same file. Lint checks that selected exports exist even if no call uses them.
+
+```twig
+{% from 'example:controls' import button as control, badges %}
+<panel>
+  {{ control('save', 'save', title: 'Apply settings') }}
+  {{ badges('Available', 'Copper', 'Iron', 'Gold') }}
+</panel>
+```
+
+The example library can include:
+
+```twig
+{% macro badges(title, ...labels) %}
+  <text>{{ title }}</text>
+  {% for label in labels %}
+    <text class="badge">{{ label }}</text>
+  {% endfor %}
+{% endmacro %}
+```
+
+A final `...name` captures extra positional arguments in order, as an empty list when none were supplied. It cannot have a default or be filled as a named argument. Calls still accept up to 16 total arguments; each selected name counts toward the 16-import limit. Direct calls follow the same child-content and scope rules as namespaced calls.
+
 ### Reusable components
 
 Pass named data into a reusable widget fragment with `include … with … only`. The fragment cannot read the caller’s other bindings. This follows [Twig’s explicit include scope](https://twig.symfony.com/doc/3.x/tags/include.html) without adding arbitrary template callbacks.

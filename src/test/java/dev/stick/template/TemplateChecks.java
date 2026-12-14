@@ -30,6 +30,7 @@ public final class TemplateChecks {
         importedMacros();
         declarativeComponents();
         widgetFragments();
+        selectiveAndVariadicMacros();
         declaredFragmentDefaults();
         lintFragmentInputKeys();
         optionalIncludes();
@@ -370,6 +371,68 @@ public final class TemplateChecks {
         rejects("Circular",()->engine.validate("stick:page"));
         assets.put("stick:bad","{% macro a() %}<text/>{% endmacro %}<text>Not a library</text>");
         rejects("may contain only imports and macro declarations",()->engine.validate("stick:bad"));
+    }
+
+    private static void selectiveAndVariadicMacros() {
+        var assets = new HashMap<>(Map.of(
+            "stick:labels", """
+                {% macro label(title) %}<text>{{ title }}</text>{% endmacro %}
+                {% macro badges(title = 'none', ...items) %}
+                  <text>{{ title }}: {{ items | length }}</text>
+                  {% for item in items %}
+                    <text>{{ item ?? 'null' }}</text>
+                  {% endfor %}
+                {% endmacro %}
+                """,
+            "stick:demos", """
+                {% from 'stick:labels' import badges as pills %}
+                {% macro card() %}<panel>{{ pills('colors', 'amber') }}</panel>{% endmacro %}
+                """,
+            "stick:page", """
+                {% from 'stick:labels' import label, badges as pills %}
+                {% from 'stick:demos' import card %}
+                {% import 'stick:labels' as ui %}
+                <panel>
+                  {{ label('&lt;') }}
+                  {{ pills('colors', 'blue', null, 'green') }}
+                  {{ pills(title: 'zero') }}
+                  {{ ui.badges() }}
+                  {{ card() }}
+                </panel>
+                """
+        ));
+        var engine=new TemplateEngine(assets::get);
+        engine.validate("stick:page");
+        var children=engine.render("stick:page",Map.of()).children();
+        equal(List.of("&lt;","colors: 3","blue","null","green","zero: 0","none: 0"),
+            children.subList(0,7).stream().map(Node::text).toList());
+        equal(List.of("colors: 1","amber"),children.getLast().children().stream().map(Node::text).toList());
+        assets.put("stick:bad","{% from 'stick:labels' import absent %}<panel/>");
+        rejects("not exported",()->engine.validate("stick:bad"));
+        assets.put("stick:bad","{% from 'stick:labels' import label as item, badges as item %}<panel/>");
+        rejects("Duplicate macro import",()->engine.validate("stick:bad"));
+        assets.put("stick:bad","{% import 'stick:labels' as item %}{% from 'stick:labels' import label as item %}<panel/>");
+        rejects("Duplicate macro import",()->engine.validate("stick:bad"));
+        assets.put("stick:bad","{% from 'stick:labels' import label as parent %}<panel/>");
+        rejects("Reserved direct macro alias",()->engine.validate("stick:bad"));
+        assets.put("stick:bad","<panel>{% from 'stick:labels' import label %}</panel>");
+        rejects("before markup",()->engine.validate("stick:bad"));
+        assets.put("stick:bad","{% from 'stick:labels' import badges as pills %}<panel>{% if false %}{{ pills(items: []) }}{% endif %}</panel>");
+        rejects("Unknown macro argument 'items'",()->engine.validate("stick:bad"));
+        assets.put("stick:bad","{% from 'stick:labels' import badges as pills %}<panel>{{ pills("
+            + String.join(",",java.util.Collections.nCopies(17,"'x'")) + ") }}</panel>");
+        rejects("at most 16 arguments",()->engine.validate("stick:bad"));
+        assets.put("stick:bad","{% macro badges(...items, more) %}<text/>{% endmacro %}");
+        rejects("must be last",()->engine.validate("stick:bad"));
+        assets.put("stick:bad","{% macro badges(...items = null) %}<text/>{% endmacro %}");
+        rejects("cannot have a default",()->engine.validate("stick:bad"));
+        assets.put("stick:bad","{% macro badges(items, ...items) %}<text/>{% endmacro %}");
+        rejects("Duplicate macro parameter",()->engine.validate("stick:bad"));
+        assets.put("stick:bad","{% from 'stick:labels' import label %}<panel title=\"{{ label('x') }}\" />");
+        rejects("rendered markup",()->engine.render("stick:bad",Map.of()));
+        assets.put("stick:bad","{% from 'stick:demos' import card %}{% macro label(title) %}<text/>{% endmacro %}");
+        assets.put("stick:demos","{% from 'stick:bad' import label %}{% macro card() %}<text/>{% endmacro %}");
+        rejects("Circular",()->engine.validate("stick:bad"));
     }
 
     private static void expressions() {

@@ -58,6 +58,9 @@ public final class TemplateEngine {
     private static final Set<String> FORWARDABLE = Set.of("class", "help", "help-key", "narration", "narration-key");
     private static final String MOUNT_WRAPPER = "_stick_mount";
     private static final String COMPONENT_WRAPPER = "_stick_component";
+    private static final Pattern MACRO_FROM = Pattern.compile("(['\"])([^'\"]+)\\1\\s+import\\s+(.+)", Pattern.DOTALL);
+    private static final Pattern MACRO_SELECTION = Pattern.compile("(" + NAME.pattern() + ")(?:\\s+as\\s+(" + NAME.pattern() + "))?");
+    private static final Pattern DIRECT_MACRO_CALL = Pattern.compile("(" + NAME.pattern() + ")\\s*\\((.*)\\)", Pattern.DOTALL);
     private static final String MACRO_WRAPPER = "_stick_macro";
     private static final Pattern RESOURCE_ARG = Pattern.compile("(['\"])([^'\"]+)\\1(?:\\s+with\\s+(.+))?", Pattern.DOTALL);
 
@@ -249,7 +252,9 @@ public final class TemplateEngine {
                 depth=validateChain(doc.parent,stack,validated,new Location(doc.id,1,1),false);
             }
             for(var imported:doc.imports.values()) {
-                requireMacroLibrary(imported.id,imported.loc);
+                var library=requireMacroLibrary(imported.id,imported.loc);
+                if(imported.exported!=null && !library.macros.containsKey(imported.exported))
+                    throw imported.loc.fail("Macro '" + imported.exported + "' is not exported by " + imported.id);
                 depth=Math.max(depth,validateChain(imported.id,stack,validated,imported.loc,false));
             }
             for (var trait : doc.traits) {
@@ -379,7 +384,7 @@ public final class TemplateEngine {
         var params=macro.inputs.parameters;
         var positional=call.args.positional;
         var named=call.args.named;
-        if(positional.size()>params.size()) throw call.loc.fail("Too many positional arguments for macro '" + call.name + "'");
+        if(macro.variadic==null && positional.size()>params.size()) throw call.loc.fail("Too many positional arguments for macro '" + call.name + "'");
         for(String name:named.keySet()) if(!macro.inputs.allowed.contains(name))
             throw call.loc.fail("Unknown macro argument '" + name + "'");
         var bound=scope==null ? null : new LinkedHashMap<String,Object>();
@@ -393,10 +398,14 @@ public final class TemplateEngine {
         }
         if(scope==null)return null;
         // Evaluate provided arguments in the caller's written order and only after checking all names.
+        var rest=macro.variadic==null ? null : new ArrayList<Object>(Math.max(0,positional.size()-params.size()));
         for(int i=0;i<positional.size();i++) {
             scope.context.step(call.loc);
-            bound.put(params.get(i).name,positional.get(i).evaluate(scope));
+            var value=positional.get(i).evaluate(scope);
+            if(i<params.size()) bound.put(params.get(i).name,value);
+            else rest.add(value);
         }
+        if(rest!=null) bound.put(macro.variadic,Collections.unmodifiableList(rest));
         for(var e:named.entrySet()) {
             scope.context.step(call.loc);
             bound.put(e.getKey(),e.getValue().evaluate(scope));
@@ -456,8 +465,9 @@ public final class TemplateEngine {
     private record ComponentBinding(Location loc, String id) {}
     private record ComponentCall(Location loc, String name, Expression choice, Map<String,Expression> props,
                                  Map<String,Expression> attrs, Map<String,ComponentBinding> bindings) implements Chunk {}
-    private record MacroImport(Location loc, String id) {}
-    private record Macro(Inputs inputs, List<Chunk> body) {}
+    private record MacroImport(Location loc, String id, String exported) {}
+    private record Macro(Inputs inputs, String variadic, List<Chunk> body) {}
+    private record MacroSignature(Inputs inputs,String variadic) {}
     private record MacroArgs(List<Expression> positional, Map<String,Expression> named) {}
     private record Input(String name, Object fallback) {}
     private record Inputs(Location loc, List<Input> parameters, Set<String> allowed, boolean requiresMap) {}
@@ -1284,10 +1294,17 @@ public final class TemplateEngine {
                             var match=MACRO_CALL.matcher(t.value);
                             if(match.matches()) {
                                 var imported=imports.get(match.group(1));
-                                if(imported==null) throw t.loc.fail("Unknown macro import '" + match.group(1) + "'");
+                                if(imported==null || imported.exported!=null) throw t.loc.fail("Unknown macro import '" + match.group(1) + "'");
                                 var loc=advanceSource(t.valueLoc,t.value,0,match.start(3));
                                 body.add(new MacroCall(t.loc,imported.id,match.group(2),new ExpressionParser(match.group(3),loc).macroArgs()));
-                            } else body.add(new Value(t.loc, expression(t.value, t.valueLoc)));
+                            } else {
+                                var direct=DIRECT_MACRO_CALL.matcher(t.value);
+                                var imported=direct.matches()?imports.get(direct.group(1)):null;
+                                if(imported!=null && imported.exported!=null) {
+                                    var loc=advanceSource(t.valueLoc,t.value,0,direct.start(2));
+                                    body.add(new MacroCall(t.loc,imported.id,imported.exported,new ExpressionParser(direct.group(2),loc).macroArgs()));
+                                } else body.add(new Value(t.loc, expression(t.value, t.valueLoc)));
+                            }
                         }
                     }
                     case TAG -> {
@@ -1303,9 +1320,22 @@ public final class TemplateEngine {
                                 Matcher m=MACRO_IMPORT.matcher(args);
                                 if(depth!=0 || !onlyWhitespace(body) || !m.matches())
                                     throw t.loc.fail("Expected: top-level import 'namespace:path' as alias before markup");
-                                if(imports.size()>=16) throw t.loc.fail("A template supports at most 16 imports");
-                                if(imports.putIfAbsent(m.group(3),new MacroImport(t.loc,resource(m.group(2),t.loc)))!=null)
-                                    throw t.loc.fail("Duplicate macro import '" + m.group(3) + "'");
+                                addMacroImport(m.group(3),new MacroImport(t.loc,resource(m.group(2),t.loc),null));
+                            }
+                            case "from" -> {
+                                var m=MACRO_FROM.matcher(args);
+                                if(depth!=0 || !onlyWhitespace(body) || !m.matches())
+                                    throw t.loc.fail("Expected: top-level from 'namespace:path' import name [as alias], ... before markup");
+                                var target=resource(m.group(2),t.loc);
+                                for(var item:m.group(3).split(",",17)) {
+                                    var selection=MACRO_SELECTION.matcher(item.strip());
+                                    if(!selection.matches()) throw t.loc.fail("Expected a macro name [as alias] in selective import");
+                                    String exported=selection.group(1);
+                                    String alias=selection.group(2)==null?exported:selection.group(2);
+                                    if(RESERVED_BINDINGS.contains(alias) || alias.equals("parent"))
+                                        throw t.loc.fail("Reserved direct macro alias '" + alias + "'");
+                                    addMacroImport(alias,new MacroImport(t.loc,target,exported));
+                                }
                             }
                             case "use" -> {
                                 var match=RESOURCE_ARG.matcher(args);
@@ -1335,12 +1365,12 @@ public final class TemplateEngine {
                                 if(depth!=0 || parent!=null || inputs!=null || !onlyWhitespace(body) || !m.matches())
                                     throw t.loc.fail("Expected: top-level macro name(arguments) in a macro library");
                                 if(macros.size()>=32) throw t.loc.fail("A library supports at most 32 macros");
-                                var signature=new ExpressionParser(m.group(2),t.argumentLoc(m.start(2))).inputContract(t.loc);
+                                var signature=new ExpressionParser(m.group(2),t.argumentLoc(m.start(2))).macroSignature(t.loc);
                                 List<Chunk> inner;
                                 insideMacro=true;
                                 try {inner=sequence(depth+1);} finally {insideMacro=false;}
                                 closer("endmacro",t.loc);
-                                if(macros.putIfAbsent(m.group(1),new Macro(signature,inner))!=null)
+                                if(macros.putIfAbsent(m.group(1),new Macro(signature.inputs,signature.variadic,inner))!=null)
                                     throw t.loc.fail("Duplicate macro '" + m.group(1) + "'");
                             }
                             case "if" -> body.add(branch(t, depth + 1));
@@ -1479,6 +1509,12 @@ public final class TemplateEngine {
             }
             return new ComponentCall(t.loc,dynamic?null:name,choice,Collections.unmodifiableMap(props),
                 Collections.unmodifiableMap(attrs),Map.copyOf(components));
+        }
+
+        private void addMacroImport(String alias,MacroImport macroImport) {
+            if(imports.size()>=16) throw macroImport.loc.fail("A template supports at most 16 imports");
+            if(imports.putIfAbsent(alias,macroImport)!=null)
+                throw macroImport.loc.fail("Duplicate macro import '" + alias + "'");
         }
 
         private static boolean onlyWhitespace(List<Chunk> body) {
@@ -1724,17 +1760,34 @@ public final class TemplateEngine {
         }
 
         Inputs inputContract(Location directive) {
-            if (head().kind == ExprKind.END) return new Inputs(directive,List.of(),Set.of(),false);
+            return signature(directive,false).inputs;
+        }
+
+        MacroSignature macroSignature(Location directive) {
+            return signature(directive,true);
+        }
+
+        private MacroSignature signature(Location directive,boolean macro) {
             var parameters = new ArrayList<Input>();
             var names = new java.util.LinkedHashSet<String>();
+            String kind=macro?"Macro parameter":"Fragment input";
             boolean requiresMap = false;
-            do {
+            String variadic=null;
+            while(head().kind != ExprKind.END) {
+                boolean rest=macro && accept("...");
                 ExprToken name = head();
                 if (name.kind != ExprKind.WORD || RESERVED_BINDINGS.contains(name.text))
-                    throw error(name.offset,"'inputs' expects comma-separated, non-reserved names");
+                    throw error(name.offset,kind + " must be a non-reserved name");
                 index++;
-                if (!names.add(name.text)) throw error(name.offset,"Duplicate fragment input '" + name.text + "'");
-                if (names.size() > 16) throw error(name.offset,"'inputs' supports at most 16 names");
+                if (!names.add(name.text))
+                    throw error(name.offset,"Duplicate " + kind.toLowerCase(Locale.ROOT) + " '" + name.text + "'");
+                if (names.size() > 16) throw error(name.offset,kind + " list supports at most 16 names");
+                if(rest) {
+                    if(head().kind!=ExprKind.END)
+                        throw error(head().offset,"Variadic macro parameter must be last and cannot have a default");
+                    variadic=name.text;
+                    break;
+                }
                 Object fallback = Missing.VALUE;
                 if (accept("=")) {
                     ExprToken literal = head();
@@ -1744,17 +1797,19 @@ public final class TemplateEngine {
                             case "true" -> true;
                             case "false" -> false;
                             case "null", "none" -> null;
-                            default -> throw error(literal.offset,"Fragment input defaults must be scalar literals");
+                            default -> throw error(literal.offset,kind + " defaults must be scalar literals");
                         };
-                        default -> throw error(literal.offset,"Fragment input defaults must be scalar literals");
+                        default -> throw error(literal.offset,kind + " defaults must be scalar literals");
                     };
                     index++;
                 } else requiresMap = true;
                 parameters.add(new Input(name.text,fallback));
                 if (head().kind == ExprKind.END) break;
                 need(",");
-            } while (true);
-            return new Inputs(directive,List.copyOf(parameters),Set.copyOf(names),requiresMap);
+                if(head().kind==ExprKind.END) throw error(head().offset,kind + " must follow ','");
+            }
+            if(variadic!=null) names.remove(variadic);
+            return new MacroSignature(new Inputs(directive,List.copyOf(parameters),Set.copyOf(names),requiresMap),variadic);
         }
 
         MacroArgs macroArgs() {
@@ -2176,6 +2231,9 @@ public final class TemplateEngine {
                     String name = text.substring(start, i);
                     if (name.length() > 64) throw error(start, "Expression name is too long");
                     out.add(new ExprToken(ExprKind.WORD, name, null, start));
+                } else if (text.startsWith("...", start)) {
+                    i = start + 3;
+                    out.add(new ExprToken(ExprKind.SYMBOL, "...", null, start));
                 } else if (ch == '?' && i < text.length() && text.charAt(i) == '?') {
                     i++;
                     out.add(new ExprToken(ExprKind.SYMBOL, "??", null, start));
