@@ -56,6 +56,13 @@ as an optional completion source, plus an editor-neutral JSON diagnostics
 report. This is completion data, not a syntax extension or an IDE plugin:
 Gradle reports failures; VS Code suggests names in attribute values.
 
+For `range-field`, each sample also checks the rendered bounds, step, value
+format, label, and unit using the same numeric rules as Minecraft. An invalid
+sample names the failing attribute and points to the widget or component call
+site. It reports the rule without echoing the rendered values. Out-of-bounds or
+off-grid numbers still clamp or snap at runtime. Cover conditional ranges and
+alternate units with separate named samples; an unrendered path is not checked.
+
 ## Preview the same cases inside Minecraft
 
 The standalone starter's `./gradlew runClient` runs a separate NeoForge

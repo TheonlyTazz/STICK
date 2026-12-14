@@ -1,5 +1,7 @@
 package dev.stick.client;
 
+import dev.stick.validation.RangeSpec;
+
 import dev.stick.style.StyleSheet;
 import dev.stick.template.TemplateEngine.InspectedView;
 import dev.stick.template.TemplateEngine.Node;
@@ -304,12 +306,7 @@ final class StickScreen extends Screen {
             throw new IllegalArgumentException("Invalid or duplicate widget key: "+key);
         if (node.tag().equals("text-field") || node.tag().equals("range-field"))
             WidgetDiagnostics.require(node,"model",controller.inputs().keySet(),"Controller.inputs");
-        if (node.tag().equals("range-field")) {
-            RangeSpec.read(a);
-            var label = a.get("label");
-            if (label == null || label.isBlank() || label.length() > 1024)
-                throw new IllegalArgumentException("range-field requires a readable label");
-        }
+        if (node.tag().equals("range-field")) RangeSpec.read(a);
         if(a.containsKey("submit") && (!node.tag().equals("text-field")
                 || a.get("submit").isBlank() || a.get("submit").length()>160))
             throw new IllegalArgumentException("'submit' on a text field must be an explicit button key");

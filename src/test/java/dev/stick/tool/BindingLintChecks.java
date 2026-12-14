@@ -68,8 +68,62 @@ public final class BindingLintChecks {
             BindingLint.check(templates,"spec:home",schema,List.of(base,base));
             throw new AssertionError("duplicate samples accepted");
         } catch(IllegalArgumentException ex) {check(ex.getMessage().contains("Duplicate"));}
+        rangeContracts();
         System.out.println("STICK binding check: "+checks+" checks passed");
     }
+    private static void rangeContracts() {
+        var templates = new TemplateEngine(id -> switch (id) {
+            case "spec:settings" -> """
+                {% component 'spec:slider' as c %}
+                <panel>
+                  <stick:c :first="first" :last="last" :ticks="ticks" :current="current"
+                           :caption="caption" :unit="unit" />
+                </panel>
+                """;
+            case "spec:slider" -> """
+                {% inputs first, last, ticks, current, caption, unit %}
+                <range-field key="timeout" model="timeout" min="{{ first }}" max="{{ last }}"
+                    step="{{ ticks }}" value="{{ current }}" label="{{ caption }}" suffix="{{ unit }}" />
+                """;
+            default -> null;
+        });
+        var schema = new BindingLint.Bindings(Set.of(), Set.of("timeout"), Set.of(), Set.of());
+        var samples = List.of(
+            range("valid", "5", "300", "1", "25", "Timeout", "s"),
+            range("off-grid-is-allowed", "5", "300", "1", "25.5", "Timeout", "s"),
+            range("clamping-is-allowed", "5", "300", "1", "400", "Timeout", "s"),
+            range("fractional", "0.1", "4", "0.1", "1.1", "Pan speed", "x"),
+            range("private-value", "5", "300", "1", "PRIVATE_MODEL_VALUE", "Timeout", "s"),
+            range("equal-endpoints", "5", "5", "1", "5", "Timeout", "s"),
+            range("bad-min", "?", "300", "1", "25", "Timeout", "s"),
+            range("zero-step", "5", "300", "0", "25", "Timeout", "s"),
+            range("partial-step", "5", "300", "2", "25", "Timeout", "s"),
+            range("too-many-steps", "0", "10001", "1", "25", "Timeout", "s"),
+            range("blank-label", "5", "300", "1", "25", " ", "s"),
+            range("long-unit", "5", "300", "1", "25", "Timeout", "SENSITIVE_UNIT_VALUE")
+        );
+        var report = BindingLint.check(templates,"spec:settings",schema,samples);
+        check(!report.ok() && !report.truncated());
+        check(report.problems().stream().map(BindingLint.Problem::sample).toList().equals(
+            samples.subList(4, samples.size()).stream().map(BindingLint.Sample::name).toList()));
+        check(report.problems().stream().map(BindingLint.Problem::attribute).toList().equals(
+            List.of("value","max","min","step","step","step","label","suffix")));
+        for (var problem : report.problems()) {
+            check("timeout".equals(problem.widgetKey()) && problem.suggestion()==null);
+            check(problem.source().equals(new TemplateEngine.SourceLocation("spec:settings",3,3)));
+            check(problem.definition().equals(new TemplateEngine.SourceLocation("spec:slider",2,1)));
+        }
+        var reportBytes=new ByteArrayOutputStream();
+        report.writeJson(new PrintStream(reportBytes,false,StandardCharsets.UTF_8));
+        String json=reportBytes.toString(StandardCharsets.UTF_8);
+        check(!json.contains("PRIVATE_MODEL_VALUE") && !json.contains("SENSITIVE_UNIT_VALUE"));
+        check(json.contains("\"attribute\":\"step\"") && json.contains("\"attribute\":\"label\""));
+    }
+
+    private static BindingLint.Sample range(String name,String min,String max,String step,String value,String label,String unit) {
+        return new BindingLint.Sample(name,Map.of("first",min,"last",max,"ticks",step,"current",value,"caption",label,"unit",unit));
+    }
+
     private static void check(boolean value) {
         if(!value) throw new AssertionError("failed binding assertion "+(checks+1));
         checks++;

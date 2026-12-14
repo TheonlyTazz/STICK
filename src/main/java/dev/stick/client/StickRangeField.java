@@ -1,5 +1,7 @@
 package dev.stick.client;
 
+import dev.stick.validation.RangeSpec;
+
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;

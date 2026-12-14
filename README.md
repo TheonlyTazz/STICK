@@ -227,7 +227,9 @@ step. Keep drafts and Apply/Cancel in Java; rendering never writes model values.
 A model value outside the range is visually clamped, and a value between grid
 points is displayed at the nearest step. Plain decimal bounds and steps support
 up to six fractional digits; the range must contain 1–10,000 whole steps.
-`label-key`, `help`, `help-key` and `disabled` work as with other controls.
+`label-key`, `help`, `help-key` and `disabled` work as with other controls. Run the
+controller's [binding checks](docs/authoring-diagnostics.md) with representative
+values to catch invalid range declarations before launching Minecraft.
 
 Use `/stick range` to try integer delay, fractional pan speed, and separate draft
 and applied values. It changes only an in-memory demo value. As with other

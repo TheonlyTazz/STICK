@@ -1,5 +1,7 @@
 package dev.stick.tool;
 
+import dev.stick.validation.RangeSpec;
+
 import dev.stick.template.TemplateEngine;
 import dev.stick.template.TemplateEngine.Node;
 import dev.stick.template.TemplateEngine.SourceLocation;
@@ -126,7 +128,17 @@ public final class BindingLint {
         if(issues.size()>=MAX_PROBLEMS) return false;
         switch(node.tag()) {
             case "button" -> checkName(view,node,bindings,sample,issues,Kind.ACTION);
-            case "text-field", "range-field" -> checkName(view,node,bindings,sample,issues,Kind.INPUT);
+            case "text-field" -> checkName(view,node,bindings,sample,issues,Kind.INPUT);
+            case "range-field" -> {
+                checkName(view,node,bindings,sample,issues,Kind.INPUT);
+                if (issues.size()<MAX_PROBLEMS) {
+                    try {
+                        RangeSpec.read(node.attrs());
+                    } catch (RangeSpec.Invalid error) {
+                        reportProblem(view,node,sample,issues,error.attribute(),error.getMessage(),null);
+                    }
+                }
+            }
             case "menu-slot" -> checkName(view,node,bindings,sample,issues,Kind.SLOT);
             case "widget" -> {
                 checkName(view,node,bindings,sample,issues,Kind.WIDGET);
@@ -148,10 +160,15 @@ public final class BindingLint {
         String msg=found==null || found.isBlank()?"Missing '"+kind.attribute+"'"
             :checked==null?"Invalid or unregistered '"+kind.attribute+"'"
             :"Unknown "+kind.attribute+" '"+checked+"'";
+        reportProblem(view,node,sample,issues,kind.attribute,msg,checked==null?null:nearest(checked,allowed));
+    }
+
+    private static void reportProblem(TemplateEngine.InspectedView view,Node node,String sample,List<Problem> issues,
+                                      String attribute,String message,String suggestion) {
         var def=view.sourceOf(node);
         var invocation=view.invocationOf(node);
-        issues.add(new Problem(sample,kind.attribute,safe(node.attrs().get("key")),msg,
-            checked==null?null:nearest(checked,allowed),invocation==null?def:invocation,invocation==null?null:def));
+        issues.add(new Problem(sample,attribute,safe(node.attrs().get("key")),message,suggestion,
+            invocation==null?def:invocation,invocation==null?null:def));
     }
 
     /** Short, unique correction only; never guess between equally plausible Java names. */

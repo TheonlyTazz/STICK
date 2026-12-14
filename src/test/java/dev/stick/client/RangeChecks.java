@@ -1,6 +1,7 @@
 package dev.stick.client;
 
 import dev.stick.template.TemplateEngine;
+import dev.stick.validation.RangeSpec;
 import dev.stick.tool.BindingLint;
 import java.math.BigDecimal;
 import java.util.List;
@@ -50,7 +51,7 @@ public final class RangeChecks {
         rejects(() -> RangeSpec.read(Map.of("min","0","max","1","value","0","suffix","bad\n")));
         WidgetTextKeys.validate("range-field", Map.of("label","Speed","label-key","demo.speed",
                 "help","Adjust speed","help-key","demo.adjust"), "", false);
-        var report = BindingLint.check(new TemplateEngine(id -> "<panel><range-field key=\"speed\" model=\"speeed\" /></panel>"),
+        var report = BindingLint.check(new TemplateEngine(id -> "<panel><range-field key=\"speed\" model=\"speeed\" min=\"0\" max=\"4\" value=\"1\" label=\"Speed\" /></panel>"),
                 "stick:range", new BindingLint.Bindings(Set.of(),Set.of("speed"),Set.of(),Set.of()),
                 List.of(new BindingLint.Sample("default",Map.of())));
         eq(1, report.problems().size());
@@ -60,7 +61,7 @@ public final class RangeChecks {
     }
 
     private static RangeSpec spec(String min,String max,String step,String value) {
-        return RangeSpec.read(Map.of("min",min,"max",max,"step",step,"value",value));
+        return RangeSpec.read(Map.of("min",min,"max",max,"step",step,"value",value,"label","Amount"));
     }
 
     private static void eq(Object expected,Object actual) {
