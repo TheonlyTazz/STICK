@@ -9,8 +9,8 @@
   --tile: #293858d8;
   --input: #11182bd9;
   width: 376px;
-  padding: 14px;
-  gap: 9px;
+  padding: 11px;
+  gap: 7px;
   border: 1px solid #aebfe68a;
   border-radius: 12px;
   background-color: var(--paper);
@@ -24,11 +24,11 @@
 .intro { width: 71%; gap: 4px; }
 .badge { width: 25%; padding: 6px 6px 6px 8px; background-color: #584b856f; border: 1px solid #b1a3e48c; border-radius: 8px; }
 .workspace { gap: 8px; }
-.form { width: 63%; padding: 9px; gap: 7px; background-color: #202b42cd; border-width: 1px; border-color: var(--edge); border-radius: 9px; }
+.form { width: 63%; padding: 7px; gap: 5px; background-color: #202b42cd; border-width: 1px; border-color: var(--edge); border-radius: 9px; }
 .side { width: 35%; gap: 7px; }
 .preview, .hint { padding: 9px; gap: 5px; background-color: var(--tile); border-width: 1px; border-color: var(--edge); border-radius: 9px; }
 .glass .preset { font-family: stickfixture:title; font-size: 16px; }
-.field { gap: 4px; }
+.field { gap: 3px; }
 .input { height: 21px; color: var(--ink); background-color: var(--input); border-width: 1px; border-color: var(--edge); border-radius: 6px; }
 .input:focus { border-color: var(--accent); }
 text-field:invalid, text-field:invalid:focus { border-color: var(--danger); }

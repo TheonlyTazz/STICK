@@ -1,9 +1,9 @@
-{% inputs field, caption, value, limit, error, errorKey = null %}
+{% inputs field, caption, value, limit, error, errorKey = null, reserve = 2 %}
 <column class="field" key="{{ 'context-' ~ field }}">
   <text class="field-label">{{ caption }}</text>
   <text-field class="input" key="{{ field }}" model="{{ field }}" label="{{ caption }}" value="{{ value }}"
     max-length="{{ limit }}" submit="save-settings" field-error="{{ error }}"
     {% if error and errorKey %}field-error-key="{{ errorKey }}"{% endif %} />
-  <text class="error" wrap="true" max-lines="2" reserve-lines="2"
+  <text class="error" wrap="true" max-lines="2" reserve-lines="{{ reserve }}"
     {% if error and errorKey %}text-key="{{ errorKey }}"{% endif %}>{{ error }}</text>
 </column>

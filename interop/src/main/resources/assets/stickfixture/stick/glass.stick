@@ -9,8 +9,8 @@
   <row class="workspace">
     <column class="form">
       <text class="section-title">Edit signal</text>
-      {% include "stickfixture:settings-field" with {field: 'name', caption: 'Signal name', value: name, limit: 20, error: nameError} %}
-      {% include "stickfixture:settings-field" with {field: 'range', caption: 'Range (blocks)', value: range, limit: 2, error: rangeError, errorKey: 'stickfixture.settings.range_error'} %}
+      {% include "stickfixture:settings-field" with {field: 'name', caption: 'Signal name', value: name, limit: 20, reserve: 1, error: nameError} %}
+      {% include "stickfixture:settings-field" with {field: 'range', caption: 'Range (blocks)', value: range, limit: 2, reserve: 1, error: rangeError, errorKey: 'stickfixture.settings.range_error'} %}
     </column>
     <column class="side">
       <column class="preview">
