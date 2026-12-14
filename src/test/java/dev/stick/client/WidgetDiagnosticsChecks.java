@@ -30,7 +30,8 @@ public final class WidgetDiagnosticsChecks {
             "spec:home <widget>: Invalid or unregistered 'type'. Use a name registered in Controller.customWidgets."))
             throw new AssertionError(rejected);
         componentUseAndDefinition();
-        System.out.println("Widget diagnostics: component call site, definition, fallback, and redaction passed");
+        menuGeometry();
+        System.out.println("Widget diagnostics: component and menu geometry locations, fallback, and redaction passed");
     }
     private static void componentUseAndDefinition() {
         var templates=new TemplateEngine(id->switch(id) {
@@ -57,6 +58,26 @@ public final class WidgetDiagnosticsChecks {
         var untraced=WidgetDiagnostics.at("spec:home",button,null,null,bad);
         if(!untraced.getMessage().startsWith("spec:home <button>") || untraced.getMessage().contains("spec:shared"))
             throw new AssertionError(untraced);
+    }
+    private static void menuGeometry() {
+        var templates=new TemplateEngine(id->switch(id) {
+            case "spec:home" -> "<panel>{% include 'spec:inventory' only %}\n"
+                +"    <button key='apply' action='apply'>Private draft</button></panel>";
+            case "spec:inventory" -> "\r\n  <menu-slot key='input' bind='tray.input'/>";
+            default -> null;
+        });
+        var inspected=templates.renderInspected("spec:home",Map.of(),dev.stick.template.TemplateExtensions.none());
+        var slot=inspected.root().children().getFirst();
+        var button=inspected.root().children().getLast();
+        var overlap=new MenuPlacements.InvalidSocket(MenuPlacements.Problem.CONTROL_OVERLAP,0,0,"Menu slot overlaps an input control.");
+        var error=WidgetDiagnostics.menuGeometry("spec:home",slot,button,inspected,overlap);
+        if(!error.getMessage().equals("spec:inventory:2:3 <menu-slot> [input] (tray.input)\n"
+            +"Menu slot overlaps an input control.\nConflicts with: spec:home:2:5 <button> [apply]")
+            || error.getCause()!=overlap) throw new AssertionError(error);
+        var clipped=new MenuPlacements.InvalidSocket(MenuPlacements.Problem.CLIPPED,0,-1,"Menu slot is clipped.");
+        var fallback=WidgetDiagnostics.menuGeometry("spec:home",slot,null,null,clipped);
+        if(!fallback.getMessage().equals("spec:home <menu-slot> [input] (tray.input)\nMenu slot is clipped."))
+            throw new AssertionError(fallback);
     }
     private static IllegalArgumentException expect(Runnable run) {
         try { run.run(); }

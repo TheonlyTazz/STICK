@@ -347,11 +347,22 @@ final class StickScreen extends Screen {
         }
         Map<String,MenuPlacements.Point> nativeLayout=null;
         if(menuHost!=null) {
-            var sockets=new ArrayList<MenuPlacements.Socket>();
-            var controls=new ArrayList<MenuPlacements.Area>();
+            var sockets=new ArrayList<Box>();
+            var controls=new ArrayList<Box>();
             collectMenuGeometry(layout,sockets,controls);
-            var r=layout.bounds;
-            nativeLayout=MenuPlacements.prepare(menuHost.slotNames(),new MenuPlacements.Area(r.x,r.y,r.w,r.h),sockets,controls);
+            try {
+                nativeLayout=MenuPlacements.prepare(menuHost.slotNames(),menuArea(layout),
+                    sockets.stream().map(box->new MenuPlacements.Socket(box.node.attrs().get("bind"),menuArea(box))).toList(),
+                    controls.stream().map(StickScreen::menuArea).toList());
+            } catch(MenuPlacements.InvalidSocket failure) {
+                var socket=sockets.get(failure.socketIndex).node;
+                Node related=switch(failure.problem) {
+                    case SLOT_OVERLAP -> sockets.get(failure.relatedIndex).node;
+                    case CONTROL_OVERLAP -> controls.get(failure.relatedIndex).node;
+                    default -> null;
+                };
+                throw WidgetDiagnostics.menuGeometry(definition.template(),socket,related,traced,failure);
+            }
         }
         layoutLanguage=Language.getInstance();
         scrollWindows=Map.copyOf(windows);
@@ -380,15 +391,17 @@ final class StickScreen extends Screen {
         if(nativeLayout!=null) menuHost.commitPlacements(nativeLayout);
     }
 
-    private static void collectMenuGeometry(Box box,List<MenuPlacements.Socket> sockets,
-                                            List<MenuPlacements.Area> controls) {
+    private static MenuPlacements.Area menuArea(Box box) {
         var r=box.bounds;
-        var area=new MenuPlacements.Area(r.x,r.y,r.w,r.h);
+        return new MenuPlacements.Area(r.x,r.y,r.w,r.h);
+    }
+
+    private static void collectMenuGeometry(Box box,List<Box> sockets,List<Box> controls) {
         String tag=box.node.tag();
         if(tag.equals("menu-slot")) {
-            sockets.add(new MenuPlacements.Socket(box.node.attrs().get("bind"),area));
+            sockets.add(box);
         } else if(tag.equals("text-field") || tag.equals("range-field") || tag.equals("button") || tag.equals("widget") && box.node.attrs().containsKey("action")) {
-            controls.add(area);
+            controls.add(box);
         }
         for(var child:box.children) collectMenuGeometry(child,sockets,controls);
     }
@@ -739,6 +752,7 @@ final class StickScreen extends Screen {
     }
     private static String compact(Throwable error) {
         if(error instanceof WidgetDiagnostics.ComponentBindingError binding) return binding.banner();
+        if(error instanceof WidgetDiagnostics.MenuGeometryError geometry) return geometry.getMessage();
         String s=Objects.toString(error.getMessage(),error.getClass().getSimpleName()).replaceAll("[\\r\\n]+"," ");
         return s.substring(0,Math.min(s.length(),260));
     }

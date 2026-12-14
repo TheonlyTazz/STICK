@@ -16,26 +16,53 @@ final class MenuPlacements {
     }
     record Socket(String name, Area box) {}
     record Point(int x,int y) {}
+    enum Problem { UNBOUND, REPEATED, TOO_SMALL, CLIPPED, SLOT_OVERLAP, CONTROL_OVERLAP }
+
+    static final class InvalidSocket extends IllegalArgumentException {
+        final Problem problem;
+        final int socketIndex, relatedIndex;
+        InvalidSocket(Problem problem, int socketIndex, int relatedIndex, String message) {
+            super(message);
+            this.problem=problem;
+            this.socketIndex=socketIndex;
+            this.relatedIndex=relatedIndex;
+        }
+    }
+
     private MenuPlacements() {}
 
     static Map<String,Point> prepare(Set<String> expected, Area panel, List<Socket> sockets, List<Area> controls) {
         var points = new LinkedHashMap<String,Point>();
         var footprint = new ArrayList<Area>();
-        for (var socket : sockets) {
-            if (!expected.contains(socket.name)) throw new IllegalArgumentException("Unbound menu slot: "+socket.name);
-            if (points.containsKey(socket.name)) throw new IllegalArgumentException("Repeated menu slot: "+socket.name);
+        for (int i=0;i<sockets.size();i++) {
+            var socket=sockets.get(i);
+            if (!expected.contains(socket.name))
+                throw new InvalidSocket(Problem.UNBOUND,i,-1,"Unbound menu slot: "+socket.name);
+            if (points.containsKey(socket.name))
+                throw new InvalidSocket(Problem.REPEATED,i,-1,"Repeated menu slot: "+socket.name);
             var box=socket.box;
             if (box.width<SOCKET || box.height<SOCKET)
-                throw new IllegalArgumentException("Menu slot needs at least 18x18 GUI pixels: "+socket.name);
+                throw new InvalidSocket(Problem.TOO_SMALL,i,-1,
+                    "Menu slot needs at least 18x18 GUI pixels; got "+box.width+"x"+box.height+".");
             var inside=new Area(box.x+(box.width-SOCKET)/2,box.y+(box.height-SOCKET)/2,SOCKET,SOCKET);
-            if (!panel.covers(inside)) throw new IllegalArgumentException("Menu slot is clipped: "+socket.name);
-            if (footprint.stream().anyMatch(inside::overlaps) || controls.stream().anyMatch(inside::overlaps))
-                throw new IllegalArgumentException("Menu slot overlaps another input: "+socket.name);
+            if (!panel.covers(inside))
+                throw new InvalidSocket(Problem.CLIPPED,i,-1,"Menu slot is clipped. Move it inside the menu panel.");
+            int blocked=firstOverlap(inside,footprint);
+            if (blocked>=0)
+                throw new InvalidSocket(Problem.SLOT_OVERLAP,i,blocked,"Menu slot overlaps another slot.");
+            blocked=firstOverlap(inside,controls);
+            if (blocked>=0)
+                throw new InvalidSocket(Problem.CONTROL_OVERLAP,i,blocked,"Menu slot overlaps an input control.");
             footprint.add(inside);
             points.put(socket.name,new Point(inside.x+1-panel.x,inside.y+1-panel.y));
         }
         if (points.size()!=expected.size())
             throw new IllegalArgumentException("Missing menu slot(s): "+expected.stream().filter(k->!points.containsKey(k)).sorted().toList());
         return Collections.unmodifiableMap(points);
+    }
+
+    private static int firstOverlap(Area target,List<Area> areas) {
+        for(int i=0;i<areas.size();i++) if(target.overlaps(areas.get(i))) return i;
+        return -1;
     }
 }

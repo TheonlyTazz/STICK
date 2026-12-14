@@ -1,6 +1,7 @@
 package dev.stick.client;
 
 import dev.stick.template.TemplateEngine.Node;
+import dev.stick.template.TemplateEngine.InspectedView;
 import dev.stick.template.TemplateEngine.SourceLocation;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -25,15 +26,34 @@ final class WidgetDiagnostics {
     /** Keep the editable call site first, but don't blame callers for component layout errors. */
     static IllegalArgumentException at(String entry,Node node,SourceLocation source,SourceLocation invocation,
                                        IllegalArgumentException cause) {
-        String tag=IDENTIFIER.matcher(node.tag()).matches()?node.tag():"widget";
-        String key=node.attrs().get("key");
-        String desc="<"+tag+">";
-        if(key!=null && IDENTIFIER.matcher(key).matches()) desc+=" ["+key+"]";
         boolean called=cause instanceof InvalidBinding && invocation!=null && !invocation.equals(source);
         String primary=called?invocation.toString():source==null?entry:source.toString();
-        String detail=desc+": "+cause.getMessage();
+        String detail=describe(node)+": "+cause.getMessage();
         if(called && source!=null) return new ComponentBindingError(primary,detail,source,cause);
         return new IllegalArgumentException(primary+" "+detail,cause);
+    }
+
+    private static String describe(Node node) {
+        String tag=IDENTIFIER.matcher(node.tag()).matches()?node.tag():"widget";
+        String key=node.attrs().get("key");
+        return "<"+tag+">"+(key!=null && IDENTIFIER.matcher(key).matches()?" ["+key+"]":"");
+    }
+
+    static MenuGeometryError menuGeometry(String entry,Node socket,Node related,InspectedView traced,
+                                           MenuPlacements.InvalidSocket cause) {
+        var source=traced==null?null:traced.sourceOf(socket);
+        var other=traced==null || related==null?null:traced.sourceOf(related);
+        String bound=socket.attrs().get("bind");
+        String label=describe(socket);
+        if(bound!=null && IDENTIFIER.matcher(bound).matches()) label+=" ("+bound+")";
+        String relatedLine=related==null?"":"\nConflicts with: "+(other==null?"":other+" ")+describe(related);
+        return new MenuGeometryError((source==null?entry:source)+" "+label+"\n"+cause.getMessage()+relatedLine,cause);
+    }
+
+    static final class MenuGeometryError extends IllegalArgumentException {
+        private MenuGeometryError(String banner,MenuPlacements.InvalidSocket cause) {
+            super(banner,cause);
+        }
     }
 
     /** Separate authored locations from the detail so the in-game banner can wrap each legibly. */

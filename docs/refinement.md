@@ -279,3 +279,14 @@ row into a scrolling region reports that container once, even with 36 slots.
 Disabling a native slot reports its own authored location before launch. The client uses the same rules.
 This does not simulate viewport sizes or slot overlap; Minecraft still checks
 geometry at runtime.
+
+### Alpha.99: point to both sides of a native slot collision
+
+[Twig's developer API](https://twig.symfony.com/doc/3.x/api.html#composing-blocks)
+exposes where a composed block was defined. STICK now carries that same
+authoring principle into live native menu layout errors: report the slot's
+authored location even when it came from a partial, and identify the other
+authored widget if it collided. Undersized sockets show their measured
+logical GUI dimensions. The candidate must still pass geometry checks
+before it replaces a mounted menu layout. This is a runtime check, not a
+claim that pre-launch binding lint measures Minecraft pixels.
