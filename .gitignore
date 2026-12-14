@@ -3,6 +3,7 @@ build/
 run/
 run-*/
 node_modules/
+__pycache__/
 .idea/
 .vscode/
 *.iml

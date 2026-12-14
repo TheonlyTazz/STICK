@@ -3,6 +3,23 @@
 Test the ZIPs you intend to hand a modder, not the projects in this checkout.
 The archives should build independently with a release runtime JAR on Java 25.
 
+For an automated release check, build the runtime JAR and run the following
+from the STICK root with Python 3 (use `py -3` on Windows if needed):
+
+```sh
+python3 tools/check-starter-exports.py build/libs/stick-0.1.0-alpha.81.jar
+```
+
+Use the JAR for the release you are checking. The command regenerates both
+ZIPs, builds fresh extracted copies in a temporary directory, tests a broken
+and repaired binding, and verifies that the tray inventory GameTest ran.
+It does not launch a graphical client. Add Gradle flags such as
+`--console=plain` after the JAR path if needed.
+To test the verifier itself without running Gradle, use
+`python3 -m unittest discover -s tools`.
+
+To check the archives manually:
+
 1. At the STICK root, run `./gradlew build starterZip menuStarterZip`.
 2. Unzip both archives from `build/distributions/` into an empty directory
    outside the checkout. In each project, put only the matching runtime
