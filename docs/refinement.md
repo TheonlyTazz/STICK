@@ -87,3 +87,7 @@ Alpha.23 adds bounded list literals and Twig-style `cycle(list, position)`. Nati
 ### Alpha.40: Focus follows the control, not the current viewport
 
 [Twig partials](https://twig.symfony.com/doc/3.x/tags/include.html) compose markup; the host handles keyboard traversal. STICK follows authored control order after fragment and loop expansion. Tab and Shift+Tab reveal reachable controls in nested lists and short screens before moving focus. A control that cannot be fully exposed, or is disabled, is skipped. Existing list arrows and Home/End share the reveal logic. This changes neither which actions a template can request nor the requirement that a submit button be visible and enabled when activated.
+
+### Alpha.41: Scoped design tokens
+
+Twig composes markup and passes model data into its fragments; a STICK stylesheet can now share visual defaults without passing theme values through every fragment. In the [CSS custom property model](https://www.w3.org/TR/css-variables/), a local `--token` inherits down to its descendants, can be shadowed in a subtree, and is read as a whole value by `var(--token, fallback)`. STICK applies that model only to its existing native properties. No CSS runtime, new sizing units, script, or general value concatenation is introduced.

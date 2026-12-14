@@ -25,7 +25,77 @@ public final class StyleChecks {
         immutability();
         bounds();
         styleCache();
+        customProperties();
         System.out.println("STICK style checks passed (" + cases + " assertions)");
+    }
+
+    private static void customProperties() {
+        var root=el("panel","root",Set.of("theme"));
+        var hovering=el("panel","root",Set.of("theme"),"hover");
+        var nested=el("column",null,Set.of("quiet"));
+        var leaf=el("button",null,Set.of("card"));
+        var sheet=StyleSheet.parse("""
+            .theme {
+              --tone: #dde4ee;
+              --cached-tone: var(--tone);
+              --Tone: gold;
+              --card-border: 1px solid rgb(0, 0, 255);
+              --spacing: 5px;
+              color: lime;
+            }
+            .theme:hover { --tone: #fbaf54; }
+            .theme > .quiet { --tone: gray; }
+            .quiet { --tone: orange; }
+            .card {
+              color: var(--tone, white);
+              background-color: var(--cached-tone);
+              border: var(--card-border);
+              border-width: var(--spacing);
+              width: var(--width, var(--missing, 90%));
+              min-height: var(--spacing);
+            }
+            #rare { color: VAR(--Tone); }
+            """);
+        eq(sheet.resolve(List.of(root,leaf)),Map.of("color","#dde4ee","background-color","#dde4ee",
+                "border-width","5px","border-color","rgb(0, 0, 255)","width","90%","min-height","5px"),
+                "whole color, border, length and nested fallback substitute");
+        eq(sheet.resolve(List.of(hovering,leaf)).get("color"),"#fbaf54","interaction changes inherited tokens");
+        eq(sheet.inputSelectors(),new StyleSheet.InputSelectors(true,false,false,true),"state tokens propagate ancestor repaint");
+        eq(sheet.resolve(List.of(hovering,nested,leaf)).get("color"),"gray","specific scoped override beats later rule");
+        eq(sheet.resolve(List.of(hovering,nested,leaf)).get("background-color"),"#fbaf54",
+                "alias computed before inheritance keeps parent's value");
+        eq(sheet.resolve(List.of(nested,leaf)).get("color"),"orange","disconnected subtree uses its own scope");
+        eq(sheet.resolve(List.of(root,el("button","rare",Set.of("card")))).get("color"),"gold","token names are case-sensitive");
+        eq(sheet.resolve(List.of(leaf)),Map.of("color","white","width","90%"),"absent token uses fallback or widget default");
+        eq(sheet.resolve(List.of(root)),Map.of("color","lime"),"custom names never leak into native output");
+        eq(StyleSheet.parse("""
+                .theme {--a: red}
+                .quiet {--a:var(--b,var(--c));--b:var(--a);--c:var(--b);--d:var(--a,rgb(9,8,7))}
+                .card {color:var(--a,blue);border-color:var(--c,green);background-color:var(--d)}
+                """).resolve(List.of(root,nested,leaf)),Map.of("color","blue","border-color","green","background-color","rgb(9,8,7)"),
+                "cycles through fallback invalidate all members and shadow inherited declarations");
+        eq(StyleSheet.parse(".theme {--a: 5px}.card{color:red;color:var(--a,blue);width:var(--a)}")
+                .resolve(List.of(root,leaf)),Map.of("width","5px"),"wrong-kind tokens never revive an earlier rule or use fallback");
+        eq(StyleSheet.parse(".card {border:var(--none,none)}").resolve(List.of(leaf)),
+                Map.of("border-width","0px","border-color","transparent"),"var shorthand can reset both longhands");
+        eq(StyleSheet.parse(".card {color:var(--missing,rgb(9, 8, 7))}").resolve(List.of(leaf)).get("color"),
+                "rgb(9, 8, 7)","RGB commas inside the fallback do not split arguments");
+        for(String bad:List.of(".x {--: red}","a { color:var(red) }","a {--bad:url(example)}",
+                "a { padding: var(--gap) 2px }","a { color:var(--tone,) }","a { cursor:var(--ignored) }",
+                "a { color:rgb(var(--r),0,1) }")) {
+            try { StyleSheet.parse(bad); throw new AssertionError("style lint accepted "+bad); }
+            catch(StyleSheet.StyleException expected) { eq(expected.line(),1,"invalid token syntax reports source line"); }
+        }
+        for(int i=0;i<StyleSheet.CACHED_PATHS+72;i++) {
+            var sibling=el("button","token-test-"+i,Set.of("card"));
+            eq(sheet.resolve(List.of(root,sibling)).get("color"),"#dde4ee","siblings reuse the parent scope");
+        }
+        eq(sheet.cachedTokenScopeCount(),StyleSheet.CACHED_PATHS,"token scope cache has a hard cap");
+        eq(sheet.resolve(List.of(hovering,nested,leaf)).get("background-color"),"#fbaf54","eviction preserves scope semantics");
+        var many=new StringBuilder();
+        for(int i=0;i<65;i++)many.append("a{--token").append(i).append(":red}");
+        try {StyleSheet.parse(many.toString());throw new AssertionError("unbounded token names");}
+        catch(StyleSheet.StyleException expected){eq(expected.line(),1,"distinct token names cap");}
     }
 
     private static void matchScratch() {

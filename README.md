@@ -137,6 +137,20 @@ For other mods, pass dependency asset roots with `-PstickDependencyAssets=<paths
 
 Parent-dependent input styles work during painting. For example, `.controls:focus-within button` can highlight a group when one child has native focus, while `.controls:hover button` applies as the cursor crosses the group. These styles affect painting, not widget measurement or hitboxes. Horizontal rows honor each child's minimum and maximum width and share spare space between flexible children. If declared minimums cannot fit, later content is clipped to the available space.
 
+### Scoped theme tokens
+
+Set a custom property on a parent and read it from any descendant with `var()`. Tokens use case-sensitive `--names`. They follow selector specificity on the element that declares them and inherit their computed value, so a child's override does not rewrite an alias computed on its parent.
+
+```scss
+$accent: #ffce75;
+.workbench { --stick-accent: #{$accent}; }
+.workbench.quiet { --stick-accent: #c5bfd3; }
+.workbench:focus-within { --stick-accent: #fa9d61; }
+.confirm { border-color: var(--stick-accent, #c5bfd3); }
+```
+
+Only whole-property substitution is supported. Use `border-color: var(--accent)` or reference a complete border token; `1px solid var(--accent)` is not supported. A missing or cyclic token uses the optional fallback, otherwise the widget default. A present token that is the wrong type for the property also leaves the widget default. Interaction states can repaint descendants without changing layout or hit targets. Sass variables remain build-time; use interpolation to assign them to CSS tokens.
+
 Run `npm ci` once for tooling, then `npm run styles` to compile the checked-in demo SCSS and `npm run styles:check` to detect stale packaged CSS. No Node tooling is required to build from the checked-in generated assets or to run the mod. See [the style tooling guide](tools/STYLES.md).
 
 For live template and CSS edits, run `./gradlew runClient -PstickDevResources=<directory>`. Use the layout `<directory>/stick/demo/alias.css` (and `alias.stick`, if overriding the template). STICK checks those files while the screen is open. Use the same keys to retain typed text and focus; invalid edits display a diagnostic and leave the last valid screen active. If an edit introduces a missing include, creating that file alone now retries the reload. Use **Reload theme** to request a refresh manually.

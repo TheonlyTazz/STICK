@@ -1,6 +1,7 @@
 package dev.stick.style;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -37,8 +38,10 @@ public final class StyleSheet {
     private static final int MAX_CACHED_PATH_DEPTH = 24;
     private static final int MAX_CACHED_KEY_TEXT = 1024;
     private final List<Rule> rules;
+    private final List<Rule> tokenRules;
     // A stylesheet is one revision: replacing it discards all outcomes from the prior theme.
     private final LinkedHashMap<List<Element>, Map<String,String>> cache = new LinkedHashMap<>(32,.75f,true);
+    private final LinkedHashMap<List<Element>,Map<String,String>> tokenScopes=new LinkedHashMap<>(16,.75f,true);
 
     /** Which native input states can change this stylesheet's paint results. */
     public record InputSelectors(boolean hover, boolean focus, boolean focusWithin, boolean ancestorDependent) {}
@@ -47,7 +50,11 @@ public final class StyleSheet {
     private StyleSheet(List<Rule> rules) {
         this.rules = List.copyOf(rules);
         boolean hover = false, focus = false, focusWithin = false, ancestor = false;
+        var tokens=new ArrayList<Rule>();
         for (Rule rule : rules) {
+            var definitions=rule.declarations.stream().filter(Declaration::token).toList();
+            boolean definesTokens=!definitions.isEmpty();
+            if(definesTokens) tokens.add(new Rule(rule.selector,definitions));
             var parts = rule.selector.parts;
             for (int i = 0; i < parts.size(); i++) {
                 var states = parts.get(i).states;
@@ -57,9 +64,10 @@ public final class StyleSheet {
                 hover |= h;
                 focus |= f;
                 focusWithin |= w;
-                ancestor |= i + 1 < parts.size() && (h || f || w);
+                ancestor |= (definesTokens || i + 1 < parts.size()) && (h || f || w);
             }
         }
+        tokenRules=List.copyOf(tokens);
         inputSelectors = new InputSelectors(hover, focus, focusWithin, ancestor);
     }
 
@@ -102,8 +110,8 @@ public final class StyleSheet {
 
     /**
      * Resolve declarations for the last element, with every ancestor supplied root first.
-     * Declarations are not inherited. Results are immutable; trim is the only value rewrite,
-     * except that border shorthand emits the border-width and border-color longhands.
+     * Only custom properties are inherited. Results contain immutable resolved native properties;
+     * border shorthand emits the border-width and border-color longhands.
      */
     public Map<String, String> resolve(List<Element> path) {
         Objects.requireNonNull(path, "path");
@@ -144,22 +152,74 @@ public final class StyleSheet {
     }
 
     int cachedPathCount() { synchronized (cache) { return cache.size(); } }
+    int cachedTokenScopeCount() { synchronized (tokenScopes) { return tokenScopes.size(); } }
 
     Map<String, String> cascade(List<Element> path) {
-        Map<String, Winner> winners = new LinkedHashMap<>();
-        var work = new MatchWork();
-        for (Rule rule : rules) {
-            if (!rule.selector.matches(path, work)) continue;
-            for (Declaration d : rule.declarations) {
-                Winner prior = winners.get(d.key);
-                if (prior == null || rule.selector.specificity >= prior.specificity) {
-                    winners.put(d.key, new Winner(rule.selector.specificity, d.value));
-                }
+        var work=new MatchWork();
+        var winners=winners(path,rules,work,false);
+        if(winners.isEmpty()) return Map.of();
+        Map<String,String> scope=!tokenRules.isEmpty() && winners.values().stream().anyMatch(w->w.declaration.expression!=null)
+                ? tokenScope(path,work) : Map.of();
+        Map<String, String> result = new LinkedHashMap<>();
+        for(var winner:winners.values()) {
+            var d=winner.declaration;
+            if(d.expression==null) {
+                result.put(d.key,d.value);
+                continue;
+            }
+            String value=d.expression.read(scope::get);
+            if(value==null) continue;
+            try {
+                for(var parsed:checked(d.sourceKey,value))
+                    if(parsed.key.equals(d.key)) result.put(d.key,parsed.value);
+            } catch(IllegalArgumentException invalid) {
+                // Invalid at computed-value time: revert to the widget default, not an earlier rule.
             }
         }
-        Map<String, String> result = new LinkedHashMap<>();
-        winners.forEach((key, winner) -> result.put(key, winner.value));
         return Map.copyOf(result);
+    }
+
+    private Map<String,String> tokenScope(List<Element> path,MatchWork work) {
+        Map<String,String> scope=Map.of();
+        int start=1;
+        synchronized(tokenScopes) {
+            for(int i=Math.min(path.size(),MAX_CACHED_PATH_DEPTH);i>=1;i--) {
+                var known=tokenScopes.get(path.subList(0,i));
+                if(known==null) continue;
+                scope=known;
+                start=i+1;
+                break;
+            }
+        }
+        // Sibling widgets and repeated templates share the ancestor's immutable scope.
+        for(int i=start;i<=path.size();i++) {
+            var prefix=path.subList(0,i);
+            var declarations=winners(prefix,tokenRules,work,true);
+            if(!declarations.isEmpty()) {
+                Map<String,StyleTokens.Value> values=new LinkedHashMap<>();
+                declarations.forEach((name,winner)->values.put(name,winner.declaration.expression));
+                scope=StyleTokens.scope(scope,values);
+            }
+            if(cacheable(prefix)) synchronized(tokenScopes) {
+                tokenScopes.put(List.copyOf(prefix),scope);
+                if(tokenScopes.size()>CACHED_PATHS) tokenScopes.pollFirstEntry();
+            }
+        }
+        return scope;
+    }
+
+    private static Map<String,Winner> winners(List<Element> path,List<Rule> rules,MatchWork work,boolean tokens) {
+        Map<String,Winner> winners=new LinkedHashMap<>();
+        for(var rule:rules) {
+            if(!rule.selector.matches(path,work)) continue;
+            for(var d:rule.declarations) {
+                if(d.token()!=tokens) continue;
+                var prior=winners.get(d.key);
+                if(prior==null || rule.selector.specificity>=prior.specificity)
+                    winners.put(d.key,new Winner(rule.selector.specificity,d));
+            }
+        }
+        return winners;
     }
 
     /** Convert a supported CSS color to packed ARGB (including CSS's trailing hex alpha). */
@@ -252,8 +312,25 @@ public final class StyleSheet {
         return List.of(new Declaration(key, value));
     }
 
-    private record Winner(int specificity, String value) {}
-    private record Declaration(String key, String value) {}
+    private record Winner(int specificity, Declaration declaration) {}
+    private record Declaration(String key,String value,StyleTokens.Value expression,String sourceKey) {
+        Declaration(String key,String value) { this(key,value,null,null); }
+        boolean token() { return key.startsWith("--"); }
+    }
+
+    private static List<Declaration> reference(String key,String value) {
+        var expression=StyleTokens.parse(value);
+        return switch(key) {
+            case "border" -> List.of(new Declaration("border-width",null,expression,key),
+                    new Declaration("border-color",null,expression,key));
+            case "color","background-color","border-color","border-width","gap","font-size","padding",
+                    "opacity","align-items","justify-content" -> List.of(new Declaration(key,null,expression,key));
+            default -> {
+                if(!SIZE.contains(key)) throw new IllegalArgumentException("unsupported property");
+                yield List.of(new Declaration(key,null,expression,key));
+            }
+        };
+    }
     private record Rule(Selector selector, List<Declaration> declarations) {}
     private enum Join { DESCENDANT, CHILD }
 
@@ -272,7 +349,7 @@ public final class StyleSheet {
     private static final class MatchWork {
         private boolean[] first, second;
         void prepare(int size) {
-            if (first != null) return;
+            if (first != null && first.length>=size) return;
             first = new boolean[size];
             second = new boolean[size];
         }
@@ -316,6 +393,7 @@ public final class StyleSheet {
 
     private static final class Parser {
         private final String css;
+        private final Set<String> tokenNames=new HashSet<>();
         private int index;
         private int line = 1;
         private int column = 1;
@@ -430,13 +508,21 @@ public final class StyleSheet {
                 if (peek() == ';') { take(); space(); continue; }
                 if (result.size() >= MAX_DECLARATIONS) throw error("too many declarations");
                 int keyLine = line, keyColumn = column;
-                String key = name().toLowerCase(Locale.ROOT);
+                String name = name();
+                String key = name.startsWith("--") ? name : name.toLowerCase(Locale.ROOT);
                 space();
                 if (peek() != ':') throw error("expected ':' after " + key);
                 take();
                 space();
                 String value = value().strip();
-                try { result.addAll(checked(key, value)); }
+                try {
+                    if(key.startsWith("--")) {
+                        if(!StyleTokens.name(key)) throw new IllegalArgumentException("invalid --token name");
+                        if(tokenNames.add(key) && tokenNames.size()>StyleTokens.MAX_NAMES)
+                            throw new IllegalArgumentException("more than "+StyleTokens.MAX_NAMES+" distinct tokens");
+                        result.add(new Declaration(key,null,StyleTokens.parse(value),null));
+                    } else result.addAll(StyleTokens.isReference(value)?reference(key,value):checked(key,value));
+                }
                 catch (IllegalArgumentException ex) { throw new StyleException(key + ": " + ex.getMessage(), keyLine, keyColumn); }
                 if (peek() == ';') take();
                 space();
@@ -458,7 +544,7 @@ public final class StyleSheet {
                 if (css.startsWith("/*", index)) { comment(); continue; }
                 if (c == '(') parens++;
                 if (c == ')') parens--;
-                if (parens < 0 || parens > 1) throw error("unsupported function nesting");
+                if (parens < 0 || parens > StyleTokens.MAX_NESTING+1) throw error("unsupported function nesting");
                 sb.append(take());
                 if (sb.length() > 200) throw error("declaration value is too long");
             }
