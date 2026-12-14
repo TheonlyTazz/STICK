@@ -4,7 +4,6 @@
   <text-field class="input" key="{{ field }}" model="{{ field }}" label="{{ caption }}" value="{{ value }}"
     max-length="{{ limit }}" submit="save-settings" field-error="{{ error }}"
     {% if error and errorKey %}field-error-key="{{ errorKey }}"{% endif %} />
-  {% if error %}
-    <text class="error" wrap="true" max-lines="2" {% if errorKey %}text-key="{{ errorKey }}"{% endif %}>{{ error }}</text>
-  {% endif %}
+  <text class="error" wrap="true" max-lines="2" reserve-lines="2"
+    {% if error and errorKey %}text-key="{{ errorKey }}"{% endif %}>{{ error }}</text>
 </column>

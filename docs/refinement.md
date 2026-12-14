@@ -139,3 +139,7 @@ Bounded positional string arguments let languages reorder values without changin
 ### Alpha.60: semantic validation for native text fields
 
 [Symfony's Twig form themes](https://symfony.com/doc/current/form/form_customization.html#twig-form-functions) connect an invalid field to its error, without running validation in its presentation layer. STICK's `field-error` binds controller-provided text to the field's native narration label and exposes `:invalid` for styling. Fallback colors keep an error outline separate from the focus ring. A localized error uses the same bounded translations and audit rules as other widget text. Template authors can still render an inline message for sighted users; the controller remains responsible for blocking invalid saves.
+
+### Alpha.61: stop controls shifting under a player's cursor
+
+Twig themes let authors control the space around error messages; Minecraft needs stable geometry too. A wrapped STICK text region may reserve lines even when empty, independently of how many lines are drawn. The independent settings form reserves two lines for each inline error, so typing an invalid value no longer moves the main panel, sibling fields, or Apply and Discard. No placeholder glyph or artificial hidden widget is necessary.

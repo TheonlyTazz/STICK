@@ -11,22 +11,33 @@ final class TextWrap {
 
     private TextWrap() {}
 
-    static int lineLimit(String tag, Map<String,String> attrs) {
-        String mode = attrs.get("wrap"), cap = attrs.get("max-lines");
-        if (mode == null && cap == null) return 0;
+    record Policy(int limit,int reserve) {}
+    private static final Policy DISABLED = new Policy(0,0), DEFAULT = new Policy(DEFAULT_LINES,0);
+
+    static int lineLimit(String tag, Map<String,String> attrs) { return policy(tag,attrs).limit; }
+
+    static Policy policy(String tag, Map<String,String> attrs) {
+        String mode = attrs.get("wrap"), cap = attrs.get("max-lines"), reserve = attrs.get("reserve-lines");
+        if (mode == null && cap == null && reserve == null) return DISABLED;
         if (!tag.equals("text") || mode != null && !mode.equals("true") && !mode.equals("false"))
             throw new IllegalArgumentException("'wrap' requires true or false on a text widget");
         if (!"true".equals(mode)) {
-            if (cap != null) throw new IllegalArgumentException("'max-lines' requires wrap=\"true\"");
-            return 0;
+            if (cap != null || reserve != null) throw new IllegalArgumentException("Line limits require wrap=\"true\"");
+            return DISABLED;
         }
-        if (cap == null) return DEFAULT_LINES;
-        if (cap.length() <= 2 && !cap.isEmpty() && cap.charAt(0) >= '1' && cap.charAt(0) <= '9'
-                && (cap.length() == 1 || cap.charAt(1) >= '0' && cap.charAt(1) <= '9')) {
-            int value = Integer.parseInt(cap);
-            if (value <= MAX_LINES) return value;
+        if (cap == null && reserve == null) return DEFAULT;
+        int limit = cap == null ? DEFAULT_LINES : boundedLines("max-lines",cap,MAX_LINES);
+        int floor = reserve == null ? 0 : boundedLines("reserve-lines",reserve,limit);
+        return new Policy(limit,floor);
+    }
+
+    private static int boundedLines(String name,String digits,int max) {
+        if (digits.length() <= 2 && !digits.isEmpty() && digits.charAt(0) >= '1' && digits.charAt(0) <= '9'
+                && (digits.length() == 1 || digits.charAt(1) >= '0' && digits.charAt(1) <= '9')) {
+            int value = Integer.parseInt(digits);
+            if (value <= max) return value;
         }
-        throw new IllegalArgumentException("'max-lines' must be a whole number from 1 to 12");
+        throw new IllegalArgumentException("'"+name+"' must be a whole number from 1 to "+max);
     }
 
     static String bounded(String text) {

@@ -17,6 +17,20 @@ public final class TextWrapChecks {
         rejects("text",Map.of("wrap","false","max-lines","1"));
         rejects("text",Map.of("wrap","yes"));
         rejects("button",Map.of("wrap","true"));
+        var reserve=TextWrap.policy("text",Map.of("wrap","true","max-lines","3","reserve-lines","2"));
+        check(reserve.limit()==3 && reserve.reserve()==2);
+        check(TextWrap.policy("text",Map.of("wrap","true","reserve-lines","4")).reserve()==4);
+        for(String bad:List.of("", "0", "01", " 2", "+2", "2.0", "3", "１"))
+            rejects("text",Map.of("wrap","true","max-lines","2","reserve-lines",bad));
+        rejects("text",Map.of("wrap","true","reserve-lines","5"));
+        rejects("text",Map.of("reserve-lines","2"));
+        rejects("text",Map.of("wrap","false","reserve-lines","2"));
+        rejects("button",Map.of("wrap","true","reserve-lines","2"));
+        check(TextWrap.contentHeight(Math.max(0,reserve.reserve()),11,9)==20);
+        check(TextWrap.contentHeight(Math.max(1,reserve.reserve()),11,9)==20);
+        check(TextWrap.contentHeight(Math.max(2,reserve.reserve()),11,9)==20);
+        check(TextWrap.contentHeight(Math.max(3,reserve.reserve()),11,9)==31);
+        check(TextWrap.visibleCount(0,20,11,9)==0);
         check(TextWrap.bounded("🍎日本語").equals("🍎日本語"));
         check(TextWrap.bounded("x".repeat(4095)+"🍎").length()==4095);
         check(TextWrap.bounded("x".repeat(4094)+"🍎z").endsWith("🍎"));

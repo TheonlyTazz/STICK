@@ -59,7 +59,7 @@ final class StickScreen extends Screen {
     }
     private record Box(Node node, WidgetKey key, Rect bounds, StyleSheet.Element selectors,
                        Map<String,String> css, String visualText, WrappedText wrapped, Box parent, List<Box> children) {}
-    private record WrappedText(int width, int step, List<FormattedCharSequence> lines) {}
+    private record WrappedText(int width, int step, int reserve, List<FormattedCharSequence> lines) {}
     private record BarTarget(Rect track,Rect hit,ScrollBar geometry) {}
     private record BarGrab(WidgetKey key,double offsetInThumb) {}
     private record PaintState(StyleSheet style, StyleSheet.InputSelectors input,
@@ -302,9 +302,10 @@ final class StickScreen extends Screen {
         int step=lineStep(css);
         var cached=wrapping.get(node);
         if(cached!=null && cached.width==inner && cached.step==step) return cached;
+        var policy=TextWrap.policy(node.tag(),node.attrs());
         var lines=inner<=0 ? List.<FormattedCharSequence>of() : TextWrap.capped(
-                font.split(Component.literal(TextWrap.bounded(content)),inner),TextWrap.lineLimit(node.tag(),node.attrs()));
-        var wrapped=new WrappedText(inner,step,lines);
+                font.split(Component.literal(TextWrap.bounded(content)),inner),policy.limit());
+        var wrapped=new WrappedText(inner,step,policy.reserve(),lines);
         wrapping.put(node,wrapped);
         return wrapped;
     }
@@ -324,7 +325,7 @@ final class StickScreen extends Screen {
             case "text" -> {
                 if(!flag(n,"wrap")) yield lineStep(css);
                 var wrapped=wrap(n,css,w,p,visualText(n));
-                yield TextWrap.contentHeight(wrapped.lines.size(),wrapped.step,font.lineHeight);
+                yield TextWrap.contentHeight(Math.max(wrapped.lines.size(),wrapped.reserve),wrapped.step,font.lineHeight);
             }
             case "item-icon" -> 16;
             case "button","text-field" -> 20;
