@@ -1,0 +1,32 @@
+.inventory { padding: 5px 6px; gap: 5px; background-color: #c6c6c6; backdrop-color: #14141232; }
+.inventory text, .inventory button { color: #292929; }
+.inventory .preset {
+  padding: 4px; gap: 6px; align-items: center;
+  background-color: #d7d4ca; border: 1px solid #939087;
+}
+.inventory .preset-icon { width: 23px; height: 23px; background-color: #a6a49b; border: 1px solid #6b695e; }
+.inventory .preset-info { gap: 2px; }
+.inventory .preset-label { color: #464538; }
+.inventory .saved-name { color: #27271e; }
+.inventory .state { width: 65px; padding: 2px 3px; border: 1px solid #858370; }
+.inventory .state.saved { background-color: #d6e5bb; color: #2f4927; }
+.inventory .state.pending { background-color: #eee1b2; color: #554323; }
+.inventory .state.invalid { background-color: #eed0c5; color: #6e2d23; }
+.inventory .fields { gap: 5px; }
+.inventory .name-field { width: 68%; gap: 2px; }
+.inventory .range-field { width: 30%; gap: 2px; }
+.inventory .slot-input { height: 18px; background-color: #3d3d3d; color: #ffffff; border: 1px solid #181818; }
+.inventory .slot-input:focus { border-color: #485e39; }
+.inventory .slot-input:invalid { border-color: #9c3d31; }
+.inventory .error, .inventory .warning { color: #752b24; }
+.inventory .note { color: #433721; }
+.inventory .buttons { gap: 4px; }
+.inventory button { height: 18px; background-color: #dedede; border: 1px solid #555555; }
+.inventory button:hover { background-color: #fafafa; }
+.inventory button:focus { border-color: #33452b; }
+.inventory button.apply { color: #1c3119; background-color: #b6ca96; border-color: #5e7549; }
+.inventory button.apply:hover { background-color: #d0e2b4; }
+.inventory button.warn { color: #571f17; background-color: #e3b9ab; border-color: #a06e5e; }
+.inventory button.warn:hover { background-color: #f2cdbd; }
+.inventory button:disabled, .inventory button:disabled:hover { color: #5d5d5d; background-color: #b9b9b9; border-color: #777777; }
+.inventory.dialog { gap: 6px; }

@@ -1,0 +1,9 @@
+{% component 'stickfixture:studio-button' as action %}
+<panel class="inventory dialog">
+  <text class="warning">Discard this draft?</text>
+  <text wrap="true" max-lines="2">Your saved preset won't change.</text>
+  <row class="buttons">
+    <stick:action key="keep-draft" handler="cancel" caption="Keep draft" />
+    <stick:action key="discard-draft" handler="discard" caption="Discard" class="warn" />
+  </row>
+</panel>

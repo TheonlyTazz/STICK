@@ -1,0 +1,15 @@
+{% component 'stickfixture:studio-button' as action %}
+<panel class="inventory dialog">
+  <row class="preset">
+    <item-icon class="preset-icon" item="minecraft:compass" />
+    <column class="preset-info">
+      <text class="preset-label">Current draft</text>
+      <text class="saved-name" wrap="true" max-lines="2">{{ name }}</text>
+    </column>
+  </row>
+  <text wrap="true" max-lines="2">{{ 'Reach ' ~ range ~ ' blocks / saved ' ~ savedRange }}</text>
+  <row class="buttons">
+    <stick:action key="inspect-close" handler="close" caption="Back" />
+    <stick:action key="inspect-discard" handler="confirm" caption="Discard…" class="warn" :disabled="not dirty" />
+  </row>
+</panel>

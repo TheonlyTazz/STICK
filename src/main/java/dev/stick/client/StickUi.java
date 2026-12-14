@@ -22,15 +22,25 @@ public final class StickUi {
         }
     }
 
+    /** Native chrome only. Widget styling still comes from the screen's stylesheet. */
+    public enum WindowTheme { GLASS, INVENTORY }
+
     /** Sizes are logical Minecraft GUI pixels and are clamped to the viewport. */
     public record WindowOptions(int width, int height, int minWidth, int minHeight,
-                                boolean movable, boolean resizable) {
+                                boolean movable, boolean resizable, WindowTheme theme) {
         public WindowOptions {
+            Objects.requireNonNull(theme);
             if (minWidth<100 || minHeight<66 || width<minWidth || height<minHeight || width>2048 || height>2048)
                 throw new IllegalArgumentException("Invalid STICK window sizes");
         }
+        public WindowOptions(int width,int height,int minWidth,int minHeight,boolean movable,boolean resizable) {
+            this(width,height,minWidth,minHeight,movable,resizable,WindowTheme.GLASS);
+        }
         public WindowOptions(int width,int height,int minWidth,int minHeight) {
             this(width,height,minWidth,minHeight,true,true);
+        }
+        public static WindowOptions inventory(int width,int height,int minWidth,int minHeight) {
+            return new WindowOptions(width,height,minWidth,minHeight,true,true,WindowTheme.INVENTORY);
         }
     }
 

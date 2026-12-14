@@ -67,7 +67,7 @@ public final class SignalSettingsChecks {
             eq("Unwritten draft",failed.view().get("name"));
             eq("North Lantern",failed.view().get("savedName"));
             eq(true,((String)failed.view().get("status")).contains("Could not save"));
-            System.out.println("STICK independent form checks passed (26 state assertions and four packaged template renders)");
+            System.out.println("STICK independent form checks passed (26 state assertions and four packaged controller states across glass and inventory themes)");
         } finally {
             try(var walk=Files.walk(root)) {
                 for(var path:walk.sorted(Comparator.reverseOrder()).toList()) Files.delete(path);
@@ -92,6 +92,14 @@ public final class SignalSettingsChecks {
         eq(true,contains(screen,badge));
         eq(true,contains(screen,savedName));
         eq(true,contains(screen,reach));
+        var inventory=engine.render("stickfixture:inventory",form.view(),FixtureTemplates.STUDIO);
+        eq("save",widget(inventory,"save-settings").attrs().get("action"));
+        eq(disabled,widget(inventory,"save-settings").attrs().get("disabled"));
+        eq("inspector",widget(inventory,"inspect-draft").attrs().get("action"));
+        eq(true,contains(inventory,savedName+" / "+form.view().get("savedRange")+" blocks"));
+        eq(true,contains(inventory,switch(badge) {case "CHECK INPUT" -> "Check input"; case "DRAFT" -> "Draft"; default -> "Saved";}));
+        eq("confirm",widget(engine.render("stickfixture:inventory-inspector",form.view()),"inspect-discard").attrs().get("action"));
+        eq("cancel",widget(engine.render("stickfixture:inventory-confirm",form.view()),"keep-draft").attrs().get("action"));
     }
 
     private static Node widget(Node node,String key) {

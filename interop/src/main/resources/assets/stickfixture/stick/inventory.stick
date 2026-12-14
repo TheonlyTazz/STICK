@@ -1,0 +1,33 @@
+{% component 'stickfixture:studio-button' as action %}
+<panel class="inventory">
+  <row class="preset">
+    <item-icon class="preset-icon" item="minecraft:compass" />
+    <column class="preset-info">
+      <text class="preset-label">Saved preset</text>
+      <text class="saved-name" wrap="true" max-lines="2">{{ savedName ~ ' / ' ~ savedRange ~ ' blocks' }}</text>
+    </column>
+    <text class="{{ hasError ? 'state invalid' : (dirty ? 'state pending' : 'state saved') }}" wrap="true" max-lines="2">{{ hasError ? 'Check input' : (dirty ? 'Draft' : 'Saved') }}</text>
+  </row>
+  <row class="fields">
+    <column class="name-field">
+      <text>Signal name</text>
+      <text-field class="slot-input" key="name" model="name" label="Signal name" value="{{ name }}" max-length="20"
+                  field-error="{{ nameError }}" submit="save-settings" />
+      <text class="error" wrap="true" max-lines="2" reserve-lines="1">{{ nameError }}</text>
+    </column>
+    <column class="range-field">
+      <text>Reach (blocks)</text>
+      <text-field class="slot-input" key="range" model="range" label="Reach (blocks)" value="{{ range }}" max-length="2"
+                  field-error="{{ rangeError }}" submit="save-settings" />
+      <text class="error" wrap="true" max-lines="2" reserve-lines="1">{{ rangeError ? 'Enter 1–64.' : '' }}</text>
+    </column>
+  </row>
+  <row class="buttons">
+    <stick:action key="discard-settings" handler="discard" caption="Reset" :disabled="not dirty" help="Restore the saved preset" />
+    <stick:action key="inspect-draft" handler="inspector" caption="Inspect" help="Preview the current draft" />
+    <stick:action key="save-settings" handler="save" caption="Apply" class="apply" :disabled="not canSave" />
+  </row>
+  {% if status and status != 'Settings saved.' %}
+    <text class="note" wrap="true" max-lines="2">{{ status }}</text>
+  {% endif %}
+</panel>

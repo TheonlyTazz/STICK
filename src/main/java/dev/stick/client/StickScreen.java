@@ -32,7 +32,13 @@ final class StickScreen extends Screen {
     private final StickUi.Definition definition;
     private final StickUi.Controller controller;
     private final Screen parent;
-    private static final int TITLE_HEIGHT=19, FRAME_INSET=3, FOOT_HEIGHT=11, GRIP=10;
+    private record Chrome(int title,int side,int footer,int grip,int closeWidth) {}
+    private static final Chrome GLASS=new Chrome(19,3,11,10,20);
+    private static final Chrome INVENTORY=new Chrome(15,3,8,8,16);
+    private Chrome chrome() { return isInventory()?INVENTORY:GLASS; }
+    private boolean isInventory() {
+        return windowOptions!=null && windowOptions.theme()==StickUi.WindowTheme.INVENTORY;
+    }
     private static final Node WINDOW_VIEWPORT=new Node("stick-window-viewport",Map.of("scrollbar","true"),List.of(),"");
     private final StickUi.WindowOptions windowOptions;
     private final boolean modal;
@@ -293,9 +299,10 @@ final class StickScreen extends Screen {
         var bounds=frame==null
             ? WindowGeometry.centered(windowOptions.width(),windowOptions.height(),minW,minH,width,height)
             : WindowGeometry.fit(frame,minW,minH,width,height);
-        int x=bounds.x()+FRAME_INSET,y=bounds.y()+TITLE_HEIGHT;
-        int viewWidth=Math.max(1,bounds.width()-2*FRAME_INSET);
-        int viewHeight=Math.max(1,bounds.height()-TITLE_HEIGHT-FOOT_HEIGHT);
+        var c=chrome();
+        int x=bounds.x()+c.side,y=bounds.y()+c.title;
+        int viewWidth=Math.max(1,bounds.width()-2*c.side);
+        int viewHeight=Math.max(1,bounds.height()-c.title-c.footer);
         var key=WidgetKey.of(null,"window-viewport");
         int gutter=ScrollBar.gutter(true,viewWidth);
         int contentWidth=Math.max(1,viewWidth-gutter);
@@ -659,20 +666,38 @@ final class StickScreen extends Screen {
     private void paintWindow(GuiGraphicsExtractor graphics,int mx,int my) {
         var f=frame;
         int x=f.x(),y=f.y(),w=f.width(),h=f.height();
+        var c=chrome();
+        if (isInventory()) {
+            // Original pixel bevel, no bundled inventory texture or resource-pack dependency.
+            RoundedFrame.paint(graphics::fill,x,y,w,h,3,1,0xffc6c6c6,0xff242424);
+            if (w<30 || h<c.title) return;
+            graphics.fill(x+3,y+1,x+w-3,y+2,0xfff9f9f9);
+            graphics.fill(x+1,y+3,x+2,y+h-3,0xffeeeeee);
+            graphics.fill(x+3,y+h-2,x+w-3,y+h-1,0xff555555);
+            graphics.fill(x+w-2,y+3,x+w-1,y+h-3,0xff707070);
+            graphics.fill(x+3,y+c.title-1,x+w-3,y+c.title,0xff8a8a8a);
+            graphics.text(font,font.plainSubstrByWidth(getTitle().getString(),w-23),x+6,y+4,0xff383838,false);
+            if (closeHit(mx,my)) graphics.fill(x+w-15,y+2,x+w-2,y+13,0xffe6ae90);
+            graphics.text(font,"×",x+w-11,y+4,0xff383838,false);
+            if(windowOptions.resizable() && h>=c.title+c.footer)
+                for(int i=0;i<3;i++) graphics.fill(x+w-7+i*2,y+h-3-i*2,x+w-6+i*2,y+h-2,0xff5d5d5d);
+            return;
+        }
         RoundedFrame.paint(graphics::fill,x,y,w,h,7,1,0xf4142033,modal?0xff94d3c8:0xff67869e);
-        if(w<30 || h<TITLE_HEIGHT) return; // Hidden on exceptionally tiny viewports.
-        graphics.fill(x+2,y+TITLE_HEIGHT-1,x+w-2,y+TITLE_HEIGHT,0xff49647d);
+        if(w<30 || h<c.title) return;
+        graphics.fill(x+2,y+c.title-1,x+w-2,y+c.title,0xff49647d);
         graphics.text(font,font.plainSubstrByWidth(getTitle().getString(),w-29),x+8,y+5,0xffe6f4ff,false);
         if (closeHit(mx,my)) graphics.fill(x+w-18,y+3,x+w-3,y+16,0xff73435e);
         graphics.text(font,"×",x+w-13,y+5,0xffecf3ff,false);
-        if(windowOptions.resizable() && h>=TITLE_HEIGHT+FOOT_HEIGHT)
+        if(windowOptions.resizable() && h>=c.title+c.footer)
             for(int i=0;i<3;i++) graphics.fill(x+w-10+i*2,y+h-3-i*2,x+w-8+i*2,y+h-1,0xffa4cdd5);
     }
 
     private boolean closeHit(double x,double y) {
-        return frame!=null && frame.width()>=30 && frame.height()>=TITLE_HEIGHT
-            && x>=frame.x()+frame.width()-20 && x<frame.x()+frame.width()
-            && y>=frame.y() && y<frame.y()+TITLE_HEIGHT;
+        var c=chrome();
+        return frame!=null && frame.width()>=30 && frame.height()>=c.title
+            && x>=frame.x()+frame.width()-c.closeWidth && x<frame.x()+frame.width()
+            && y>=frame.y() && y<frame.y()+c.title;
     }
 
     private void paintDiagnostic(GuiGraphicsExtractor graphics) {
@@ -816,8 +841,9 @@ final class StickScreen extends Screen {
                 var t=target.track;
                 var bar=target.geometry;
                 boolean active=barGrab!=null && barGrab.key.equals(b.key) || target.hit.contains(mx,my);
-                g.fill(t.x,t.y,t.x+t.w,t.y+t.h,0xff3d3b49);
-                g.fill(t.x,bar.thumbTop(),t.x+t.w,bar.thumbTop()+bar.thumbHeight(),active?0xffffd78f:0xffae9d80);
+                g.fill(t.x,t.y,t.x+t.w,t.y+t.h,isInventory()?0xffa6a6a6:0xff3d3b49);
+                int thumb=isInventory() ? (active?0xff454545:0xff636363) : (active?0xffffd78f:0xffae9d80);
+                g.fill(t.x,bar.thumbTop(),t.x+t.w,bar.thumbTop()+bar.thumbHeight(),thumb);
             }
         }
     }
@@ -855,9 +881,10 @@ final class StickScreen extends Screen {
                 boolean inside=event.x()>=frame.x() && event.x()<frame.x()+frame.width()
                     && event.y()>=frame.y() && event.y()<frame.y()+frame.height();
                 if(inside) {
+                    var c=chrome();
                     boolean grip=windowOptions.resizable()
-                        && event.x()>=frame.x()+frame.width()-GRIP && event.y()>=frame.y()+frame.height()-GRIP;
-                    boolean title=windowOptions.movable() && event.y()<frame.y()+TITLE_HEIGHT;
+                        && event.x()>=frame.x()+frame.width()-c.grip && event.y()>=frame.y()+frame.height()-c.grip;
+                    boolean title=windowOptions.movable() && event.y()<frame.y()+c.title;
                     if(grip||title) {frameGrab=new FrameGrab(frame,event.x(),event.y(),grip);return true;}
                 } else if (modal) return true;
             }
