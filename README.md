@@ -425,6 +425,12 @@ slider, native inventory, and window shortcuts are unchanged. Try it in
 [APG layout grid pattern](https://www.w3.org/WAI/ARIA/apg/patterns/grid/);
 it does not implement web ARIA roles.
 
+### Test against a downstream screen
+
+Use the [IDLE compatibility check](docs/idle-compatibility.md) to build the preview
+against a candidate runtime without altering the IDLE checkout. It covers the
+optional dependency in both build modes and documents a live keyboard/window test.
+
 ### Keep focus distinct from selection
 
 ```scss
