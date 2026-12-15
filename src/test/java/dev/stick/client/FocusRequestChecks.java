@@ -26,6 +26,10 @@ public final class FocusRequestChecks {
         check(FocusReveal.offsets(5,35,100,java.util.List.of(window))[0]==35);
         check(FocusReveal.offsets(5,51,100,java.util.List.of(window))==null);
         check(FocusReveal.offsets(14,12,100,java.util.List.of(window))[0]==44);
+        var compact=new ScrollViewport(40,42,0,95);
+        check(FocusReveal.offsets(65,22,120,java.util.List.of(compact))[0]==5);
+        check(FocusReveal.offsets(54,22,120,java.util.List.of(compact))[0]==0);
+        check(FocusReveal.offsets(65,43,120,java.util.List.of(compact))==null);
         q.firstInvalid();
         check(!q.set(" ",null) && q.take()==FocusRequest.FirstInvalid.FIELD);
         check(q.take()==null);
@@ -35,7 +39,7 @@ public final class FocusRequestChecks {
         q.firstInvalid();
         check(q.set("label",null));
         check(q.take() instanceof FocusRequest.Target last && last.widget().value().equals("label"));
-        System.out.println("STICK focus request checks passed (26 assertions)");
+        System.out.println("STICK focus request checks passed (29 assertions)");
     }
     private static void check(boolean ok) {
         if(!ok) throw new AssertionError("Invalid focus request behavior");

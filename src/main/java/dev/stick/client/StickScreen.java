@@ -1235,14 +1235,22 @@ final class StickScreen extends Screen {
         return super.mouseReleased(event);
     }
 
-    private void adjustFrame(WindowGeometry.Bounds start,int dx,int dy,boolean resize) {
+    private boolean adjustFrame(WindowGeometry.Bounds start,int dx,int dy,boolean resize) {
         int mw=windowOptions.minWidth(),mh=windowOptions.minHeight();
         var next=resize?WindowGeometry.resize(start,dx,dy,mw,mh,width,height)
                        :WindowGeometry.move(start,dx,dy,mw,mh,width,height);
-        if (!next.equals(frame)) {
-            frame=next;
-            frameDirty=true;
-        }
+        if (next.equals(frame)) return false;
+        frame=next;
+        frameDirty=true;
+        return true;
+    }
+
+    private void resizeFromKeyboard(int dx,int dy) {
+        var focused=getFocused() instanceof AbstractWidget control ? widgetBoxes.get(control) : null;
+        if(!adjustFrame(frame,dx,dy,true) || focused==null) return;
+        // Only a keyboard resize follows focus. A mouse drag or wheel scroll should
+        // never pull the content back while the player is moving it by hand.
+        if(updateView() && getFocused()==null) focusByKey(focused.key);
     }
 
     private void moveBar(double y) {
@@ -1293,7 +1301,8 @@ final class StickScreen extends Screen {
             int dy=key==GLFW.GLFW_KEY_UP?-8:key==GLFW.GLFW_KEY_DOWN?8:0;
             boolean resize=(event.modifiers() & GLFW.GLFW_MOD_SHIFT)!=0;
             if((dx!=0||dy!=0) && (resize?windowOptions.resizable():windowOptions.movable())) {
-                adjustFrame(frame,dx,dy,resize);
+                if(resize) resizeFromKeyboard(dx,dy);
+                else adjustFrame(frame,dx,dy,false);
                 return true;
             }
         }
