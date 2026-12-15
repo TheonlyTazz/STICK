@@ -8,7 +8,11 @@ record ScrollViewport(int top, int height, int offset, int maxOffset) {
         offset = clamp(offset, maxOffset);
     }
 
-    int step(int delta) { return clamp((long) offset + delta, maxOffset); }
+    int step(int delta) { return stepFrom(offset,delta,maxOffset); }
+
+    static int stepFrom(int pendingOffset,int delta,int maxOffset) {
+        return clamp((long)pendingOffset+delta,maxOffset);
+    }
 
     /**
      * Return the nearest offset that exposes an entry with coordinates from the current layout.

@@ -78,6 +78,7 @@ final class StickScreen extends Screen {
     private WidgetKey pendingFocus;
     private final FocusRequest focusRequest=new FocusRequest();
     private boolean manualScroll;
+    private final WheelScroll wheelScroll=new WheelScroll();
     private boolean keepParentPause;
     private record ListFocus(WidgetKey key,List<WidgetKey> viewports) {
         boolean matches(ListFocus other) {
@@ -244,6 +245,7 @@ final class StickScreen extends Screen {
         }
         if (frameDirty && bundle!=null && lastView!=null) {
             frameDirty=false;
+            manualScroll=false;
             try {rebuild(lastView,bundle.style(),inspectionSources);}
             catch (RuntimeException e) {error=compact(e);}
         }
@@ -1370,24 +1372,41 @@ final class StickScreen extends Screen {
         if(target==null) return; // Filter/resize can remove the dragged list; hold capture until release.
         int wanted=target.geometry.offsetAt(y,barGrab.offsetInThumb);
         if(wanted==scroll.getOrDefault(barGrab.key,0)) return;
-        scroll.put(barGrab.key,wanted);
+        wheelScroll.reset();
+        scrollTo(barGrab.key,wanted);
+    }
+
+    private void scrollTo(WidgetKey key,int offset) {
+        scroll.put(key,offset);
         manualScroll=true;
-        invalidateView();
+        // Scroll is geometry, not a model change: reuse the last rendered tree.
+        frameDirty=true;
     }
 
     @Override public boolean mouseScrolled(double x,double y,double horizontal,double vertical) {
-        if (root == null || vertical == 0 || !Double.isFinite(vertical)) return super.mouseScrolled(x,y,horizontal,vertical);
-        Box deepest = atPoint(root,x,y);
+        if (vertical == 0 || !Double.isFinite(vertical)) return super.mouseScrolled(x,y,horizontal,vertical);
+        if(dirty) updateView();
+        Box deepest = root==null ? null : atPoint(root,x,y);
+        int direction=vertical<0 ? 1 : -1, remaining=0;
+        boolean handled=false;
         for(Box at=deepest;at!=null;at=at.parent) {
             var window=scrollWindows.get(at.key);
             if(window==null) continue;
-            int next=window.step(-(int)Math.signum(vertical)*25);
-            if(next==window.offset()) continue; // Let a parent scroll if the inner list has reached an edge.
-            scroll.put(at.key,next);
-            manualScroll=true;
-            invalidateView();
-            return true;
+            // Another wheel callback may have updated this value before the next layout.
+            int current=Math.clamp(scroll.getOrDefault(at.key,window.offset()),0,window.maxOffset());
+            if(direction>0 ? current==window.maxOffset() : current==0) continue;
+            if(!handled) {
+                remaining=wheelScroll.pixels(at.key,vertical);
+                handled=true;
+            }
+            if(remaining==0) break;
+            int next=ScrollViewport.stepFrom(current,remaining,window.maxOffset());
+            scrollTo(at.key,next);
+            remaining-=next-current; // Give only unused movement to an enclosing viewport.
+            if(remaining==0) break;
         }
+        if(handled) return true;
+        wheelScroll.reset();
         return super.mouseScrolled(x,y,horizontal,vertical);
     }
 
@@ -1484,6 +1503,7 @@ final class StickScreen extends Screen {
         barGrab=null;
         frameGrab=null;
         titleClickReady=false;
+        wheelScroll.reset();
         super.removed();
     }
 

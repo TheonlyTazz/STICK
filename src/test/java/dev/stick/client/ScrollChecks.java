@@ -14,13 +14,37 @@ public final class ScrollChecks {
         eq(0,middle.step(Integer.MIN_VALUE),"negative step does not overflow");
         eq(220,new ScrollViewport(40,100,400,220).offset(),"shorter content clamps retained scroll");
         eq(0,new ScrollViewport(40,0,50,0).reveal(80,40),"empty viewport stays at origin");
+        wheel();
         focusReveal();
         identities();
         rows();
         referenceRows();
         referenceFocus();
-        System.out.println("STICK scroll and widget identity checks passed (33 targeted assertions; 512 row and 1,024 nested focus reference cases)");
+        System.out.println("STICK scroll and widget identity checks passed (47 targeted assertions; 512 row and 1,024 nested focus reference cases)");
     }
+    private static void wheel() {
+        var wheel=new WheelScroll();
+        eq(25,wheel.pixels("inner",-1),"standard wheel notch");
+        eq(-50,wheel.pixels("inner",2),"multi-notch input keeps magnitude");
+        eq(250,wheel.pixels("inner",-Double.MAX_VALUE),"bounded pathological delta");
+        eq(0,wheel.pixels("inner",Double.NaN),"invalid delta ignored");
+        eq(0,wheel.pixels("inner",0),"zero delta ignored");
+        wheel.reset();
+        eq(0,wheel.pixels("inner",-.02),"subpixel gesture retained");
+        eq(1,wheel.pixels("inner",-.02),"subpixel gesture accumulates");
+        eq(0,wheel.pixels("inner",-.02),"another subpixel gesture");
+        eq(0,wheel.pixels("outer",-.02),"subpixel does not leak to a different viewport");
+        eq(0,wheel.pixels("outer",.02),"direction reversal discards old fraction");
+        eq(-1,wheel.pixels("outer",.02),"new direction accumulates its own movement");
+        int rendered=10;
+        int first=ScrollViewport.stepFrom(rendered,25,100);
+        int second=ScrollViewport.stepFrom(first,25,100);
+        eq(60,second,"two callbacks advance even without layout between them");
+        int clamped=ScrollViewport.stepFrom(second,50,80);
+        eq(80,clamped,"inner consumes only distance to edge");
+        eq(40,ScrollViewport.stepFrom(10,50-(clamped-second),99),"unused distance moves outer viewport");
+    }
+
     private static void focusReveal() {
         var outer = new ScrollViewport(8,100,10,160);
         var inner = new ScrollViewport(80,60,30,130);

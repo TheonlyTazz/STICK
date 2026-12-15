@@ -53,6 +53,12 @@ Other uses (including standalone screens, nested panels, or multiple fill
 lists) fall back to natural height. The exported starter's light picker
 shows the same template used standalone and as a compact modal.
 
+Wheel and trackpad input preserve delta magnitude. A standard notch moves
+25 logical pixels; smaller deltas accumulate in the current viewport.
+An inner list uses only the available movement before passing the remainder
+to a parent viewport. Wheel and scrollbar changes reuse the current rendered
+view; they do not call the Java model supplier merely to update geometry.
+
 ## Open a modal from a named controller action
 
 ```java
