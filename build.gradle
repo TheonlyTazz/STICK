@@ -60,6 +60,7 @@ tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
  'HelpPlacementChecks':'dev.stick.client.HelpPlacementChecks',
  'RangeChecks':'dev.stick.client.RangeChecks',
  'WidgetTextChecks':'dev.stick.client.WidgetTextChecks',
+ 'MotionDraftChecks':'dev.stick.MotionDraftChecks',
  'WidgetDiagnosticsChecks':'dev.stick.client.WidgetDiagnosticsChecks',
  'TranslationAuditChecks':'dev.stick.tool.TranslationAuditChecks',
  'TextWrapChecks':'dev.stick.client.TextWrapChecks',
@@ -80,7 +81,7 @@ tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
 // These are dependency-free executable checks, not JUnit classes.
 tasks.test {
     failOnNoDiscoveredTests = false
-    dependsOn('runTemplateChecks', 'runStyleChecks', 'runAliasChecks', 'runCatalogPagerChecks', 'runDemoResourceChecks', 'runScrollChecks', 'runScrollBarChecks', 'runPageFocusChecks', 'runGridFocusChecks', 'runFocusRequestChecks', 'runModalReturnFocusChecks', 'runWindowGeometryChecks', 'runWindowColumnChecks', 'runMenuPlacementChecks', 'runInspectorChecks', 'runWindowedCatalogChecks', 'runSubmitChecks', 'runWidgetTextChecks', 'runHelpPlacementChecks', 'runRangeChecks', 'runWidgetDiagnosticsChecks', 'runTranslationAuditChecks', 'runTextWrapChecks', 'runRoundedFrameChecks', 'runAuroraMotionChecks', 'runMapWidgetChecks', 'runLintChecks', 'runBindingLintChecks', 'runReloadProbeChecks')
+    dependsOn('runTemplateChecks', 'runStyleChecks', 'runAliasChecks', 'runCatalogPagerChecks', 'runDemoResourceChecks', 'runScrollChecks', 'runScrollBarChecks', 'runPageFocusChecks', 'runGridFocusChecks', 'runFocusRequestChecks', 'runModalReturnFocusChecks', 'runWindowGeometryChecks', 'runWindowColumnChecks', 'runMenuPlacementChecks', 'runInspectorChecks', 'runWindowedCatalogChecks', 'runSubmitChecks', 'runWidgetTextChecks', 'runMotionDraftChecks', 'runHelpPlacementChecks', 'runRangeChecks', 'runWidgetDiagnosticsChecks', 'runTranslationAuditChecks', 'runTextWrapChecks', 'runRoundedFrameChecks', 'runAuroraMotionChecks', 'runMapWidgetChecks', 'runLintChecks', 'runBindingLintChecks', 'runReloadProbeChecks')
 }
 
 

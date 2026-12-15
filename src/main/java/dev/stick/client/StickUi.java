@@ -95,6 +95,11 @@ public final class StickUi {
         return new StickScreen(definition,controller,parent,Objects.requireNonNull(options),false);
     }
 
+    /** A settings window for an existing menu, preserving the parent's pause request in singleplayer. */
+    public static Screen settingsWindow(Definition definition, Controller controller, Screen parent, WindowOptions options) {
+        return new StickScreen(definition,controller,parent,Objects.requireNonNull(options),false).keepParentPause();
+    }
+
     /** Open an opt-in movable/resizable native screen; existing screen APIs are unchanged. */
     public static void openWindow(Definition definition, Controller controller, WindowOptions options) {
         Minecraft client=Minecraft.getInstance();

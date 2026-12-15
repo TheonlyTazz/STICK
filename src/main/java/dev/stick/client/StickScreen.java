@@ -75,6 +75,7 @@ final class StickScreen extends Screen {
     private WidgetKey pendingFocus;
     private final FocusRequest focusRequest=new FocusRequest();
     private boolean manualScroll;
+    private boolean keepParentPause;
     private record ListFocus(WidgetKey key,List<WidgetKey> viewports) {
         boolean matches(ListFocus other) {
             return other!=null && key.equals(other.key) && viewports.equals(other.viewports);
@@ -1566,7 +1567,12 @@ final class StickScreen extends Screen {
         return closeScreen(key);
     }
 
-    @Override public boolean isPauseScreen() {return false;}
+    StickScreen keepParentPause() {
+        keepParentPause=true;
+        return this;
+    }
+
+    @Override public boolean isPauseScreen() {return keepParentPause && parent!=null && parent.isPauseScreen();}
     @Override public void onClose() {
         if(menuHost!=null) {menuHost.onClose();return;}
         closeScreen(null);

@@ -19,6 +19,25 @@ public final class StickPreferences {
     private StickPreferences() {}
 
     public static boolean reducedMotion() {
-        return FORCE_REDUCED_MOTION || SPEC.isLoaded() && REDUCED_MOTION.getAsBoolean();
+        return motionForced() || storedReducedMotion();
+    }
+
+    static boolean motionForced() { return FORCE_REDUCED_MOTION; }
+
+    static boolean storedReducedMotion() {
+        return SPEC.isLoaded() && REDUCED_MOTION.getAsBoolean();
+    }
+
+    static void saveReducedMotion(boolean still) {
+        if(motionForced() || !SPEC.isLoaded())
+            throw new IllegalStateException("The client motion preference is not editable right now");
+        boolean previous=storedReducedMotion();
+        REDUCED_MOTION.set(still);
+        try {
+            REDUCED_MOTION.save();
+        } catch(RuntimeException failure) {
+            REDUCED_MOTION.set(previous);
+            throw failure;
+        }
     }
 }
