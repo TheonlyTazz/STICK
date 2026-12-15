@@ -23,6 +23,13 @@ Register a resource under a local alias before the screen markup. The resource u
 
 A plain quoted prop is a string; a leading colon evaluates an expression. Omitted or missing inputs use their declared default or fail if required. The caller's model isn't inherited. Use `<stick:component :is="choice" .../>` when the screen selects between declared aliases. A model value cannot name an arbitrary resource. Components must be self-closing at the call site; for named slot fills use the existing `compose` and `fill` syntax.
 
+For a selector like `:is="compact ? 'small' : 'large'"`, source lint
+checks that both quoted aliases exist and that each accepts the props
+provided by the call. It points to the selector even if a branch has not
+been rendered yet. No model or Java helper is evaluated at lint time.
+Computed choices still need render tests; lint checks quoted arms of
+nested conditional expressions up to eight levels.
+
 The forwarding bag is limited to `class`, `help`, `help-key`, `narration`, and `narration-key`. Classes merge in first-seen order without duplicates. Other forwarded attributes replace only their corresponding literal or translatable property. Identity, action routing, action data, and widget type never come from the forwarding bag; expose the inputs you deliberately want to accept. Java still owns action handlers and validation.
 
 ## Library imports and dynamic selection

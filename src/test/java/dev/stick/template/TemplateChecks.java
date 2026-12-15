@@ -30,6 +30,7 @@ public final class TemplateChecks {
         requiredSlotContracts();
         importedMacros();
         declarativeComponents();
+        conditionalComponentContracts();
         widgetFragments();
         dynamicMacroSelection();
         selectiveAndVariadicMacros();
@@ -142,6 +143,55 @@ public final class TemplateChecks {
         equal("stick.open",TemplateEngine.translationReferences("stick:test","<stick:button help-key='stick.open' />").getFirst().key());
         assets.put("stick:action", assets.get("stick:action").replace("base pill","new-base"));
         equal("new-base pill primary",engine.render("stick:layout",data).children().getFirst().attrs().get("class"));
+    }
+
+    private static void conditionalComponentContracts() {
+        var imports="""
+            {% component 'stick:compact' as small %}
+            {% component 'stick:detail' as large %}
+            {% component 'stick:plain' as plain %}
+            """;
+        var assets = new HashMap<>(Map.of(
+            "stick:compact", "{% inputs caption %}<text>Small: {{ caption }}</text>",
+            "stick:detail", "{% inputs caption, extras = false %}<text>Large: {{ caption }}</text>",
+            "stick:plain", "{% inputs requiredValue %}<text>{{ requiredValue }}</text>",
+            "stick:choice", imports + """
+                <panel><stick:component :is="compact ? 'small' : (expanded ? 'large' : 'small')" :caption="title" /></panel>
+                """,
+            "stick:missing", imports + """
+                <panel>{% if false %}
+                  <stick:component :is="compact ? 'small' : 'plain'" caption="Preview" />
+                {% endif %}</panel>
+                """,
+            "stick:extra", imports + """
+                <panel><stick:component :is="expanded ? 'large' : 'small'" caption="Preview" :extras="false" /></panel>
+                """,
+            "stick:unknown", imports + """
+                <panel><stick:component :is="compact ? 'small' : (expanded ? 'large' : 'lareg')" caption="Preview" /></panel>
+                """,
+            "stick:mixed", imports + """
+                <panel><stick:component :is="compact ? 'small' : selection" caption="Preview" /></panel>
+                """,
+            "stick:helper", imports + """
+                <panel><stick:component :is="fixture::enabled() ? 'small' : fixture::select()" :caption="fixture::caption()" /></panel>
+                """
+        ));
+        var engine=new TemplateEngine(assets::get);
+        engine.validate("stick:choice");
+        equal("Small: Signal",engine.render("stick:choice",Map.of("compact",true,"title","Signal")).children().getFirst().text());
+        equal("Large: Signal",engine.render("stick:choice",Map.of("compact",false,"expanded",true,"title","Signal")).children().getFirst().text());
+        equal("Small: Signal",engine.render("stick:choice",Map.of("compact",false,"expanded",false,"title","Signal")).children().getFirst().text());
+        rejects("stick:missing:5:25: Fragment stick:plain is missing input 'requiredValue'",()->engine.validate("stick:missing"));
+        rejects("Fragment stick:compact has undeclared input 'extras'",()->engine.validate("stick:extra"));
+        rejects("Conditional component alias 'lareg' is not registered",()->engine.validate("stick:unknown"));
+        engine.validate("stick:mixed");
+        engine.validate("stick:helper"); // None of these Java functions are registered during source lint.
+        equal("Large: Preview",engine.render("stick:mixed",Map.of("selection","large")).children().getFirst().text());
+        rejects("not registered",()->engine.render("stick:mixed",Map.of("selection","stick:plain")));
+        assets.put("stick:unknown",assets.get("stick:unknown").replace("'lareg'","'large'"));
+        engine.validate("stick:unknown");
+        assets.put("stick:helper",assets.get("stick:helper").replace("'small'","'smal'"));
+        rejects("Conditional component alias 'smal' is not registered",()->engine.validate("stick:helper"));
     }
 
     private static void widgetFragments() {

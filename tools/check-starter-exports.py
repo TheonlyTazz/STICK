@@ -100,7 +100,22 @@ def check_client(project, flags):
         template.write_bytes(original)
     gradle(project, flags, "checkStickBindings")
     require(not form_report(project)["problems"], "Restored starter still has binding errors")
-    print("Verified client starter, editor reports, and typo recovery.", flush=True)
+    # A branch with a different signature must fail source lint before Minecraft launches.
+    chooser = b'<stick:action key="open-picker"'
+    require(original.count(chooser) == 1, "The client starter must have one Choose light action")
+    source_line = original[:original.index(chooser)].count(b"\n") + 1
+    try:
+        edited = b"""<stick:component :is="preview ? 'action' : 'field'" key="open-picker" """
+        template.write_bytes(original.replace(chooser, edited))
+        failure = gradle(project, flags, "lintStickSource", capture=True)
+        require(failure.returncode != 0 and
+                f"STICK {template.absolute()}:{source_line}:" in failure.stdout and
+                "Fragment stick:widgets/stone-field is missing input 'model'" in failure.stdout,
+                f"Expected a source-linked conditional prop failure. Gradle output:\n{failure.stdout}")
+    finally:
+        template.write_bytes(original)
+    gradle(project, flags, "lintStickSource")
+    print("Verified client starter, editor reports, action typo and conditional prop recovery.", flush=True)
 
 
 def watch_flags(flags):

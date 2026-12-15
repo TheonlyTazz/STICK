@@ -53,7 +53,8 @@ public final class TemplateEngine {
     private static final Pattern MACRO_IMPORT = Pattern.compile("(['\"])([^'\"]+)\\1\\s+as\\s+(" + NAME.pattern() + ")");
     private static final Pattern MACRO_DECL = Pattern.compile("(" + NAME.pattern() + ")\\s*\\((.*)\\)", Pattern.DOTALL);
     private static final Pattern MACRO_CALL = Pattern.compile("(" + NAME.pattern() + ")\\.(" + NAME.pattern() + ")\\s*\\((.*)\\)", Pattern.DOTALL);
-    private static final Pattern COMPONENT_BIND = Pattern.compile("(['\"])([^'\"]+)\\1\\s+as\\s+([a-z][a-z0-9-]{0,47})");
+    private static final Pattern COMPONENT_NAME = Pattern.compile("[a-z][a-z0-9-]{0,47}");
+    private static final Pattern COMPONENT_BIND = Pattern.compile("(['\"])([^'\"]+)\\1\\s+as\\s+(" + COMPONENT_NAME.pattern() + ")");
     private static final Pattern COMPONENT_ATTRIBUTE = Pattern.compile("(:?[A-Za-z_][A-Za-z_0-9-]{0,63})\\s*=\\s*(['\"])(.*?)\\2", Pattern.DOTALL);
     private static final Set<String> FORWARDABLE = Set.of("class", "help", "help-key", "narration", "narration-key");
     private static final String MOUNT_WRAPPER = "_stick_mount";
@@ -380,6 +381,8 @@ public final class TemplateEngine {
                     if (call.name != null) {
                         var target = componentTarget(call.bindings.get(call.name), call.loc);
                         checkInputKeys(target, call.props.keySet(), call.loc);
+                    } else if (call.choice instanceof ChoiceExpression) {
+                        validateComponentChoices(call,call.choice,new HashSet<>(),0);
                     }
                     yield 0;
                 }
@@ -409,6 +412,23 @@ public final class TemplateEngine {
             depth=Math.max(depth,next);
         }
         return depth;
+    }
+
+    /** Check known result arms only, not the predicate or any computed expression. */
+    private void validateComponentChoices(ComponentCall call,Expression arm,Set<String> checked,int depth) {
+        if (depth>8) return;
+        if (arm instanceof LiteralText text && checked.add(text.value)) {
+            var binding=call.bindings.get(text.value);
+            if(binding==null) {
+                String alias=COMPONENT_NAME.matcher(text.value).matches()?" '"+text.value+"'":"";
+                throw call.selectorLoc.fail("Conditional component alias"+alias+" is not registered in this template");
+            }
+            var target=componentTarget(binding,call.selectorLoc);
+            checkInputKeys(target,call.props.keySet(),call.selectorLoc);
+        } else if (arm instanceof ChoiceExpression choice) {
+            validateComponentChoices(call,choice.yes,checked,depth+1);
+            validateComponentChoices(call,choice.no,checked,depth+1);
+        }
     }
 
     private int validateInclude(Include include, ArrayDeque<String> stack, Map<String,Integer> validated) {
@@ -554,7 +574,7 @@ public final class TemplateEngine {
                             Map<String, MacroImport> imports, Map<String, Macro> macros, Map<String,ComponentBinding> components, List<BlockImport> traits) {}
     private record BlockImport(Location loc,String id) {}
     private record ComponentBinding(Location loc, String id) {}
-    private record ComponentCall(Location loc, String name, Expression choice, Map<String,Expression> props,
+    private record ComponentCall(Location loc, String name, Expression choice, Location selectorLoc, Map<String,Expression> props,
                                  Map<String,Expression> attrs, Map<String,ComponentBinding> bindings) implements Chunk {}
     private record MacroImport(Location loc, String id, String exported) {}
     private record Macro(Inputs inputs, String variadic, List<Chunk> body) {}
@@ -1676,6 +1696,7 @@ public final class TemplateEngine {
                 throw t.loc.fail("Unknown component '" + name + "'");
             if (components.isEmpty()) throw t.loc.fail("No component names are registered");
             Expression choice=null;
+            Location selectorLoc=t.loc;
             var props=new LinkedHashMap<String,Expression>();
             var attrs=new LinkedHashMap<String,Expression>();
             var matcher=COMPONENT_ATTRIBUTE.matcher(tag);
@@ -1694,6 +1715,7 @@ public final class TemplateEngine {
                 if (attr.equals("is") && dynamic) {
                     if (choice!=null) throw valueLoc.fail("Duplicate dynamic component selector");
                     choice=expr;
+                    selectorLoc=valueLoc;
                 } else {
                     var dest=FORWARDABLE.contains(attr) ? attrs : props;
                     if (dest.putIfAbsent(attr,expr)!=null) throw valueLoc.fail("Duplicate component attribute '"+attr+"'");
@@ -1710,7 +1732,7 @@ public final class TemplateEngine {
                 if (!components.containsKey(name)) throw t.loc.fail("Unknown component '"+name+"'");
                 dynamic=false;
             }
-            return new ComponentCall(t.loc,dynamic?null:name,choice,Collections.unmodifiableMap(props),
+            return new ComponentCall(t.loc,dynamic?null:name,choice,selectorLoc,Collections.unmodifiableMap(props),
                 Collections.unmodifiableMap(attrs),Map.copyOf(components));
         }
 

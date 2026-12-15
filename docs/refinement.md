@@ -301,3 +301,13 @@ each screen supplies its own caption, item, and key. The lantern form's
 modal. **Use light** returns only the staged item ID; **Cancel** and Escape
 discard it. The original form keeps its label draft. Both picker modes
 are checked separately against the Java actions they actually register.
+
+### Alpha.101: validate alternate component contracts before launch
+
+[Symfony UX Twig Components](https://symfony.com/bundles/ux-twig-component#passing-data-props-into-your-component)
+uses declared props to make reusable components predictable. STICK's
+source checker now also checks literal results of a conditional component
+selector, so a valid compact layout can't mask a missing prop in its
+alternate. Diagnostics link to the selector, not to the component's
+unrelated markup. Computed result expressions and prop values still
+belong to runtime validation; no syntax or rendering change.
