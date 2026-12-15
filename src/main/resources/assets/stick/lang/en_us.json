@@ -1,4 +1,6 @@
 {
+  "stick.configuration.reducedMotion": "Reduce decorative motion",
+  "stick.configuration.reducedMotion.tooltip": "Keep STICK backgrounds still. Minecraft animations and other mods are unaffected.",
   "stick.demo.alias.title": "Add an alias",
   "stick.demo.alias.help": "Give a long item name a short code. Enter in Alias saves.",
   "stick.demo.alias.alias": "Alias",

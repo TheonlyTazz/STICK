@@ -1,5 +1,7 @@
 package dev.stick.client;
 
+import dev.stick.StickPreferences;
+
 import dev.stick.validation.NativeSlotStructure;
 import dev.stick.validation.RangeSpec;
 import dev.stick.validation.RenderedKeys;
@@ -33,7 +35,6 @@ final class StickScreen extends Screen {
     private static final Set<String> TAGS = Set.of("screen","panel","row","column","text","text-field","range-field",
             "button","item-icon","scroll-list","widget","spacer","menu-slot");
     private static final Set<String> LEAVES = Set.of("text","text-field","range-field","item-icon","spacer","widget","menu-slot");
-    private static final boolean REDUCED_MOTION=Boolean.getBoolean("stick.reducedMotion");
     private static final int FOCUS = 0xffffd479;
     private static final int MAX_NODES = 1024;
     private static final int INACTIVE_POINTER=-10000;
@@ -1088,7 +1089,7 @@ final class StickScreen extends Screen {
         }
         if("aurora".equals(css.get("background-motion"))) {
             int period=AuroraMotion.period(css.get("motion-period"));
-            double phase=AuroraMotion.phase(System.nanoTime()/1_000_000L,period,REDUCED_MOTION);
+            double phase=AuroraMotion.phase(System.nanoTime()/1_000_000L,period,StickPreferences.reducedMotion());
             AuroraMotion.paint(g::fill,r.x,r.y,r.w,r.h,phase,color(css,"motion-color",0x4562ddd6));
         }
         if(focus && controls!=null && !(controls instanceof StickRangeField) && r.w>4 && r.h>4) {

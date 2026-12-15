@@ -1,4 +1,6 @@
 {
+  "stick.configuration.reducedMotion": "Dekorative Bewegung reduzieren",
+  "stick.configuration.reducedMotion.tooltip": "Hintergründe von STICK bleiben ruhig. Minecraft-Animationen und andere Mods bleiben unverändert.",
   "stick.demo.alias.title": "Kurzcode hinzufügen",
   "stick.demo.alias.help": "Vergib einen Kurzcode für einen langen Gegenstandsnamen. Wähle den Gegenstand aus und drücke Enter im Alias-Feld, um zu speichern.",
   "stick.demo.alias.alias": "Alias",

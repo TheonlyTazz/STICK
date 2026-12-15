@@ -1,14 +1,15 @@
 package dev.stickfixture;
 
 import java.util.Map;
+import dev.stick.StickPreferences;
 import dev.stick.client.StickUi;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 
 /** Purely visual hero companion; the deliberate actions still live on the Java controller. */
 final class StudioHero {
-    private final boolean reduced=Boolean.getBoolean("stick.reducedMotion");
-    private boolean motion=!reduced;
+    private final boolean reduced=StickPreferences.reducedMotion();
+    private boolean motion=true;
 
     void open() {
         StickUi.open(new StickUi.Definition(Component.literal("Signal Studio"),"stickfixture:hero","stickfixture:hero"),

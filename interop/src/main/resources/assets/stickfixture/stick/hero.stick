@@ -18,7 +18,7 @@
     </column>
   </row>
   <row class="foot">
-    <text class="caption" wrap="true" max-lines="2">{{ motion ? 'Ambient motion is on.' : 'Static view.' }}</text>
+    <text class="caption" wrap="true" max-lines="2">{{ motion and not reduced ? 'Ambient motion is on.' : 'Static view.' }}</text>
     <stick:action key="motion" handler="motion" caption="Toggle motion" class="quiet" :checked="motion" :disabled="reduced"/>
   </row>
 </panel>
