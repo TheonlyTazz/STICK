@@ -484,6 +484,11 @@ Give each changing scroll list and its interactive rows stable, authored keys.
 After a keyboard-driven view update, STICK keeps the same focused control in
 reach if the same keyed list still contains it and it can fit. Replacing the list
 key does not scroll the old focus into view; mouse scrolling and explicit focus requests still win.
+If the focused action is removed or disabled, STICK tries the next previously
+enabled keyed action in the same list, then the nearest preceding one. New
+rows and other lists do not take focus. Focus recovery never runs the action,
+and an Enter or Space held during the change must be released before it can
+activate the replacement.
 
 
 Help authored with `help` or `help-key` uses Minecraft's tooltip appearance

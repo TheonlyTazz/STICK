@@ -214,6 +214,8 @@ final class StickScreen extends Screen {
         if (dirty && bundle != null) {
             dirty=false;
             var anchor=keyboardListFocus();
+            var neighbors=anchor!=null && getFocused() instanceof ActionButton action
+                    ? listActions(widgetBoxes.get(action)) : List.<WidgetKey>of();
             manualScroll=false;
             try {
                 renderView(bundle);
@@ -221,8 +223,16 @@ final class StickScreen extends Screen {
                 if(anchor!=null && getFocused()==null) {
                     var current=widgets.get(anchor.key);
                     var box=widgetBoxes.get(current);
-                    if(current!=null && current.active && anchor.matches(listFocus(box)))
-                        revealFocus(box,box,true);
+                    if(current!=null && current.active) {
+                        if(anchor.matches(listFocus(box))) revealFocus(box,box,true);
+                    } else if (ListFocusFallback.restore(neighbors,anchor.key,key->{
+                        var candidate=widgets.get(key);
+                        if (!(candidate instanceof ActionButton) || !candidate.active) return false;
+                        var next=widgetBoxes.get(candidate);
+                        var list=listFocus(next);
+                        return list!=null && anchor.viewports.equals(list.viewports)
+                                && revealFocus(next,next,true);
+                    })) submitKeys.blockHeldForFocusHandoff();
                 }
             } catch (RuntimeException e) {
                 viewValid=false;
@@ -243,6 +253,15 @@ final class StickScreen extends Screen {
                 || client.screen!=(menuHost==null?this:menuHost) || !client.getLastInputType().isKeyboard()
                 || !(getFocused() instanceof AbstractWidget control) || !control.active || !control.visible) return null;
         return listFocus(widgetBoxes.get(control));
+    }
+
+    private List<WidgetKey> listActions(Box focused) {
+        Box list=focused.parent;
+        while(list!=null && !list.node.tag().equals("scroll-list")) list=list.parent;
+        if(list==null) return List.of();
+        var actions=new ArrayList<Box>();
+        collectActions(list,list,actions);
+        return actions.stream().map(box->box.key).filter(WidgetKey::authored).toList();
     }
 
     private ListFocus listFocus(Box box) {
@@ -1370,6 +1389,7 @@ final class StickScreen extends Screen {
                 return true;
             }
         }
+        if (key==GLFW.GLFW_KEY_SPACE && !submitKeys.pressSpace()) return true;
         if (key==GLFW.GLFW_KEY_ENTER || key==GLFW.GLFW_KEY_KP_ENTER) {
             boolean keypad=key==GLFW.GLFW_KEY_KP_ENTER;
             if(submitKeys.blockedByHandoff(keypad)) return true;
@@ -1408,6 +1428,7 @@ final class StickScreen extends Screen {
     @Override public boolean keyReleased(KeyEvent event) {
         if(inspector.keyReleased(event)) return true;
         int key=event.key();
+        if (key==GLFW.GLFW_KEY_SPACE) submitKeys.releaseSpace();
         if (key==GLFW.GLFW_KEY_ENTER || key==GLFW.GLFW_KEY_KP_ENTER)
             submitKeys.release(key==GLFW.GLFW_KEY_KP_ENTER);
         return super.keyReleased(event);

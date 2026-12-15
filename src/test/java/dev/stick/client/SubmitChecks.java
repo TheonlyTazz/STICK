@@ -31,6 +31,24 @@ public final class SubmitChecks {
         expect(!parent.blockedByHandoff(true),"removal drops inherited key state");
         for (int i=0;i<16;i++)
             expect(SubmitKeys.canActivate((i&1)!=0,(i&2)!=0,(i&4)!=0,(i&8)!=0)==(i==15),"both controls must be visible and active");
+        keys.reset();
+        expect(keys.tryPress(false) && keys.pressSpace() && keys.pressSpace(),"ordinary Space repeat unchanged");
+        keys.blockHeldForFocusHandoff();
+        expect(keys.blockedByHandoff(false) && !keys.pressSpace(),"held activators cannot reach replacement");
+        expect(!keys.blockedByHandoff(true),"keypad Enter was not held");
+        keys.release(false);
+        keys.releaseSpace();
+        expect(keys.tryPress(false) && keys.pressSpace(),"released activators work again");
+        WidgetKey a=WidgetKey.of("a",""), b=WidgetKey.of("b",""), c=WidgetKey.of("c",""), d=WidgetKey.of("d","");
+        var order=java.util.List.of(a,b,c,d);
+        var attempts=new java.util.ArrayList<WidgetKey>();
+        expect(ListFocusFallback.restore(order,b,key->{attempts.add(key);return key.equals(d);})
+                && attempts.equals(java.util.List.of(c,d)),"seek next eligible actions first");
+        attempts.clear();
+        expect(ListFocusFallback.restore(order,b,key->{attempts.add(key);return key.equals(a);})
+                && attempts.equals(java.util.List.of(c,d,a)),"fall back to nearest earlier action");
+        expect(!ListFocusFallback.restore(order,WidgetKey.of("gone",""),key->true),"unknown anchor cannot handoff");
+        expect(!ListFocusFallback.restore(order,b,key->false),"no eligible action leaves focus unchanged");
         var enabled=ControlPalette.forWidget(true,false,false);
         var disabled=ControlPalette.forWidget(true,false,true);
         expect(enabled.fill()!=disabled.fill() && enabled.ink()!=disabled.ink(),"unstyled disabled button is visually distinct");
@@ -41,7 +59,7 @@ public final class SubmitChecks {
         var checked=ControlPalette.forWidget(true,false,false,true);
         expect(checked.fill()!=enabled.fill() && checked.outline()!=enabled.outline(),"unstyled toggle has a checked appearance");
         expect(ControlPalette.forWidget(true,false,true,true).equals(disabled),"disabled appearance takes precedence");
-        System.out.println("STICK submit and fallback paint checks passed (36 assertions)");
+        System.out.println("STICK submit and fallback paint checks passed (44 assertions)");
     }
     private static double contrast(int a,int b) {
         double x=luminance(a), y=luminance(b);
