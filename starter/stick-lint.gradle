@@ -9,7 +9,7 @@ def unpackStickLintAssets = tasks.register('unpackStickLintAssets', Sync) {
     dependsOn('verifyStickJar')
     if (stickJar != null) {
         from(zipTree(stickJar)) {
-            include 'assets/stick/stick/**/*.stick', 'assets/stick/stick/**/*.css'
+            include 'assets/stick/stick/**/*.stick', 'assets/stick/stick/**/*.css', 'assets/stick/lang/*.json'
         }
     }
     into stickLintAssets
@@ -41,4 +41,35 @@ def authoringCheck = tasks.register('checkStickAuthoring') {
     group = 'verification'
     description = 'Check STICK templates, CSS, and sample bindings without launching Minecraft.'
     dependsOn sourceLint
+}
+
+// Optional, read-only coverage inventory; missing keys are not a build failure.
+tasks.register('auditStickTranslations', JavaExec) {
+    group = 'verification'
+    description = 'Report translation coverage for -PstickLocale (defaults to en_us), without launching Minecraft.'
+    dependsOn unpackStickLintAssets
+    if (stickJar != null) classpath = files(stickJar)
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    mainClass = 'dev.stick.tool.TranslationAudit'
+    def locale = providers.gradleProperty('stickLocale').orElse('en_us')
+    def report = layout.buildDirectory.file('stick-lint/translations.json')
+    def captured = new ByteArrayOutputStream()
+    standardOutput = captured
+    args locale.get(), stickSourceAssets.asFile, stickLintAssets.get().dir('assets').asFile
+    inputs.property('stickLocale', locale)
+    inputs.files(fileTree(stickSourceAssets) {
+        include '*/stick/**/*.stick', '*/lang/*.json'
+    }).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir(stickLintAssets)
+    outputs.file(report)
+    doFirst {
+        Files.deleteIfExists(report.get().asFile.toPath())
+        captured.reset()
+    }
+    doLast {
+        def file = report.get().asFile
+        file.parentFile.mkdirs()
+        file.bytes = captured.toByteArray()
+        logger.lifecycle("STICK translation coverage: ${file}")
+    }
 }

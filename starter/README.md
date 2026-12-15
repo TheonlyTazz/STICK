@@ -180,3 +180,14 @@ through the supplied parent so closing returns to the Mods menu and the
 window respects the parent's singleplayer pause request. Only the Apply
 action should update your saved values. This starter stores them for the
 session; a real mod can write them to its own client config on Apply.
+
+### Check translation coverage
+
+Run `./gradlew auditStickTranslations -PstickLocale=de_de` (Windows:
+`.\gradlew.bat auditStickTranslations -PstickLocale=de_de`). Omit the
+property to audit English (`en_us`). Read `build/stick-lint/translations.json`
+for the template locations and whether each key is present, falls back to
+English, is missing from the supplied catalogs, or is dynamic. The task
+checks your assets and the packaged STICK catalogs without setting up
+Minecraft. Missing translations don't fail the task; an invalid catalog
+does. This isn't a check of resource packs or Minecraft's built-in catalog.

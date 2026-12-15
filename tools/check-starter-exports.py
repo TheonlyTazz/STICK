@@ -85,6 +85,65 @@ def check_authoring(project, flags, bindings, reports):
     print(f"Verified {project.name} authoring preflight before game setup.", flush=True)
 
 
+def check_translation_audit(project, flags):
+    assets = project / "src/main/resources/assets/stickauditfixture"
+    source = assets / "stick/main.stick"
+    source.parent.mkdir(parents=True)
+    source.write_text(
+        '<panel>\n<text text-key="fixture.present">Present</text>\n'
+        '<text text-key="fixture.english">English</text>\n'
+        '<text text-key="fixture.missing">Missing</text>\n'
+        '<text text-key="{{ chosen }}">Dynamic</text></panel>\n',
+        encoding="utf-8",
+    )
+    lang = assets / "lang"
+    lang.mkdir()
+    german = lang / "de_de.json"
+    german.write_text('{"fixture.present":"Testübersetzung"}', encoding="utf-8")
+    (lang / "en_us.json").write_text('{"fixture.english":"English"}', encoding="utf-8")
+    report_file = project / "build/stick-lint/translations.json"
+
+    def run(*extra):
+        result = gradle(project, flags, "auditStickTranslations", *extra, capture=True)
+        require(not (project / "build/moddev/artifacts").exists()
+                and not (project / "build/classes/java/main").exists()
+                and not re.search(r"^> Task :(?:compileJava|createMinecraftArtifacts|runClient)\b", result.stdout, re.M),
+                "Translation audit unexpectedly set up Minecraft:\n" + result.stdout)
+        return result
+
+    try:
+        result = run("-PstickLocale=de_de")
+        require(result.returncode == 0 and report_file.is_file(),
+                "Expected German translation coverage report:\n" + result.stdout)
+        raw = report_file.read_text(encoding="utf-8")
+        report = json.loads(raw)
+        statuses = {ref["key"]: (ref["status"], ref["line"])
+                    for ref in report["references"] if ref["resourceId"] == "stickauditfixture:main"}
+        require(report["locale"] == "de_de" and statuses == {
+            "fixture.present": ("present", 2), "fixture.english": ("english_fallback", 3),
+            "fixture.missing": ("not_found", 4), None: ("dynamic", 5),
+        } and any(ref["key"] == "stick.demo.alias.title" and ref["status"] == "present"
+                  for ref in report["references"]) and "Testübersetzung" not in raw,
+            "Expected source lines and both local and packaged catalogs, without exposing text")
+
+        german.write_text('{"fixture.present":1}', encoding="utf-8")
+        broken = run("-PstickLocale=de_de")
+        require(broken.returncode != 0 and "de_de.json" in broken.stdout
+                and not report_file.exists(), "A malformed catalog must fail without a stale report")
+        default = run()
+        require(default.returncode == 0 and json.loads(report_file.read_text(encoding="utf-8"))["locale"] == "en_us",
+                "Default audit must ignore an unrelated locale and select English")
+
+        german.write_text('{"fixture.missing":"Neu"}', encoding="utf-8")
+        repaired = run("-PstickLocale=de_de")
+        require(repaired.returncode == 0 and any(ref["key"] == "fixture.missing" and ref["status"] == "present"
+                       for ref in json.loads(report_file.read_text(encoding="utf-8"))["references"]),
+                "A corrected locale should refresh the report after a failed invocation")
+    finally:
+        shutil.rmtree(assets)
+    print(f"Verified translation coverage, failure, and repair in {project.name} without game setup.", flush=True)
+
+
 def check_submit_target(project, flags):
     template = project / "src/main/resources/assets/stickstarter/stick/main.stick"
     original = template.read_bytes()
@@ -419,6 +478,8 @@ def check_menu(project, flags):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--audit-only", action="store_true",
+                        help="Check localization audit workflow in both starter ZIPs; skip game setup")
     parser.add_argument("--watch-client", action="store_true",
                         help="Also test saving edits in a live Gradle session (requires file watching)")
     parser.add_argument("--watch-menu", action="store_true",
@@ -438,6 +499,9 @@ def main():
             project = unpack(ROOT / "build/distributions" / f"{name}.zip", Path(directory))
             (project / "libs").mkdir()
             shutil.copyfile(runtime, project / "libs/stick-runtime.jar")
+            if options.audit_only:
+                check_translation_audit(project, flags)
+                continue
             if name == "STICK-menu-starter":
                 check_authoring(project, flags, "checkStickMenuBindings", ["menu-report.json", "menu.html-data.json"])
                 check_menu_source(project, flags)

@@ -116,3 +116,14 @@ only a list of binding names:
   changing a label. Then try removing a socket while the screen is open;
   STICK keeps the last valid slot placement rather than moving real stacks.
   Restore the socket. Java changes still need recompilation and a relaunch.
+
+### Check translation coverage
+
+Run `./gradlew auditStickTranslations -PstickLocale=de_de` (Windows:
+`.\gradlew.bat auditStickTranslations -PstickLocale=de_de`). Omit the
+property to audit English (`en_us`). Read `build/stick-lint/translations.json`
+for the template locations and whether each key is present, falls back to
+English, is missing from the supplied catalogs, or is dynamic. The task
+checks your assets and the packaged STICK catalogs without setting up
+Minecraft. Missing translations don't fail the task; an invalid catalog
+does. This isn't a check of resource packs or Minecraft's built-in catalog.
