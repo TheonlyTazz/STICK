@@ -31,3 +31,51 @@ tasks.register('menuStarterZip', Zip) {
         from('gradle/wrapper') { into 'gradle/wrapper' }
     }
 }
+
+// Keep source-only downloads independent. The ready-to-run kit pins the exact
+// runtime built alongside the two examples, not whatever is in a developer's libs/.
+def kitRuntime = tasks.named('jar', Jar).flatMap { it.archiveFile }
+def runtimeLock = layout.buildDirectory.file('starter-kit/stick-runtime.sha256')
+def writeRuntimeLock = tasks.register('writeStarterRuntimeLock') {
+    inputs.file(kitRuntime)
+    outputs.file(runtimeLock)
+    doLast {
+        def digest = java.security.MessageDigest.getInstance('SHA-256')
+        kitRuntime.get().asFile.withInputStream { input ->
+            byte[] buffer = new byte[16384]
+            for (int count = input.read(buffer); count >= 0; count = input.read(buffer)) {
+                if (count > 0) digest.update(buffer, 0, count)
+            }
+        }
+        def file = runtimeLock.get().asFile
+        file.parentFile.mkdirs()
+        file.setText(digest.digest().encodeHex().toString() + '\n', 'UTF-8')
+    }
+}
+
+tasks.register('starterKitZip', Zip) {
+    group = 'distribution'
+    description = 'Package both standalone starters with their matching STICK runtime and integrity pins.'
+    def clientZip = tasks.named('starterZip', Zip)
+    def menuZip = tasks.named('menuStarterZip', Zip)
+    dependsOn(clientZip, menuZip, writeRuntimeLock)
+    archiveFileName = "STICK-starter-kit-${project.version}.zip"
+    destinationDirectory = layout.buildDirectory.dir('distributions')
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+    duplicatesStrategy = DuplicatesStrategy.FAIL
+    into('STICK-starter-kit') {
+        from('starter/KIT.md') { rename { 'START-HERE.md' } }
+        from({ zipTree(clientZip.get().archiveFile.get().asFile) })
+        from({ zipTree(menuZip.get().archiveFile.get().asFile) })
+        for (String folder : ['STICK-starter', 'STICK-menu-starter']) {
+            into(folder + '/libs') {
+                from(kitRuntime) { rename { 'stick-runtime.jar' } }
+                from(runtimeLock)
+            }
+        }
+    }
+    eachFile { entry ->
+        if (entry.name == 'gradlew') entry.permissions { unix('rwxr-xr-x') }
+    }
+}

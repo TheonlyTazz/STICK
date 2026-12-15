@@ -13,6 +13,10 @@ Put `stick-<version>.jar` in the matching NeoForge instance's `mods` folder. Loa
 3. Put keys on interactive controls to preserve their native input instance across rerenders. Set a text field's `model` to a registered writer and bind its `value` to the corresponding snapshot property. Use `StickUi.refresh(screen)` on the client thread if external state changes.
 4. For a real inventory or machine, mount the same template engine on a native menu with [`StickContainerScreen`](docs/native-menus.md). The server still owns slot rules and privileged actions. Hiding a button never enforces permissions.
 
+For one clean download, build `./gradlew starterKitZip`. Unzip it and open
+`START-HERE.md`: both independent starter projects already contain the exact
+STICK runtime and reject an accidental JAR mismatch before game setup.
+
 The [starter project](starter/README.md) compiles against the packaged STICK JAR.
 Build its standalone download with `./gradlew starterZip`. Both starter ZIPs
 land in `build/distributions/` and include the Gradle wrapper, not the runtime.

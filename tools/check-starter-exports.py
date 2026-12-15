@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Verify the shipped Gradle projects, outside the STICK source checkout."""
 import argparse
+import hashlib
 import json
 import os
 from queue import Empty, Queue
@@ -65,6 +66,59 @@ def unpack(archive, directory):
     if os.name != "nt":
         (project / "gradlew").chmod(0o755)
     return project
+
+
+def check_pinned_kit(archive, directory, runtime, flags):
+    top = "STICK-starter-kit"
+    projects = {"STICK-starter": "checkStickBindings", "STICK-menu-starter": "checkStickMenuBindings"}
+    library_files = {"libs/stick-runtime.jar", "libs/stick-runtime.sha256"}
+    runtime_hash = hashlib.sha256(runtime.read_bytes()).hexdigest()
+    with ZipFile(archive) as kit:
+        files = set()
+        for entry in kit.infolist():
+            parts = PurePosixPath(entry.filename).parts
+            mode = entry.external_attr >> 16
+            require(parts and parts[0] == top and ".." not in parts
+                    and "\\" not in entry.filename and ":" not in entry.filename
+                    and not stat.S_ISLNK(mode), f"Unexpected kit path: {entry.filename}")
+            if entry.is_dir():
+                continue
+            require(entry.filename not in files, f"Duplicate kit path: {entry.filename}")
+            files.add(entry.filename)
+            if parts[1:] == ("START-HERE.md",):
+                continue
+            require(len(parts) >= 3 and parts[1] in projects, f"Unexpected kit project: {entry.filename}")
+            relative = "/".join(parts[2:])
+            require(relative in WRAPPER_FILES | library_files | {"TEST-DRIVE.md", "PICKER.md"}
+                    or (parts[2] in {"src", "scss", ".vscode"} and not relative.endswith(".jar")),
+                    f"Unexpected kit entry: {entry.filename}")
+            if relative == "gradlew":
+                require(mode & stat.S_IXUSR, "Kit gradlew lost its executable bit")
+        for project in projects:
+            prefix = f"{top}/{project}/"
+            require(all(prefix + name in files for name in WRAPPER_FILES | library_files),
+                    f"Incomplete kit project: {project}")
+            require(kit.read(prefix + "libs/stick-runtime.sha256").decode("ascii").strip() == runtime_hash
+                    and hashlib.sha256(kit.read(prefix + "libs/stick-runtime.jar")).hexdigest() == runtime_hash,
+                    f"Packed runtime or pin does not match the built artifact: {project}")
+        require(f"{top}/START-HERE.md" in files, "Missing kit quick start")
+        kit.extractall(directory)
+
+    for name, binding in projects.items():
+        project = directory / top / name
+        if os.name != "nt":
+            (project / "gradlew").chmod(0o755)
+        jar = project / "libs/stick-runtime.jar"
+        original = jar.read_bytes()
+        # A ZIP that still has StickUi.class, but is no longer the pinned artifact.
+        jar.write_bytes(original + b"mismatch")
+        result = gradle(project, flags, "checkStickAuthoring", capture=True)
+        require(result.returncode != 0 and "STICK runtime does not match this starter kit" in result.stdout
+                and "> Task :lintStickSource" not in result.stdout,
+                "A modified runtime must fail before source checking:\n" + result.stdout)
+        jar.write_bytes(original)
+        check_authoring(project, flags, binding, ["menu-report.json"] if name == "STICK-menu-starter" else ["report.json"])
+        print(f"Verified the pinned runtime and mismatch recovery in {project.name}.", flush=True)
 
 
 def form_report(project):
@@ -522,6 +576,8 @@ def check_menu(project, flags):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     tooling = parser.add_mutually_exclusive_group()
+    tooling.add_argument("--kit-only", action="store_true",
+                         help="Verify the pinned starter kit and check both projects before game setup")
     tooling.add_argument("--catalog-only", action="store_true",
                          help="Check layout catalog workflow in both starter ZIPs; skip game setup")
     tooling.add_argument("--audit-only", action="store_true",
@@ -539,6 +595,14 @@ def main():
     with ZipFile(runtime) as jar:
         require("dev/stick/client/StickUi.class" in jar.namelist(), "Not a STICK runtime JAR")
 
+    if options.kit_only:
+        gradle(ROOT, flags, "starterKitZip")
+        version = next(line.split("=", 1)[1] for line in (ROOT / "gradle.properties").read_text().splitlines()
+                       if line.startswith("mod_version="))
+        archive = ROOT / "build/distributions" / f"STICK-starter-kit-{version}.zip"
+        with tempfile.TemporaryDirectory(prefix="stick-kit-check-") as directory:
+            check_pinned_kit(archive, Path(directory), runtime, flags)
+        return
     gradle(ROOT, flags, "starterZip", "menuStarterZip")
     with tempfile.TemporaryDirectory(prefix="stick-starter-check-") as directory:
         for name, check in (("STICK-starter", check_client), ("STICK-menu-starter", check_menu)):

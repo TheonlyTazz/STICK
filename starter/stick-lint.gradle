@@ -108,3 +108,25 @@ tasks.register('exportStickContracts', JavaExec) {
         logger.lifecycle("STICK template contracts: ${file}")
     }
 }
+
+// This file exists only in the ready-to-run kit. Source-only starters still
+// accept one separately supplied runtime; the kit will not silently try it.
+tasks.named('verifyStickJar') {
+    def lock = layout.projectDirectory.file('libs/stick-runtime.sha256').asFile
+    doLast {
+        if (!lock.exists()) return
+        if (!lock.isFile() || lock.length() > 80) throw new GradleException('Invalid STICK runtime pin. Extract a fresh starter kit.')
+        def expected = lock.getText('UTF-8').trim()
+        if (!(expected ==~ /[0-9a-f]{64}/)) throw new GradleException('Invalid STICK runtime pin. Extract a fresh starter kit.')
+        def digest = java.security.MessageDigest.getInstance('SHA-256')
+        stickJar.withInputStream { input ->
+            byte[] buffer = new byte[16384]
+            for (int count = input.read(buffer); count >= 0; count = input.read(buffer)) {
+                if (count > 0) digest.update(buffer, 0, count)
+            }
+        }
+        if (digest.digest().encodeHex().toString() != expected) {
+            throw new GradleException('STICK runtime does not match this starter kit. Restore its original JAR or use the source-only starter to choose a different runtime.')
+        }
+    }
+}
