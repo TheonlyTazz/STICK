@@ -9,10 +9,14 @@ StickUi.openWindow(screenDefinition, controller, bounds);
 
 Sizes are logical Minecraft GUI pixels. The first pair is the initial width and height, the second is the minimum. The frame stays inside the viewport, including after a game-window resize or GUI-scale change. The client can drag the title bar and resize with the bottom-right handle. Overflowing content scrolls inside the window. Layout reflows with the width; window size does not stretch glyphs or rerun a controller's template helpers on every pointer event. Window position and size last while the instance remains open, not across launches.
 
-Keyboard: Alt+arrow keys move; Alt+Shift+arrow keys resize. When a keyboard
+Keyboard: Alt+arrow keys move; Alt+Shift+arrow keys resize. **Alt+Home** or a
+double-click on a movable title bar restores the initial dimensions and
+centered position when those changes are allowed. A resize-only window keeps
+its anchor; a move-only window keeps its size. Restore keeps the current draft
+and the focused control if it fits. When a keyboard
 resize would clip the active control, STICK scrolls just enough to keep it
 focused if it still fits. Pointer dragging and manual scrolling don't follow
-focus. Resizing never activates or edits the control. Escape closes the top frame, or cancels an active drag. Use the longer `WindowOptions` constructor to independently disable movement or resizing.
+focus. Resizing never activates or edits the control. Escape closes the top frame, or cancels an active drag without also closing the frame. Use the longer `WindowOptions` constructor to independently disable movement or resizing.
 
 ## Keep actions visible in compact windows
 

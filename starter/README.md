@@ -153,7 +153,9 @@ shares a plain Java state class between the check and its live controller.
 Open **Mods → STICK Starter → Config**, or run `/stickstarter settings` in a
 world. Both open the same movable, resizable STICK screen with two
 sliders, dependent toggles, an isolated preview and a fixed action footer. Drag
-the resize handle or use Alt+Shift+arrows. **Preview** reads a draft snapshot; it
+the resize handle or use Alt+Shift+arrows. Double-click the title or press
+Alt+Home to restore the initial frame without discarding the draft.
+**Preview** reads a draft snapshot; it
 doesn't save it. **Apply** keeps the draft for the rest of the client session.
 **Cancel**, Escape, and the window close button discard that screen's draft.
 This is a fictional overlay preview, not a change to Minecraft's HUD or options.

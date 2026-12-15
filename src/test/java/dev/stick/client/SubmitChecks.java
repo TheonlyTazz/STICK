@@ -49,6 +49,12 @@ public final class SubmitChecks {
         expect(parent.pressEscape(),"separate Escape can dismiss the next screen");
         parent.reset();
         expect(parent.pressEscape(),"screen removal clears inherited Escape");
+        var drag=new SubmitKeys();
+        expect(drag.pressEscape(),"first Escape cancels the gesture");
+        drag.blockEscapeUntilRelease();
+        expect(!drag.pressEscape(),"held Escape after drag cancel cannot close the window");
+        drag.releaseEscape();
+        expect(drag.pressEscape(),"deliberate Escape still closes the window");
         for (int i=0;i<16;i++)
             expect(SubmitKeys.canActivate((i&1)!=0,(i&2)!=0,(i&4)!=0,(i&8)!=0)==(i==15),"both controls must be visible and active");
         keys.reset();
@@ -79,7 +85,7 @@ public final class SubmitChecks {
         var checked=ControlPalette.forWidget(true,false,false,true);
         expect(checked.fill()!=enabled.fill() && checked.outline()!=enabled.outline(),"unstyled toggle has a checked appearance");
         expect(ControlPalette.forWidget(true,false,true,true).equals(disabled),"disabled appearance takes precedence");
-        System.out.println("STICK submit and fallback paint checks passed (53 assertions)");
+        System.out.println("STICK submit and fallback paint checks passed (56 assertions)");
     }
     private static double contrast(int a,int b) {
         double x=luminance(a), y=luminance(b);

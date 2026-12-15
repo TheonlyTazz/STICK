@@ -56,6 +56,8 @@ final class StickScreen extends Screen {
     private final boolean modal;
     private WindowGeometry.Bounds frame;
     private FrameGrab frameGrab;
+    private boolean titleClickReady;
+    private boolean frameDragged;
     private WidgetKey storedModalFocus;
     private record FrameGrab(WindowGeometry.Bounds initial,double x,double y,boolean resize) {}
     private final Map<WidgetKey, AbstractWidget> widgets = new LinkedHashMap<>();
@@ -1262,6 +1264,8 @@ final class StickScreen extends Screen {
     }
 
     @Override public boolean mouseClicked(MouseButtonEvent event,boolean doubleClick) {
+        final boolean secondTitleClick=doubleClick && titleClickReady;
+        titleClickReady=false;
         if(inspector.mouseClicked(event)) return true;
         if(event.button()==GLFW.GLFW_MOUSE_BUTTON_LEFT && updateView()) {
             if(frame!=null) {
@@ -1273,7 +1277,15 @@ final class StickScreen extends Screen {
                     boolean grip=windowOptions.resizable()
                         && event.x()>=frame.x()+frame.width()-c.grip && event.y()>=frame.y()+frame.height()-c.grip;
                     boolean title=windowOptions.movable() && event.y()<frame.y()+c.title;
-                    if(grip||title) {frameGrab=new FrameGrab(frame,event.x(),event.y(),grip);return true;}
+                    if(title && !grip && secondTitleClick) {
+                        restoreFrame();
+                        return true;
+                    }
+                    if(grip||title) {
+                        frameGrab=new FrameGrab(frame,event.x(),event.y(),grip);
+                        frameDragged=false;
+                        return true;
+                    }
                 } else if (modal) return true;
             }
             for(var entry:scrollBars.reversed().entrySet()) {
@@ -1292,6 +1304,7 @@ final class StickScreen extends Screen {
     @Override public boolean mouseDragged(MouseButtonEvent event,double dx,double dy) {
         if(inspector.blocksPointerDrag()) return true;
         if(event.button()==GLFW.GLFW_MOUSE_BUTTON_LEFT && frameGrab!=null) {
+            if (Math.abs(event.x()-frameGrab.x)>=2 || Math.abs(event.y()-frameGrab.y)>=2) frameDragged=true;
             if (Double.isFinite(event.x()) && Double.isFinite(event.y()))
                 adjustFrame(frameGrab.initial,(int)Math.round(event.x()-frameGrab.x),
                     (int)Math.round(event.y()-frameGrab.y),frameGrab.resize);
@@ -1307,6 +1320,7 @@ final class StickScreen extends Screen {
     @Override public boolean mouseReleased(MouseButtonEvent event) {
         if(inspector.mouseReleased(event)) return true;
         if(event.button()==GLFW.GLFW_MOUSE_BUTTON_LEFT && frameGrab!=null) {
+            titleClickReady=!frameGrab.resize && !frameDragged;
             frameGrab=null;
             return true;
         }
@@ -1325,6 +1339,21 @@ final class StickScreen extends Screen {
         frame=next;
         frameDirty=true;
         return true;
+    }
+
+    private void restoreFrame() {
+        var next=WindowGeometry.restore(frame,windowOptions.width(),windowOptions.height(),
+            windowOptions.minWidth(),windowOptions.minHeight(),width,height,
+            windowOptions.movable(),windowOptions.resizable());
+        // A geometry shortcut must never keep a stale drag anchor.
+        frameGrab=null;
+        barGrab=null;
+        titleClickReady=false;
+        if(next.equals(frame)) return;
+        var focused=getFocused() instanceof AbstractWidget control ? widgetBoxes.get(control) : null;
+        frame=next;
+        frameDirty=true;
+        if(focused!=null && updateView() && getFocused()==null) focusByKey(focused.key);
     }
 
     private void resizeFromKeyboard(int dx,int dy) {
@@ -1378,6 +1407,8 @@ final class StickScreen extends Screen {
         if(key==GLFW.GLFW_KEY_ESCAPE && frameGrab!=null) {
             frame=frameGrab.initial;
             frameGrab=null;
+            titleClickReady=false;
+            submitKeys.blockEscapeUntilRelease();
             frameDirty=true;
             return true;
         }
@@ -1385,6 +1416,10 @@ final class StickScreen extends Screen {
             int dx=key==GLFW.GLFW_KEY_LEFT?-8:key==GLFW.GLFW_KEY_RIGHT?8:0;
             int dy=key==GLFW.GLFW_KEY_UP?-8:key==GLFW.GLFW_KEY_DOWN?8:0;
             boolean resize=(event.modifiers() & GLFW.GLFW_MOD_SHIFT)!=0;
+            if(key==GLFW.GLFW_KEY_HOME && !resize && (windowOptions.movable() || windowOptions.resizable())) {
+                restoreFrame();
+                return true;
+            }
             if((dx!=0||dy!=0) && (resize?windowOptions.resizable():windowOptions.movable())) {
                 if(resize) resizeFromKeyboard(dx,dy);
                 else adjustFrame(frame,dx,dy,false);
@@ -1448,6 +1483,7 @@ final class StickScreen extends Screen {
         focusRequest.take();
         barGrab=null;
         frameGrab=null;
+        titleClickReady=false;
         super.removed();
     }
 

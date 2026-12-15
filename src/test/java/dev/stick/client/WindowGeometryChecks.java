@@ -18,6 +18,13 @@ public final class WindowGeometryChecks {
         equal(new Bounds(4, 76, 100, 70), WindowGeometry.move(base, Integer.MIN_VALUE, Integer.MAX_VALUE, 32, 24, 200, 150));
         equal(new Bounds(50, 40, 146, 24), WindowGeometry.resize(base, Integer.MAX_VALUE, Integer.MIN_VALUE, 32, 24, 200, 150));
 
+        var edited = new Bounds(105, 50, 80, 60);
+        equal(base, WindowGeometry.restore(edited, 100, 70, 32, 24, 200, 150, true, true));
+        equal(new Bounds(60, 45, 80, 60), WindowGeometry.restore(edited, 100, 70, 32, 24, 200, 150, true, false));
+        equal(new Bounds(105, 50, 91, 70), WindowGeometry.restore(edited, 100, 70, 32, 24, 200, 150, false, true));
+        equal(edited, WindowGeometry.restore(edited, 100, 70, 32, 24, 200, 150, false, false));
+        equal(new Bounds(0, 0, 9, 3), WindowGeometry.restore(edited, 100, 70, 32, 24, 9, 3, true, true));
+
         var random = new Random(0x571cL);
         for (int i = 0; i < 2048; i++) {
             int w = random.nextInt(2048), h = random.nextInt(2048);
@@ -30,13 +37,16 @@ public final class WindowGeometryChecks {
             within(fitted, w, h, minW, minH);
             within(moved, w, h, minW, minH);
             within(resized, w, h, minW, minH);
+            var restored = WindowGeometry.restore(moved, 110, 75, minW, minH, w, h, true, true);
+            equal(WindowGeometry.centered(110, 75, minW, minH, w, h), restored);
+            equal(restored, WindowGeometry.restore(restored, 110, 75, minW, minH, w, h, true, true));
             equal(fitted, WindowGeometry.fit(fitted, minW, minH, w, h));
             if (resized.x() != fitted.x() || resized.y() != fitted.y())
                 throw new AssertionError("Resize moved its anchor");
             if (moved.width() != fitted.width() || moved.height() != fitted.height())
                 throw new AssertionError("Move changed the size");
         }
-        System.out.println("STICK window geometry checks passed (11 exact examples, 2048 bounded move/resize cases)");
+        System.out.println("STICK window geometry checks passed (16 exact examples, 2048 bounded move/resize/restore cases)");
     }
 
     private static void within(Bounds b, int w, int h, int minW, int minH) {

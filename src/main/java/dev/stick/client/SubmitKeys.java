@@ -21,6 +21,7 @@ final class SubmitKeys {
     boolean pressSpace() { held|=SPACE; return !spaceBlocked(); }
     boolean spaceBlocked() { return (inherited&SPACE)!=0; }
     boolean pressEscape() { held|=ESCAPE; return (inherited&ESCAPE)==0; }
+    void blockEscapeUntilRelease() { inherited|=held&ESCAPE; }
     void releaseEscape() { held&=~ESCAPE; inherited&=~ESCAPE; }
     void releaseSpace() { held&=~SPACE; inherited&=~SPACE; }
     void blockHeldForFocusHandoff() { inherited|=held&~ESCAPE; }

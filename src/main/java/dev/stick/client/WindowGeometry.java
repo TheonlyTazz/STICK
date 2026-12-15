@@ -46,6 +46,19 @@ final class WindowGeometry {
                 vertical.extent(original.height + (long) dy, anchor.y));
     }
 
+    /** Restore only the dimensions the player may change, clamped to this viewport. */
+    static Bounds restore(Bounds original, int wantedWidth, int wantedHeight, int minWidth, int minHeight,
+                          int screenWidth, int screenHeight, boolean movable, boolean resizable) {
+        var fitted = fit(original, minWidth, minHeight, screenWidth, screenHeight);
+        if (!movable && !resizable) return fitted;
+        int targetWidth = resizable ? wantedWidth : fitted.width;
+        int targetHeight = resizable ? wantedHeight : fitted.height;
+        if (movable) return centered(targetWidth, targetHeight, minWidth, minHeight, screenWidth, screenHeight);
+        var horizontal = new Axis(screenWidth, minWidth);
+        var vertical = new Axis(screenHeight, minHeight);
+        return new Bounds(fitted.x, fitted.y, horizontal.extent(targetWidth, fitted.x), vertical.extent(targetHeight, fitted.y));
+    }
+
     private record Axis(int start, int end, int minimum) {
         Axis(int viewport, int requestedMinimum) {
             this(margin(viewport, requestedMinimum),
