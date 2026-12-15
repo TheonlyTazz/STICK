@@ -479,7 +479,10 @@ Use the [native windows guide](docs/windows.md) to add movable screens, resizing
 Help authored with `help` or `help-key` uses Minecraft's tooltip appearance
 beside the panel. It is still narrated on keyboard focus. A very small viewport
 can suppress the visual tooltip rather than covering controls; do not put
-essential instructions only in help text. Item icons and real inventory slots
+essential instructions only in help text. A text-only button that runs out of
+room shows an ellipsis where it fits. If no help is authored, its full caption
+uses the same delayed visual tooltip on hover or keyboard focus when space
+allows. The native narration label is not shortened or repeated. Item icons and real inventory slots
 keep vanilla tooltip behavior.
 
 ### In-game developer inspector

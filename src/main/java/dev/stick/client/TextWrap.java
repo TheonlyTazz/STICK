@@ -2,6 +2,8 @@ package dev.stick.client;
 
 import java.util.List;
 import java.util.Map;
+import java.util.function.IntFunction;
+import java.util.function.ToIntFunction;
 
 /** Opt-in text wrapping policy; the native font supplies the visual line breaks. */
 final class TextWrap {
@@ -38,6 +40,18 @@ final class TextWrap {
             if (value <= max) return value;
         }
         throw new IllegalArgumentException("'"+name+"' must be a whole number from 1 to "+max);
+    }
+
+    record FittedCaption(String text,boolean clipped) {}
+
+    /** Use native glyph metrics, including resource fonts; never cut by Java character count. */
+    static FittedCaption fitCaption(String full,int room,ToIntFunction<String> width,IntFunction<String> prefix) {
+        int available=Math.max(0,room);
+        if(width.applyAsInt(full)<=available) return new FittedCaption(full,false);
+        String mark="…";
+        int markWidth=width.applyAsInt(mark);
+        if(markWidth>available) return new FittedCaption("",true);
+        return new FittedCaption(prefix.apply(available-markWidth)+mark,true);
     }
 
     static String bounded(String text) {

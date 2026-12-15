@@ -49,7 +49,28 @@ public final class TextWrapChecks {
         check(TextWrap.visibleCount(3,300,11,9)==3);
         var widths=RowWidths.fit(105,5,new int[]{-1,-1},new int[]{0,0},new int[]{100,35});
         check(widths[0]==65 && widths[1]==35);
+        check(caption("OK",2).equals(new TextWrap.FittedCaption("OK",false)));
+        check(caption("Préférences",5).equals(new TextWrap.FittedCaption("Pré…",true)));
+        check(caption("🍎日本語文",5).equals(new TextWrap.FittedCaption("🍎日…",true)));
+        check(caption("long",2).equals(new TextWrap.FittedCaption("…",true)));
+        check(caption("long",1).equals(new TextWrap.FittedCaption("",true)));
+        check(caption("long",0).equals(new TextWrap.FittedCaption("",true)));
+        check(caption("",-1).equals(new TextWrap.FittedCaption("",false)));
         System.out.println("Text wrap: "+checks+" checks passed");
+    }
+    private static TextWrap.FittedCaption caption(String text,int room) {
+        // Deliberately non-uniform metrics: the marker and supplementary glyph take two pixels.
+        java.util.function.ToIntFunction<String> width=value->value.codePoints()
+            .map(cp->cp=='…' || cp>Character.MAX_VALUE?2:1).sum();
+        return TextWrap.fitCaption(text,room,width,limit->{
+            int end=0;
+            while(end<text.length()) {
+                int next=text.offsetByCodePoints(end,1);
+                if(width.applyAsInt(text.substring(0,next))>limit) break;
+                end=next;
+            }
+            return text.substring(0,end);
+        });
     }
     private static void rejects(String tag,Map<String,String> attrs) {
         try {

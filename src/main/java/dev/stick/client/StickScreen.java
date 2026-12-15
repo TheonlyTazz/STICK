@@ -58,7 +58,7 @@ final class StickScreen extends Screen {
     private record FrameGrab(WindowGeometry.Bounds initial,double x,double y,boolean resize) {}
     private final Map<WidgetKey, AbstractWidget> widgets = new LinkedHashMap<>();
     private final Map<AbstractWidget, Box> widgetBoxes = new IdentityHashMap<>();
-    private record HelpText(String text,Tooltip tooltip) {}
+    private record HelpText(String text,Tooltip tooltip,boolean authored) {}
     private final Map<AbstractWidget,HelpText> tooltipText = new IdentityHashMap<>();
     private AbstractWidget hoverHelp,timedHelp;
     private long helpSince;
@@ -759,7 +759,8 @@ final class StickScreen extends Screen {
             String label=a.get("label");
             button.setMessage(Component.literal(label==null?caption(box.node):localized(box.node,"label-key",label)));
             button.checked=a.containsKey("checked") ? flag(box.node,"checked") : null;
-            installHelp(button,box.node);
+            button.caption=box.node.tag().equals("button") && box.children.isEmpty() ? fitButtonCaption(box) : null;
+            installHelp(button,box.node,button.caption!=null && button.caption.clipped ? box.visualText : "");
             button.callback=()->run(controller.actions(),a.get("action"),a.getOrDefault("arg",""));
             button.pointer=null;
             if(box.node.tag().equals("widget") && controller.customWidgets().get(a.get("type")) instanceof StickUi.InteractiveWidget widget) {
@@ -781,15 +782,34 @@ final class StickScreen extends Screen {
         for(Box child:box.children) installWidgets(child,style,previous,clip);
     }
 
+    private record ButtonCaption(FormattedCharSequence text,int width,boolean clipped) {}
+
+    private ButtonCaption fitButtonCaption(Box box) {
+        var in=insets(box.css);
+        int room=box.bounds.w-in[1]-in[3]-2;
+        String full=box.visualText;
+        var fitted=TextWrap.fitCaption(full,room,
+            value->font.width(styled(value,box.css)),
+            budget->font.substrByWidth(styled(full,box.css),budget).getString());
+        var visual=Language.getInstance().getVisualOrder(styled(fitted.text(),box.css));
+        return new ButtonCaption(visual,font.width(visual),fitted.clipped());
+    }
+
     private void installHelp(AbstractWidget widget,Node n) {
-        String text=localized(n,"help-key",n.attrs().getOrDefault("help",""));
+        installHelp(widget,n,"");
+    }
+
+    private void installHelp(AbstractWidget widget,Node n,String fallback) {
+        String explicit=localized(n,"help-key",n.attrs().getOrDefault("help",""));
+        boolean authored=!explicit.isBlank();
+        String text=authored?explicit:fallback;
         var old=tooltipText.get(widget);
-        if(old!=null && old.text.equals(text)) return;
+        if(old==null && text.isBlank() || old!=null && old.text.equals(text) && old.authored==authored) return;
         Tooltip help=text.isBlank()?null:Tooltip.create(Component.literal(text));
         if(help==null) tooltipText.remove(widget);
-        else tooltipText.put(widget,new HelpText(text,help));
+        else tooltipText.put(widget,new HelpText(text,help,authored));
         if(widget instanceof StickEditBox field) field.help=help;
-        else if(widget instanceof ActionButton action) action.help=help;
+        else if(widget instanceof ActionButton action) action.help=authored?help:null;
         else if(widget instanceof StickRangeField range) range.help=help;
         if(widget==timedHelp) timedHelp=null;
     }
@@ -1050,19 +1070,21 @@ final class StickScreen extends Screen {
                 for(int i=0;i<count;i++) g.text(font,wrapped.lines.get(i),x,y+wrapped.glyphOffset+i*wrapped.step,c,shadow);
                 g.disableScissor();
             }
-        } else if(tag.equals("text") || tag.equals("button") && b.children.isEmpty()) {
+        } else if(controls instanceof ActionButton button && button.caption!=null) {
+            var caption=button.caption;
+            g.text(font,caption.text,r.x+(r.w-caption.width)/2,r.y+(r.h-font.lineHeight)/2,c,
+                !b.css.containsKey("font-family") && shadow && brightness(c)>100);
+        } else if(tag.equals("text")) {
             int[] in=insets(css);
             int max=Math.max(1,r.w-in[1]-in[3]-2);
             int sy=r.y+(r.h-font.lineHeight)/2;
             if(b.css.containsKey("font-family")) {
                 var text=font.substrByWidth(styled(b.visualText,b.css),max);
                 var content=Language.getInstance().getVisualOrder(text);
-                int sx=tag.equals("button") ? r.x+(r.w-font.width(content))/2 : r.x+in[3];
-                g.text(font,content,sx,sy,c,false);
+                g.text(font,content,r.x+in[3],sy,c,false);
             } else {
                 String content=font.plainSubstrByWidth(b.visualText,max);
-                if(tag.equals("button")) g.text(font,content,r.x+(r.w-font.width(content))/2,sy,c,shadow&&brightness(c)>100);
-                else g.text(font,content,r.x+in[3],sy,c,shadow);
+                g.text(font,content,r.x+in[3],sy,c,shadow);
             }
         } else if(tag.equals("item-icon")) {
             var stack=icons.computeIfAbsent(a.getOrDefault("item",""),StickScreen::makeStack);
@@ -1093,7 +1115,7 @@ final class StickScreen extends Screen {
             if (focus && r.w > 4 && r.h > 4)
                 drawOutline(g,new Rect(r.x+1,r.y+1,r.w-2,r.h-2),1,color(css,"focus-ring-color",outline));
         } else if(mx!=INACTIVE_POINTER && controls instanceof ActionButton action && action.visible && tooltipText.containsKey(action)) {
-            // The native button keeps its cursor feedback; STICK positions authored help separately.
+            // The native button keeps its cursor feedback; STICK positions help separately.
             action.extractRenderState(g,mx,my,dt);
         }
         paintChildren(g,b,mx,my,dt,state,activeAncestor||activeHere);
@@ -1546,6 +1568,7 @@ final class StickScreen extends Screen {
         Runnable callback=()->{};
         Consumer<MouseButtonEvent> pointer;
         Boolean checked;
+        ButtonCaption caption;
         Tooltip help;
         @Override public void updateWidgetNarration(NarrationElementOutput output) {
             super.updateWidgetNarration(output);
