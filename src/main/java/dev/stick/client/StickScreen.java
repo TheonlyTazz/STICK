@@ -73,6 +73,12 @@ final class StickScreen extends Screen {
     private BarGrab barGrab;
     private WidgetKey pendingFocus;
     private final FocusRequest focusRequest=new FocusRequest();
+    private boolean manualScroll;
+    private record ListFocus(WidgetKey key,List<WidgetKey> viewports) {
+        boolean matches(ListFocus other) {
+            return other!=null && key.equals(other.key) && viewports.equals(other.viewports);
+        }
+    }
     private boolean renderingView;
     private final Map<String, ItemStack> icons = new HashMap<>();
     // Width and language are fixed for most repeated measures within one rebuild.
@@ -185,8 +191,9 @@ final class StickScreen extends Screen {
             layoutLanguage=language;
             invalidateView();
         }
-        var requested = focusRequest.take();
-        if (updateView() && requested != null) {
+        boolean valid=updateView();
+        var requested=focusRequest.take();
+        if (valid && requested != null) {
             if (requested instanceof FocusRequest.Target named) {
                 var widget=widgets.get(named.widget());
                 if (widget!=null && widget.active) {
@@ -204,9 +211,17 @@ final class StickScreen extends Screen {
     private boolean updateView() {
         if (dirty && bundle != null) {
             dirty=false;
+            var anchor=keyboardListFocus();
+            manualScroll=false;
             try {
                 renderView(bundle);
                 viewValid=true;
+                if(anchor!=null && getFocused()==null) {
+                    var current=widgets.get(anchor.key);
+                    var box=widgetBoxes.get(current);
+                    if(current!=null && current.active && anchor.matches(listFocus(box)))
+                        revealFocus(box,box,true);
+                }
             } catch (RuntimeException e) {
                 viewValid=false;
                 error=compact(e);
@@ -218,6 +233,29 @@ final class StickScreen extends Screen {
             catch (RuntimeException e) {error=compact(e);}
         }
         return viewValid && bundle!=null;
+    }
+
+    private ListFocus keyboardListFocus() {
+        var client=Minecraft.getInstance();
+        if(manualScroll || frameDirty || pendingFocus!=null || focusRequest.hasPending() || !viewValid
+                || client.screen!=(menuHost==null?this:menuHost) || !client.getLastInputType().isKeyboard()
+                || !(getFocused() instanceof AbstractWidget control) || !control.active || !control.visible) return null;
+        return listFocus(widgetBoxes.get(control));
+    }
+
+    private ListFocus listFocus(Box box) {
+        if(box==null || !box.key.authored()) return null;
+        var viewports=new ArrayList<WidgetKey>();
+        boolean inList=false;
+        for(Box at=box.parent;at!=null;at=at.parent) {
+            if(!scrollWindows.containsKey(at.key)) continue;
+            viewports.add(at.key);
+            if(at.node.tag().equals("scroll-list")) {
+                if(!at.key.authored()) return null;
+                inList=true;
+            }
+        }
+        return inList?new ListFocus(box.key,List.copyOf(viewports)):null;
     }
 
     void invalidateView() { dirty = true; }
@@ -1282,6 +1320,7 @@ final class StickScreen extends Screen {
         int wanted=target.geometry.offsetAt(y,barGrab.offsetInThumb);
         if(wanted==scroll.getOrDefault(barGrab.key,0)) return;
         scroll.put(barGrab.key,wanted);
+        manualScroll=true;
         invalidateView();
     }
 
@@ -1294,6 +1333,7 @@ final class StickScreen extends Screen {
             int next=window.step(-(int)Math.signum(vertical)*25);
             if(next==window.offset()) continue; // Let a parent scroll if the inner list has reached an edge.
             scroll.put(at.key,next);
+            manualScroll=true;
             invalidateView();
             return true;
         }
@@ -1472,6 +1512,10 @@ final class StickScreen extends Screen {
     }
 
     private boolean revealFocus(Box target,Box region) {
+        return revealFocus(target,region,false);
+    }
+
+    private boolean revealFocus(Box target,Box region,boolean useRenderedModel) {
         var widget=widgets.get(target.key);
         if(widget==null || !widget.active) return false;
         var r=region.bounds;
@@ -1500,7 +1544,8 @@ final class StickScreen extends Screen {
         // Apply only a complete plan. Never activate a widget from navigation.
         for(int i=0;i<plan.length;i++) scroll.put(keys.get(i),plan[i]);
         pendingFocus=target.key;
-        invalidateView();
+        if(useRenderedModel) frameDirty=true;
+        else invalidateView();
         try {
             updateView(); // Finish before the next key event in this frame, including Enter.
             return getFocused()==widget && widget.visible && widget.active;

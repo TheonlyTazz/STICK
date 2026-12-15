@@ -476,6 +476,12 @@ See [components and structured fragments](docs/components-and-fragments.md) for 
 
 Use the [native windows guide](docs/windows.md) to add movable screens, resizing, and nested modals.
 
+Give each changing scroll list and its interactive rows stable, authored keys.
+After a keyboard-driven view update, STICK keeps the same focused control in
+reach if the same keyed list still contains it and it can fit. Replacing the list
+key does not scroll the old focus into view; mouse scrolling and explicit focus requests still win.
+
+
 Help authored with `help` or `help-key` uses Minecraft's tooltip appearance
 beside the panel. It is still narrated on keyboard focus. A very small viewport
 can suppress the visual tooltip rather than covering controls; do not put

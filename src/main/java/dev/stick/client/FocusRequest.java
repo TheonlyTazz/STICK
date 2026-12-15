@@ -17,6 +17,8 @@ final class FocusRequest {
 
     void firstInvalid() { next=FirstInvalid.FIELD; }
 
+    boolean hasPending() { return next!=null; }
+
     Request take() {
         var request=next;
         next=null;

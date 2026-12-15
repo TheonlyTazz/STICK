@@ -39,7 +39,19 @@ public final class FocusRequestChecks {
         q.firstInvalid();
         check(q.set("label",null));
         check(q.take() instanceof FocusRequest.Target last && last.widget().value().equals("label"));
-        System.out.println("STICK focus request checks passed (29 assertions)");
+        check(!q.hasPending());
+        check(q.set("row-7",null) && q.hasPending());
+        q.take();
+        check(!q.hasPending());
+        q.firstInvalid();
+        check(q.hasPending());
+        q.take();
+        var rows=new ScrollViewport(40,100,60,220);
+        check(FocusReveal.offsets(110,20,180,java.util.List.of(rows))[0]==60);
+        // Prepending rows moves the focused control down; just enough scroll exposes it.
+        check(FocusReveal.offsets(185,20,180,java.util.List.of(rows))[0]==125);
+        check(FocusReveal.offsets(185,20,180,java.util.List.of(new ScrollViewport(40,100,60,120)))==null);
+        System.out.println("STICK focus request checks passed (36 assertions)");
     }
     private static void check(boolean ok) {
         if(!ok) throw new AssertionError("Invalid focus request behavior");
