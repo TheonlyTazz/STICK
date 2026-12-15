@@ -11,6 +11,7 @@
     {% endif %}
   </scroll-list>
   <row class="stone-actions">
+    <button key="preview" class="stone-button" action="preview" text-key="stick.settings.preview">Preview</button>
     <button key="cancel" class="stone-button" action="cancel" text-key="stick.settings.cancel">Cancel</button>
     <button key="apply" class="stone-primary" action="apply" disabled="{{ not changed }}" text-key="stick.settings.apply">Apply</button>
   </row>

@@ -1,6 +1,7 @@
 package dev.stick;
 
 import dev.stick.client.StickUi;
+import dev.stick.client.StickMotionPreview;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
@@ -23,6 +24,9 @@ public final class StickClientConfig {
             new StickUi.Controller(draft::snapshot,Map.of(),Map.of(
                 "animated",ignored->draft.choose(false),
                 "still",ignored->draft.choose(true),
+                "preview",ignored->{
+                    if(!StickMotionPreview.open(draft.previewStill())) throw new IllegalStateException("Could not open motion preview");
+                },
                 "cancel",ignored->close(),
                 "apply",ignored->{if(draft.apply(StickPreferences::saveReducedMotion)) close();}
             )),

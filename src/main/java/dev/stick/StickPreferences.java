@@ -22,7 +22,8 @@ public final class StickPreferences {
         return motionForced() || storedReducedMotion();
     }
 
-    static boolean motionForced() { return FORCE_REDUCED_MOTION; }
+    /** Launch-level accessibility override also applies inside explicit previews. */
+    public static boolean motionForced() { return FORCE_REDUCED_MOTION; }
 
     static boolean storedReducedMotion() {
         return SPEC.isLoaded() && REDUCED_MOTION.getAsBoolean();

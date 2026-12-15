@@ -26,8 +26,10 @@ final class MotionDraft {
     }
 
     Map<String,?> snapshot() {
-        return Map.of("still",forced || draft,"forced",forced,"changed",changed());
+        return Map.of("still",previewStill(),"forced",forced,"changed",changed());
     }
+
+    boolean previewStill() { return forced || draft; }
 
     private boolean changed() { return !forced && draft!=original; }
 }

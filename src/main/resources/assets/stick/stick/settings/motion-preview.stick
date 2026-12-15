@@ -1,0 +1,14 @@
+<panel class="stone stone-window">
+  <scroll-list class="stone-results" key="preview-body" scrollbar="true">
+    {% if still %}
+      <text text-key="stick.settings.preview.still">Still sample</text>
+    {% else %}
+      <text text-key="stick.settings.preview.animated">Animated sample</text>
+    {% endif %}
+    <widget key="sample" type="stick:motion-sample" class="stick-motion-sample" />
+    <text class="stone-muted" wrap="true" max-lines="3" text-key="stick.settings.preview.hint">Preview only. Your preference has not been saved.</text>
+  </scroll-list>
+  <row class="stone-actions">
+    <button key="back" class="stone-primary" action="back" text-key="stick.settings.preview.back">Back to settings</button>
+  </row>
+</panel>

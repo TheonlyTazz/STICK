@@ -38,3 +38,6 @@
   height: 22px; background-color: #dedfd6; color: #252b20; border: 1px solid #969a8b;
 }
 .stone range-field:focus { border-color: #537846; }
+
+/* The bundled settings sample is rendered by a bounded custom widget. */
+.stone .stick-motion-sample { height: 49px; }
