@@ -26,6 +26,7 @@ public final class TemplateChecks {
         scopedComposition();
         scopedMapAssignments();
         declaredFragmentInputs();
+        conditionalFragmentInputs();
         namedSlotComposition();
         requiredSlotContracts();
         importedMacros();
@@ -1296,6 +1297,36 @@ public final class TemplateChecks {
         rejects("scalar literals",()->new TemplateEngine(id->"{% inputs value = controller %}<text/>").validate("stick:x"));
         rejects("scalar literals",()->new TemplateEngine(id->"{% inputs value = [] %}<text/>").validate("stick:x"));
         rejects("Expected ','",()->new TemplateEngine(id->"{% inputs value = true or false %}<text/>").validate("stick:x"));
+    }
+
+    private static void conditionalFragmentInputs() {
+        var assets = new LinkedHashMap<String,String>();
+        assets.put("stick:choice", "{% inputs title, hint = '' %}<text>{{ title }}{{ hint }}</text>");
+        assets.put("stick:card", "{% inputs title %}<panel>{% slot body %}<text>{{ title }}</text>{% endslot %}</panel>");
+        assets.put("stick:valid", "<panel>{% include 'stick:choice' with on ? {title: 'A', hint: label} : {title: 'B'} only %}</panel>");
+        assets.put("stick:missing", """
+            <panel>
+              {% include 'stick:choice' with ready
+                ? {title: 'A'}
+                : {hint: 'B'} only %}
+            </panel>
+            """);
+        assets.put("stick:unknown", "<panel>{% include 'stick:choice' with on ? data : nested ? {title: 'A'} : {title: 'B', hnit: 1} %}</panel>");
+        assets.put("stick:mixed", "<panel>{% include 'stick:choice' with on ? {title: 'A'} : data %}</panel>");
+        assets.put("stick:compose", "{% compose 'stick:card' with ready ? { title: subtitle } : {} %}{% endcompose %}");
+        assets.put("stick:legacy", "<text>{{ anything }}</text>");
+        assets.put("stick:unbound", "<panel>{% include 'stick:legacy' with on ? {anything: 'A'} : {} %}</panel>");
+        var engine=new TemplateEngine(assets::get);
+        engine.validate("stick:valid");
+        engine.validate("stick:mixed");
+        engine.validate("stick:unbound");
+        equal("AX",engine.render("stick:valid",Map.of("on",true,"label","X")).children().getFirst().text());
+        equal("B",engine.render("stick:valid",Map.of("on",false)).children().getFirst().text());
+        equal("A",engine.render("stick:missing",Map.of("ready",true)).children().getFirst().text());
+        rejects("stick:missing:4:7:",()->engine.validate("stick:missing"),"missing input 'title'");
+        rejects("undeclared input 'hnit'",()->engine.validate("stick:unknown"));
+        rejects("missing input 'title'",()->engine.validate("stick:compose"));
+        rejects("missing input 'title'",()->engine.render("stick:mixed",Map.of("on",false,"data",Map.of())));
     }
 
     private static void declaredFragmentInputs() {

@@ -125,7 +125,23 @@ def check_client(project, flags):
     finally:
         template.write_bytes(original)
     gradle(project, flags, "lintStickSource")
-    print("Verified client starter, editor reports, action typo and conditional prop recovery.", flush=True)
+    picker = template.parent / "picker/main.stick"
+    picker_original = picker.read_bytes()
+    literal_map = b"with {item: item, selected: selected.id} only"
+    require(picker_original.count(literal_map) == 1, "The picker must have one choice include")
+    picker_line = picker_original[:picker_original.index(literal_map)].count(b"\n") + 1
+    try:
+        picker.write_bytes(picker_original.replace(literal_map,
+            b"with modal ? {item: item, selected: selected.id} : {item: item} only"))
+        failure = gradle(project, flags, "lintStickSource", capture=True)
+        require(failure.returncode != 0 and
+                f"STICK {picker.absolute()}:{picker_line}:" in failure.stdout and
+                "Fragment stickstarter:picker/choice is missing input 'selected'" in failure.stdout,
+                f"Expected a source-linked conditional include failure. Gradle output:\n{failure.stdout}")
+    finally:
+        picker.write_bytes(picker_original)
+    gradle(project, flags, "lintStickSource")
+    print("Verified client starter, editor reports, action typo and conditional component/partial recovery.", flush=True)
 
 
 def watch_flags(flags):

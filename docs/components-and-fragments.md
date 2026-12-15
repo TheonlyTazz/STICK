@@ -62,3 +62,15 @@ For dynamic macro selection, bind a library using `{% import 'my_mod:parts' as p
 Captured output is an immutable list of widget nodes, never an XML string. It can appear under a widget through `mount`; it cannot be interpolated into text, passed out through Java helpers, or forged with a model map. Use stable, distinct keys for interactive controls. The engine enforces output, depth, and node limits even when the same fragment mounts repeatedly.
 
 Java callers can directly render named blocks, including inherited overrides, via `TemplateEngine.renderFragment(id, name, model[, extensions])`. This evaluates the selected block without evaluating surrounding screen markup. Make the inputs it needs available in its model rather than relying on assignments outside that block. It returns immutable widget siblings, not a second Minecraft screen.
+
+For an input-bound `include` or `compose`, keep the data flow explicit.
+For example, both branches of a conditional map must satisfy the partial:
+
+```twig
+{% include 'my_mod:readout' with compact ? {title: shortTitle} : {title: fullTitle, hint: help} only %}
+```
+
+Source lint checks declared input names in literal maps in either arm, including
+nested choices up to eight levels, and points to the specific map. It doesn't
+run the condition or inspect input values. A computed map still needs a
+render or controller sample to check its keys and types.

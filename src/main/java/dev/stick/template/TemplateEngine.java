@@ -389,10 +389,7 @@ public final class TemplateEngine {
                 case Compose compose -> {
                     Document target = documentOrNull(compose.id);
                     checkComposition(compose, target);
-                    if (compose.with instanceof MapLiteral literal)
-                        checkInputKeys(target, literal.fields.keySet(), compose.loc);
-                    else if (compose.with == null && target.inputs.requiresMap)
-                        throw compose.loc.fail("Input-bound fragment " + target.id + " requires an explicit 'with' map");
+                    validateWithInputs(target, compose.with, compose.loc, 0);
                     int nextDepth = validateChain(compose.id, stack, validated, compose.loc, false);
                     stack.addLast(compose.id);
                     try {
@@ -431,6 +428,19 @@ public final class TemplateEngine {
         }
     }
 
+    /** Check declared input keys in known result arms; never evaluate predicates, values, or Java helpers. */
+    private static void validateWithInputs(Document target,Expression with,Location call,int depth) {
+        if (depth>8) return;
+        if (with instanceof MapLiteral literal) {
+            checkInputKeys(target,literal.fields.keySet(),depth==0?call:literal.loc);
+        } else if (with instanceof ChoiceExpression choice) {
+            validateWithInputs(target,choice.yes,call,depth+1);
+            validateWithInputs(target,choice.no,call,depth+1);
+        } else if (with==null && target.inputs.requiresMap) {
+            throw call.fail("Input-bound fragment " + target.id + " requires an explicit 'with' map");
+        }
+    }
+
     private int validateInclude(Include include, ArrayDeque<String> stack, Map<String,Integer> validated) {
         int depth=0;
         for(String id:include.ids) {
@@ -439,10 +449,7 @@ public final class TemplateEngine {
                 if(!candidate.macros.isEmpty()) throw include.loc.fail("Macro libraries must be imported, not included");
                 requireSlotFills(candidate, Set.of(), include.loc);
                 if (candidate.inputs != null) {
-                    if (include.with instanceof MapLiteral literal)
-                        checkInputKeys(candidate,literal.fields.keySet(),include.loc);
-                    else if (include.with == null && candidate.inputs.requiresMap)
-                        throw include.loc.fail("Input-bound fragment " + id + " requires an explicit 'with' map");
+                    validateWithInputs(candidate,include.with,include.loc,0);
                 }
             }
             depth=Math.max(depth,validateChain(id,stack,validated,include.loc,true));
@@ -2478,7 +2485,7 @@ public final class TemplateEngine {
         }
 
         private Expression primary() {
-            if (accept("{")) return mapLiteral();
+            if (accept("{")) return mapLiteral(advanceSource(loc,input,0,tokens.get(index-1).offset));
             if (accept("[")) return listLiteral();
             if (accept("(")) {
                 Expression inner = conditional();
@@ -2548,7 +2555,7 @@ public final class TemplateEngine {
             };
         }
 
-        private Expression mapLiteral() {
+        private Expression mapLiteral(Location opening) {
             var fields = new LinkedHashMap<String,Expression>();
             if (!accept("}")) {
                 while (true) {
@@ -2565,7 +2572,7 @@ public final class TemplateEngine {
                     if (accept("}")) break;
                 }
             }
-            return new MapLiteral(Collections.unmodifiableSequencedMap(fields),loc);
+            return new MapLiteral(Collections.unmodifiableSequencedMap(fields),opening);
         }
 
         private TemplateException error(int offset, String reason) {
