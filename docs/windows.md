@@ -58,6 +58,18 @@ boolean opened = StickUi.openModal(
 
 Modals stack over an active STICK screen (up to four overlays). Only the top window handles input, and outside clicks do not dismiss it or reach underlying buttons. When a dialog closes, the underlying view is refreshed and its previous eligible keyed focus is restored. Call `StickUi.close(screen)` to close the named topmost screen, or let players use the title bar close control or Escape. An Escape dismissal never invokes the modal's confirmation action. Build confirm/cancel controls in normal STICK templates; state and side effects stay in Java.
 
+When confirming a choice advances a form, call
+`StickUi.closeModalAndFocus(Minecraft.getInstance().screen, "next-field")`
+from the Java action **after** committing the choice to the parent draft. STICK
+refreshes the parent, reveals the named control if necessary, and focuses it
+without activating it. If that field did not render, is disabled, or cannot fit
+in its scroll viewport, STICK tries the original focused control instead.
+Escape, the title-bar close button, and ordinary `StickUi.close(screen)` never
+take the explicit success route. A held Enter key cannot repeat across the modal
+handoff; release it before the next submission. In the exported starter, **Use light** moves
+to **Display name**, while **Cancel** returns to **Choose light** if it had focus.
+
+
 This is an in-game modal stack, not a set of independent desktop windows or concurrent modeless panels. Install the separate interoperability fixture and run `/stickinterop windows` to try moving/resizing Signal Workbench, entering a draft, opening its inspector, and stacking a discard confirmation.
 
 ## Inventory chrome

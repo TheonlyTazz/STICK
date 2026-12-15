@@ -137,13 +137,21 @@ final class StickScreen extends Screen {
         storedModalFocus=box==null?null:box.key;
     }
 
-    private void reactivateParent() {
+    void inheritHeldEnter(StickScreen previous) { submitKeys.inheritHeld(previous.submitKeys); }
+
+    private void reactivateParent(WidgetKey preferred) {
         if (parent instanceof StickScreen stack) {
-            stack.pendingFocus=stack.storedModalFocus;
+            var original=stack.storedModalFocus;
             stack.storedModalFocus=null;
+            if(preferred!=null) stack.focusRequest.take();
             stack.invalidateView();
-            stack.updateView();
+            if(stack.updateView()) ModalReturnFocus.restore(preferred,original,key->stack.viewValid && stack.focusByKey(key));
         }
+    }
+
+    private boolean focusByKey(WidgetKey key) {
+        var widget=widgets.get(key);
+        return widget!=null && focusChoice(widgetBoxes.get(widget));
     }
 
     @Override protected void init() {
@@ -1289,7 +1297,9 @@ final class StickScreen extends Screen {
             }
         }
         if (key==GLFW.GLFW_KEY_ENTER || key==GLFW.GLFW_KEY_KP_ENTER) {
-            boolean fresh=submitKeys.tryPress(key==GLFW.GLFW_KEY_KP_ENTER);
+            boolean keypad=key==GLFW.GLFW_KEY_KP_ENTER;
+            if(submitKeys.blockedByHandoff(keypad)) return true;
+            boolean fresh=submitKeys.tryPress(keypad);
             if ((event.modifiers() & (GLFW.GLFW_MOD_SHIFT|GLFW.GLFW_MOD_CONTROL|GLFW.GLFW_MOD_ALT|GLFW.GLFW_MOD_SUPER))==0
                     && getFocused() instanceof EditBox field && submitField(field,fresh,event))
                 return true;
@@ -1473,13 +1483,24 @@ final class StickScreen extends Screen {
         for(Box child:at.children) collectActions(child,list,out);
     }
 
+    boolean closeModalAndFocus(WidgetKey key) {
+        if(!modal) return false;
+        return closeScreen(key);
+    }
+
     @Override public boolean isPauseScreen() {return false;}
     @Override public void onClose() {
-        var client=Minecraft.getInstance();
         if(menuHost!=null) {menuHost.onClose();return;}
-        if (client.screen!=this) return;
+        closeScreen(null);
+    }
+
+    private boolean closeScreen(WidgetKey preferred) {
+        var client=Minecraft.getInstance();
+        if (client.screen!=this) return false;
+        if (modal && parent instanceof StickScreen stack) stack.inheritHeldEnter(this);
         client.setScreen(parent);
-        if (modal) reactivateParent();
+        if (modal) reactivateParent(preferred);
+        return true;
     }
     private static final class StickEditBox extends EditBox {
         private final Font fieldFont;

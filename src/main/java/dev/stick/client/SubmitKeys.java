@@ -3,6 +3,7 @@ package dev.stick.client;
 /** The native key callback does not distinguish repeats. Keep a press latched until release. */
 final class SubmitKeys {
     private int held;
+    private int inherited;
     private static int flag(boolean keypad) { return keypad ? 2 : 1; }
 
     boolean tryPress(boolean keypad) {
@@ -12,9 +13,16 @@ final class SubmitKeys {
         return true;
     }
 
-    void release(boolean keypad) { held&=~flag(keypad); }
+    void inheritHeld(SubmitKeys previous) { inherited=previous.held | previous.inherited; }
 
-    void reset() { held=0; }
+    boolean blockedByHandoff(boolean keypad) { return (inherited & flag(keypad))!=0; }
+
+    void release(boolean keypad) {
+        held&=~flag(keypad);
+        inherited&=~flag(keypad);
+    }
+
+    void reset() { held=0; inherited=0; }
 
     static boolean canActivate(boolean sourceVisible, boolean sourceActive, boolean buttonVisible, boolean buttonActive) {
         return sourceVisible && sourceActive && buttonVisible && buttonActive;

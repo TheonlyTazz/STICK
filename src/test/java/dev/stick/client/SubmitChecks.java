@@ -12,6 +12,23 @@ public final class SubmitChecks {
         expect(!keys.tryPress(true),"other key still held");
         keys.reset();
         expect(keys.tryPress(true) && keys.tryPress(false),"screen removal rearms");
+        var from=new SubmitKeys();
+        var modal=new SubmitKeys();
+        var parent=new SubmitKeys();
+        expect(from.tryPress(false),"opening Enter starts fresh");
+        modal.inheritHeld(from);
+        from.reset();
+        expect(modal.blockedByHandoff(false) && !modal.blockedByHandoff(true),"opening Enter cannot repeat in modal");
+        parent.inheritHeld(modal);
+        modal.reset();
+        expect(parent.blockedByHandoff(false),"held Enter stays blocked across nested handoff");
+        parent.release(false);
+        expect(!parent.blockedByHandoff(false) && parent.tryPress(false),"release allows separate parent submit");
+        expect(modal.tryPress(true),"confirming keypad Enter starts fresh");
+        parent.inheritHeld(modal);
+        expect(parent.blockedByHandoff(true) && !parent.blockedByHandoff(false),"confirm does not suppress other Enter");
+        parent.reset();
+        expect(!parent.blockedByHandoff(true),"removal drops inherited key state");
         for (int i=0;i<16;i++)
             expect(SubmitKeys.canActivate((i&1)!=0,(i&2)!=0,(i&4)!=0,(i&8)!=0)==(i==15),"both controls must be visible and active");
         var enabled=ControlPalette.forWidget(true,false,false);
@@ -24,7 +41,7 @@ public final class SubmitChecks {
         var checked=ControlPalette.forWidget(true,false,false,true);
         expect(checked.fill()!=enabled.fill() && checked.outline()!=enabled.outline(),"unstyled toggle has a checked appearance");
         expect(ControlPalette.forWidget(true,false,true,true).equals(disabled),"disabled appearance takes precedence");
-        System.out.println("STICK submit and fallback paint checks passed (29 assertions)");
+        System.out.println("STICK submit and fallback paint checks passed (36 assertions)");
     }
     private static double contrast(int a,int b) {
         double x=luminance(a), y=luminance(b);

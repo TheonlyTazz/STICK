@@ -4,7 +4,9 @@ Run `/stickstarter`, type an unsaved display name, and choose **Choose light**.
 Filter for **soul** and select **Soul lantern**. **Cancel** or Escape returns
 to the form without changing the displayed item or the name draft. Try again
 and choose **Use light** to change the icon while keeping the name draft.
-**Apply label** still saves only the label for this demo session.
+After **Use light**, type right away: focus goes to **Display name**.
+After **Cancel** or Escape, keyboard focus goes back to **Choose light** if it
+opened the picker. **Apply label** still saves only the label for this demo session.
 
 Use `/stickstarter picker` to try the same picker standalone. Search **zzz**
 to see the empty state, then use **Clear filter** to show all options and
@@ -24,7 +26,7 @@ never silently changes your selection; a changed modal choice is marked
 | `src/main/resources/assets/stickstarter/stick/picker/choice.stick` | Reusable native row. It declares two inputs and does not rely on its caller's other values. |
 | `src/main/java/example/stickstarter/PickerState.java` | The Java option list, filtering, and selection. Swap in your own options. |
 | `src/main/resources/assets/stickstarter/stick/picker/light-preview.stick` | Shared preview row. Both screens provide their own caption, item ID, and stable icon key. |
-| `src/main/java/example/stickstarter/StarterClient.java` | Opens the modal with `StickUi.openModal` on the client thread. Apply returns one validated item ID to the existing parent state. |
+| `src/main/java/example/stickstarter/StarterClient.java` | Opens the modal with `StickUi.openModal` on the client thread. Apply returns a validated item ID to the same parent draft, then calls `closeModalAndFocus`. |
 
 The template calls the row with explicit data, the same idea as
 [Twig's isolated includes](https://twig.symfony.com/doc/3.x/tags/include.html):

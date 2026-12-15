@@ -8,12 +8,12 @@ final class FocusRequest {
     private Request next;
 
     boolean set(String authoredKey, String regionKey) {
-        if (!key(authoredKey) || regionKey!=null && !key(regionKey)) return false;
+        if (!validKey(authoredKey) || regionKey!=null && !validKey(regionKey)) return false;
         next=new Target(WidgetKey.of(authoredKey,""),regionKey==null ? null : WidgetKey.of(regionKey,""));
         return true;
     }
 
-    private static boolean key(String key) { return key!=null && !key.isBlank() && key.length()<=160; }
+    static boolean validKey(String key) { return key!=null && !key.isBlank() && key.length()<=160; }
 
     void firstInvalid() { next=FirstInvalid.FIELD; }
 

@@ -10,7 +10,9 @@ README.md without a walkthrough. This is a test of the starter, not the tester.
    Resize to a small window at GUI Scale 2.
 3. With a name still in the field, open **Choose light**, filter for **soul**,
    and select a result. Cancel once, then reopen and use **Use light** to
-   confirm. In both cases the name draft should stay.
+   confirm. In both cases the name draft should stay. When opened from the
+   keyboard, cancel should return to **Choose light**. After confirming, the
+   name field should accept typing without an extra click.
 4. Adjust the **Choose light** caption in the template. Save and verify
    the edited caption without rebuilding.
 5. Type a deliberate wrong action name. Check that the last valid screen

@@ -50,6 +50,7 @@ tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
  'PageFocusChecks':'dev.stick.client.PageFocusChecks',
  'GridFocusChecks':'dev.stick.client.GridFocusChecks',
  'FocusRequestChecks':'dev.stick.client.FocusRequestChecks',
+ 'ModalReturnFocusChecks':'dev.stick.client.ModalReturnFocusChecks',
  'InspectorChecks':'dev.stick.client.InspectorChecks',
  'WindowGeometryChecks':'dev.stick.client.WindowGeometryChecks',
  'WindowColumnChecks':'dev.stick.client.WindowColumnChecks',
@@ -79,7 +80,7 @@ tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
 // These are dependency-free executable checks, not JUnit classes.
 tasks.test {
     failOnNoDiscoveredTests = false
-    dependsOn('runTemplateChecks', 'runStyleChecks', 'runAliasChecks', 'runCatalogPagerChecks', 'runDemoResourceChecks', 'runScrollChecks', 'runScrollBarChecks', 'runPageFocusChecks', 'runGridFocusChecks', 'runFocusRequestChecks', 'runWindowGeometryChecks', 'runWindowColumnChecks', 'runMenuPlacementChecks', 'runInspectorChecks', 'runWindowedCatalogChecks', 'runSubmitChecks', 'runWidgetTextChecks', 'runHelpPlacementChecks', 'runRangeChecks', 'runWidgetDiagnosticsChecks', 'runTranslationAuditChecks', 'runTextWrapChecks', 'runRoundedFrameChecks', 'runAuroraMotionChecks', 'runMapWidgetChecks', 'runLintChecks', 'runBindingLintChecks', 'runReloadProbeChecks')
+    dependsOn('runTemplateChecks', 'runStyleChecks', 'runAliasChecks', 'runCatalogPagerChecks', 'runDemoResourceChecks', 'runScrollChecks', 'runScrollBarChecks', 'runPageFocusChecks', 'runGridFocusChecks', 'runFocusRequestChecks', 'runModalReturnFocusChecks', 'runWindowGeometryChecks', 'runWindowColumnChecks', 'runMenuPlacementChecks', 'runInspectorChecks', 'runWindowedCatalogChecks', 'runSubmitChecks', 'runWidgetTextChecks', 'runHelpPlacementChecks', 'runRangeChecks', 'runWidgetDiagnosticsChecks', 'runTranslationAuditChecks', 'runTextWrapChecks', 'runRoundedFrameChecks', 'runAuroraMotionChecks', 'runMapWidgetChecks', 'runLintChecks', 'runBindingLintChecks', 'runReloadProbeChecks')
 }
 
 

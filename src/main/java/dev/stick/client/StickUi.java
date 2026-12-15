@@ -108,6 +108,7 @@ public final class StickUi {
                 || parent.modalDepth()>=4) return false;
         var child=new StickScreen(definition,controller,parent,Objects.requireNonNull(options),true);
         parent.suspendForModal();
+        child.inheritHeldEnter(parent);
         client.setScreen(child);
         return true;
     }
@@ -119,6 +120,19 @@ public final class StickUi {
             return false;
         stick.onClose();
         return true;
+    }
+
+    /**
+     * Close the current modal and focus an authored control in its refreshed parent.
+     * If the control is missing, disabled or unreachable, try the original focused control.
+     * Use after a committed choice; Escape and ordinary close still return to the opener.
+     * True means the modal closed, not that focus was available. Never activates the destination.
+     */
+    public static boolean closeModalAndFocus(Screen screen, String parentKey) {
+        var client=Minecraft.getInstance();
+        if (client==null || !client.isSameThread() || client.screen!=screen || !(screen instanceof StickScreen stick)
+                || !FocusRequest.validKey(parentKey)) return false;
+        return stick.closeModalAndFocus(WidgetKey.of(parentKey,""));
     }
 
     /**
