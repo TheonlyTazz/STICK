@@ -73,3 +73,38 @@ tasks.register('auditStickTranslations', JavaExec) {
         logger.lifecycle("STICK translation coverage: ${file}")
     }
 }
+
+// Export links and positions for editor integrations without evaluating controller data.
+tasks.register('exportStickContracts', JavaExec) {
+    group = 'verification'
+    description = 'Export template layouts, fragments and macros as JSON, without launching Minecraft.'
+    dependsOn unpackStickLintAssets
+    if (stickJar != null) classpath = files(stickJar)
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    mainClass = 'dev.stick.tool.UiLint'
+    def report = layout.buildDirectory.file('stick-lint/contracts.json')
+    def captured = new ByteArrayOutputStream()
+    standardOutput = captured
+    ignoreExitValue = true
+    args '--contracts', stickSourceAssets.asFile, stickLintAssets.get().dir('assets').asFile
+    inputs.files(fileTree(stickSourceAssets) {
+        include '*/stick/**/*.stick', '*/stick/**/*.css'
+    }).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir(stickLintAssets)
+    outputs.file(report)
+    doFirst {
+        Files.deleteIfExists(report.get().asFile.toPath())
+        captured.reset()
+    }
+    doLast {
+        if (executionResult.get().exitValue != 0) {
+            def diagnostics = new groovy.json.JsonSlurper().parseText(captured.toString('UTF-8')).problems
+            diagnostics.each { problem -> logger.error("STICK: ${problem.asset ?: 'source'}: ${problem.message}") }
+            throw new GradleException('STICK contract export failed; run lintStickSource for file-linked errors.')
+        }
+        def file = report.get().asFile
+        file.parentFile.mkdirs()
+        file.bytes = captured.toByteArray()
+        logger.lifecycle("STICK template contracts: ${file}")
+    }
+}

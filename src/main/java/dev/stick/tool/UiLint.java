@@ -33,6 +33,7 @@ public final class UiLint {
                           List<TemplateEngine.MacroContract> macros,
                           List<TemplateEngine.ComponentImport> componentImports,
                           List<TemplateEngine.MacroImportContract> macroImports,
+                          List<TemplateEngine.LayoutContract> layouts,
                           Map<String,Path> sourceFiles) {}
 
     public static void main(String[] args) throws IOException {
@@ -48,7 +49,7 @@ public final class UiLint {
         } catch (IOException | IllegalArgumentException ex) {
             if (!json && !editor) throw ex;
             if(editor) System.err.println("STICK error: "+singleLine(ex.getMessage()));
-            else writeJson(new Result(0,0,List.of(new Problem(null,"scan",ex.getMessage())),List.of(),List.of(),List.of(),List.of(),Map.of()),System.out,contracts);
+            else writeJson(new Result(0,0,List.of(new Problem(null,"scan",ex.getMessage())),List.of(),List.of(),List.of(),List.of(),List.of(),Map.of()),System.out,contracts);
             errors=1;
         }
         if(errors!=0) {
@@ -173,11 +174,13 @@ public final class UiLint {
         var macros=new ArrayList<TemplateEngine.MacroContract>();
         var components=new ArrayList<TemplateEngine.ComponentImport>();
         var macroImports=new ArrayList<TemplateEngine.MacroImportContract>();
+        var layouts=new java.util.TreeMap<String,TemplateEngine.LayoutContract>();
         for(String template:templates.keySet()) {
             try {
                 engine.validate(template);
                 if(catalog && !failures.containsKey(template+".stick")) {
                     engine.fragmentContract(template).ifPresent(found::add);
+                    engine.layoutContract(template).ifPresent(layout -> layouts.put(template,layout));
                     var declarations=engine.authoringCatalog(template);
                     macros.addAll(declarations.macros());
                     components.addAll(declarations.componentImports());
@@ -201,10 +204,35 @@ public final class UiLint {
             }
         }
         if(templates.isEmpty()&&styles.isEmpty()&&failures.isEmpty())
-            return new Result(0,0,List.of(new Problem(null,"empty","No .stick or .css files found below assets/<namespace>/stick/")),List.of(),List.of(),List.of(),List.of(),Map.of());
+            return new Result(0,0,List.of(new Problem(null,"empty","No .stick or .css files found below assets/<namespace>/stick/")),List.of(),List.of(),List.of(),List.of(),List.of(),Map.of());
+        var navigableLayouts = new ArrayList<TemplateEngine.LayoutContract>();
+        var navigability = new java.util.HashMap<String,Boolean>();
+        for (var layout : layouts.values()) {
+            if (layoutNavigable(layout.resourceId(), layouts, failures, navigability)) navigableLayouts.add(layout);
+        }
         return new Result(templates.size(),styles.size(),List.copyOf(failures.values()),List.copyOf(found),List.copyOf(macros),List.copyOf(components),
             macroImports.stream().filter(reference -> !failures.containsKey(reference.target()+".stick")).toList(),
-            Map.copyOf(sourceFiles));
+            List.copyOf(navigableLayouts), Map.copyOf(sourceFiles));
+    }
+
+    // Validation already rejects cycles and bounds chain depth. A duplicate target is a separate
+    // asset-scan failure; do not advertise a link through it, even several parent edges away.
+    private static boolean layoutNavigable(String id, Map<String,TemplateEngine.LayoutContract> layouts,
+                                           Map<String,Problem> failures, Map<String,Boolean> memo) {
+        var cached = memo.get(id);
+        if (cached != null) return cached;
+        var layout = layouts.get(id);
+        boolean valid = !failures.containsKey(id+".stick")
+            && (layout == null
+                || ((layout.parent() == null || layoutNavigable(layout.parent().target(), layouts, failures, memo))
+                    && layout.traits().stream().allMatch(t -> layoutNavigable(t.target(), layouts, failures, memo))));
+        memo.put(id,valid);
+        return valid;
+    }
+
+    private static String layoutReferenceJson(TemplateEngine.LayoutReference reference) {
+        if (reference == null) return "null";
+        return "{\"target\":"+json(reference.target())+",\"line\":"+reference.line()+",\"column\":"+reference.column()+"}";
     }
 
     private static void writeJson(Result result,PrintStream out,boolean catalog) {
@@ -275,6 +303,28 @@ public final class UiLint {
                 out.print("{\"resourceId\":"+json(reference.resourceId())+",\"alias\":"+json(reference.alias())
                     +",\"target\":"+json(reference.target())+",\"exported\":"+json(reference.exported())
                     +",\"line\":"+reference.line()+",\"column\":"+reference.column()+"}");
+            }
+            out.print("],\"layouts\":[");
+            first=true;
+            for (var layout : result.layouts) {
+                if (!first) out.print(',');
+                first=false;
+                out.print("{\"resourceId\":"+json(layout.resourceId())+",\"parent\":"+layoutReferenceJson(layout.parent())
+                    +",\"traits\":[");
+                boolean firstMember=true;
+                for (var trait : layout.traits()) {
+                    if (!firstMember) out.print(',');
+                    firstMember=false;
+                    out.print(layoutReferenceJson(trait));
+                }
+                out.print("],\"blocks\":[");
+                firstMember=true;
+                for (var block : layout.blocks()) {
+                    if (!firstMember) out.print(',');
+                    firstMember=false;
+                    out.print("{\"name\":"+json(block.name())+",\"line\":"+block.line()+",\"column\":"+block.column()+"}");
+                }
+                out.print("]}");
             }
             out.print(']');
         }

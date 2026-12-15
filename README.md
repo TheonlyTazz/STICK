@@ -347,6 +347,19 @@ Import entries also have a one-based directive location. The catalog is
 static metadata for tools, not an installed IDE extension, and does not
 advertise imports with an invalid or ambiguous library destination.
 
+Both standalone starters expose `./gradlew exportStickContracts`. It writes
+`build/stick-lint/contracts.json` without launching Minecraft or compiling the controller.
+Use the report's additive `layouts` array to navigate a shared screen shell:
+follow `parent.target` to the next layout, then look for the matching named
+block in that resource's `blocks`. A parent-only intermediate layout still has
+an entry. The `traits` array records shared block imports in source order. All
+positions are one-based and point to authored directives. Like
+[Twig template inheritance](https://twig.symfony.com/doc/3.x/tags/extends.html),
+a layout can provide overridable defaults; the catalog lists declarations, not
+which branch rendered or which block a live screen used. Invalid or ambiguous
+parent/trait chains are not advertised. `lintStickSource` reports a broken parent
+at its `extends` directive, including when a comment precedes it.
+
 For other mods, pass dependency asset roots with `-PstickDependencyAssets=<paths>`, joined by your platform's path separator. The lint task resolves cross-namespace references from those roots and rejects duplicate resource IDs.
 
 ### Filter a collection before drawing it

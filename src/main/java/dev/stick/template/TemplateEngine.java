@@ -241,6 +241,28 @@ public final class TemplateEngine {
         return new AuthoringCatalog(macros,components,macroImports);
     }
 
+    public record LayoutBlock(String name, int line, int column) {}
+    public record LayoutReference(String target, int line, int column) {}
+    public record LayoutContract(String resourceId, LayoutReference parent,
+                                 List<LayoutReference> traits, List<LayoutBlock> blocks) {
+        public LayoutContract {
+            traits = List.copyOf(traits);
+            blocks = List.copyOf(blocks);
+        }
+    }
+
+    /** Static inheritance edges and authored block locations; no rendering, scope or helper execution. */
+    public java.util.Optional<LayoutContract> layoutContract(String id) {
+        var doc = documentOrNull(requireId(id));
+        if (doc == null) throw new TemplateException("Missing STICK template " + id);
+        if (doc.parent == null && doc.traits.isEmpty() && doc.blocks.isEmpty()) return java.util.Optional.empty();
+        var parent = doc.parent == null ? null : new LayoutReference(doc.parent, doc.parentLoc.line, doc.parentLoc.column);
+        var traits = doc.traits.stream().map(t -> new LayoutReference(t.id, t.loc.line, t.loc.column)).toList();
+        var blocks = new java.util.TreeMap<>(doc.blocks).values().stream()
+            .map(b -> new LayoutBlock(b.name, b.loc.line, b.loc.column)).toList();
+        return java.util.Optional.of(new LayoutContract(id, parent, traits, blocks));
+    }
+
     public record TranslationReference(String attribute,String key,String kind,int line,int column) {}
 
     /** Inspect one source asset, including unexecuted branches; never resolves the model or the resource graph. */
@@ -340,8 +362,8 @@ public final class TemplateEngine {
             if(doc.parent!=null) {
                 var parent = documentOrNull(doc.parent);
                 if (parent != null && parent.inputs != null)
-                    throw new Location(doc.id,1,1).fail("Cannot extend input-bound fragment " + doc.parent);
-                depth=validateChain(doc.parent,stack,validated,new Location(doc.id,1,1),false);
+                    throw doc.parentLoc.fail("Cannot extend input-bound fragment " + doc.parent);
+                depth=validateChain(doc.parent,stack,validated,doc.parentLoc,false);
             }
             for(var imported:doc.imports.values()) {
                 var library=requireMacroLibrary(imported.id,imported.loc);
@@ -577,7 +599,7 @@ public final class TemplateEngine {
     }
 
     private record Cached(String source, Document document) {}
-    private record Document(String id, List<Chunk> body, String parent, Map<String, Block> blocks, Inputs inputs, Map<String, Slot> slots, List<String> requiredSlots,
+    private record Document(String id, List<Chunk> body, String parent, Location parentLoc, Map<String, Block> blocks, Inputs inputs, Map<String, Slot> slots, List<String> requiredSlots,
                             Map<String, MacroImport> imports, Map<String, Macro> macros, Map<String,ComponentBinding> components, List<BlockImport> traits) {}
     private record BlockImport(Location loc,String id) {}
     private record ComponentBinding(Location loc, String id) {}
@@ -1479,6 +1501,7 @@ public final class TemplateEngine {
         private final List<BlockImport> traits = new ArrayList<>();
         private boolean insideMacro;
         private String parent;
+        private Location parentLoc;
         private Inputs inputs;
 
         TemplateParser(String id, String source) {
@@ -1500,7 +1523,7 @@ public final class TemplateEngine {
             }
             if(!macros.isEmpty() && (parent!=null || inputs!=null || !onlyWhitespace(body)))
                 throw new Location(id,1,1).fail("A macro library may contain only imports and macro declarations");
-            return new Document(id, List.copyOf(body), parent, Map.copyOf(blocks), inputs, Collections.unmodifiableMap(new LinkedHashMap<>(slots)),
+            return new Document(id, List.copyOf(body), parent, parentLoc, Map.copyOf(blocks), inputs, Collections.unmodifiableMap(new LinkedHashMap<>(slots)),
                 slots.values().stream().filter(Slot::required).map(Slot::name).toList(),
                 Collections.unmodifiableMap(new LinkedHashMap<>(imports)), Collections.unmodifiableMap(new LinkedHashMap<>(macros)), Map.copyOf(components), List.copyOf(traits));
         }
@@ -1681,6 +1704,7 @@ public final class TemplateEngine {
                                     || body.stream().anyMatch(c -> !(c instanceof Raw r && r.value.isBlank())))
                                     throw t.loc.fail("Expected one 'extends \"namespace:path\"' at the start of the template");
                                 parent = resource(m.group(2), t.loc);
+                                parentLoc = t.loc;
                             }
                             case "block" -> {
                                 if (insideMacro || slotOrFillLevel != 0 || !NAME.matcher(args).matches()) throw t.loc.fail("Expected 'block name' outside macros, slots and fills");

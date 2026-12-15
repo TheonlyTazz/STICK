@@ -68,6 +68,7 @@ public final class LintChecks {
             if(UiLint.lintJson(java.util.List.of(empty),new PrintStream(out))!=1
                 || !out.toString().contains("\"kind\":\"empty\"")) throw new AssertionError(out);
             checkContracts(root, dep, out);
+            checkLayouts(root.resolve("layout app"), root.resolve("layout library"), out, err);
             checkEditor(root.resolve("editor project"),root.resolve("library assets"),out,err);
             System.out.println("STICK lint checks passed: valid assets, unreachable include, bad CSS, circular includes, cross-mod dependencies, collisions and contract catalogs");
         } finally {
@@ -108,6 +109,46 @@ public final class LintChecks {
         report=err.toString();
         if(!report.contains("STICK error: kit:partial.stick: Duplicate asset") || report.contains(shared.toString())
                 || report.contains(duplicate.toString())) throw new AssertionError(report);
+    }
+
+    private static void checkLayouts(java.nio.file.Path root, java.nio.file.Path dep,
+                                     ByteArrayOutputStream out, ByteArrayOutputStream err) throws Exception {
+        var assets=Files.createDirectories(root.resolve("app/stick"));
+        var kit=Files.createDirectories(dep.resolve("kit/stick"));
+        var base=kit.resolve("base.stick");
+        Files.writeString(base,"{% use 'kit:shared' %}\n<panel>{% block body %}<text>private-content</text>{% endblock %}</panel>");
+        Files.writeString(kit.resolve("shared.stick"),"{% block toolbar %}<text>Shared</text>{% endblock %}");
+        Files.writeString(assets.resolve("middle.stick"),"{# intermediate #}\n  {% extends 'kit:base' %}");
+        var leaf=assets.resolve("leaf.stick");
+        Files.writeString(leaf,"{% extends 'app:middle' %}\n{% block body %}{{ parent() }}{% endblock %}");
+        var roots=java.util.List.of(root,dep);
+        out.reset();
+        if (UiLint.contractsJson(roots,new PrintStream(out))!=0) throw new AssertionError(out);
+        String report=out.toString();
+        if (!report.contains("\"layouts\":[")
+                || !report.contains("{\"resourceId\":\"app:leaf\",\"parent\":{\"target\":\"app:middle\",\"line\":1,\"column\":1},\"traits\":[],\"blocks\":[{\"name\":\"body\",\"line\":2,\"column\":1}]}")
+                || !report.contains("{\"resourceId\":\"app:middle\",\"parent\":{\"target\":\"kit:base\",\"line\":2,\"column\":3},\"traits\":[],\"blocks\":[]}")
+                || !report.contains("{\"resourceId\":\"kit:base\",\"parent\":null,\"traits\":[{\"target\":\"kit:shared\",\"line\":1,\"column\":1}]")
+                || !report.contains("{\"resourceId\":\"kit:shared\",\"parent\":null,\"traits\":[],\"blocks\":[{\"name\":\"toolbar\",\"line\":1,\"column\":1}]}")
+                || report.contains("private-content")) throw new AssertionError(report);
+        out.reset();
+        if (UiLint.contractsJson(java.util.List.of(dep,root),new PrintStream(out))!=0 || !report.equals(out.toString()))
+            throw new AssertionError(out);
+        out.reset();
+        if (UiLint.lintJson(roots,new PrintStream(out))!=0 || out.toString().contains("\"layouts\"")) throw new AssertionError(out);
+
+        var shadow=Files.createDirectories(root.resolve("kit/stick")).resolve("shared.stick");
+        Files.copy(kit.resolve("shared.stick"),shadow);
+        out.reset();
+        if (UiLint.contractsJson(roots,new PrintStream(out))!=1 || !out.toString().contains("\"layouts\":[]"))
+            throw new AssertionError(out);
+        Files.delete(shadow);
+        Files.delete(base);
+        err.reset();
+        out.reset();
+        if (UiLint.lintEditor(roots,new PrintStream(out),new PrintStream(err))!=1
+                || !err.toString().contains(assets.resolve("middle.stick").toAbsolutePath()+":2:3: error: Missing STICK template kit:base"))
+            throw new AssertionError(err);
     }
 
     private static void checkContracts(java.nio.file.Path root, java.nio.file.Path dep, ByteArrayOutputStream out) throws Exception {

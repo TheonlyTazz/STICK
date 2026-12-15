@@ -183,6 +183,12 @@ session; a real mod can write them to its own client config on Apply.
 
 ### Check translation coverage
 
+Run `./gradlew exportStickContracts` (Windows: `.\gradlew.bat exportStickContracts`)
+to write `build/stick-lint/contracts.json` before launching Minecraft. The report
+links an inherited screen to its base template and lists the source line for
+each named block. If a parent was mistyped, run `lintStickSource` for the
+file-linked error and export again after the fix.
+
 Run `./gradlew auditStickTranslations -PstickLocale=de_de` (Windows:
 `.\gradlew.bat auditStickTranslations -PstickLocale=de_de`). Omit the
 property to audit English (`en_us`). Read `build/stick-lint/translations.json`

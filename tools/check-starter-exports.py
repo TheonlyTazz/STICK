@@ -144,6 +144,49 @@ def check_translation_audit(project, flags):
     print(f"Verified translation coverage, failure, and repair in {project.name} without game setup.", flush=True)
 
 
+def check_layout_catalog(project, flags):
+    assets = project / "src/main/resources/assets/sticklayoutfixture"
+    source = assets / "stick/custom.stick"
+    source.parent.mkdir(parents=True)
+    report = project / "build/stick-lint/contracts.json"
+    valid = ("{# shared shell #}\n"
+             "{% extends 'stick:demo/workbench' %}\n"
+             "{% block contents %}<text>local content</text>{% endblock %}\n")
+
+    def run():
+        result = gradle(project, flags, "exportStickContracts", capture=True)
+        require(not (project / "build/moddev/artifacts").exists()
+                and not (project / "build/classes/java/main").exists()
+                and not re.search(r"^> Task :(?:compileJava|createMinecraftArtifacts|runClient)\b", result.stdout, re.M),
+                "Contract export unexpectedly set up Minecraft:\n" + result.stdout)
+        return result
+
+    try:
+        source.write_text(valid, encoding="utf-8")
+        first = run()
+        require(first.returncode == 0 and report.is_file(), first.stdout)
+        raw = report.read_text(encoding="utf-8")
+        data = json.loads(raw)
+        layouts = {layout["resourceId"]: layout for layout in data["layouts"]}
+        custom = layouts["sticklayoutfixture:custom"]
+        require(data["formatVersion"] == 1 and not data["problems"]
+                and custom["parent"] == {"target": "stick:demo/workbench", "line": 2, "column": 1}
+                and custom["blocks"] == [{"name": "contents", "line": 3, "column": 1}]
+                and "contents" in {block["name"] for block in layouts[custom["parent"]["target"]]["blocks"]}
+                and "local content" not in raw, "Catalog did not link local and packaged layout declarations")
+        source.write_text(valid.replace("demo/workbench", "demo/missing"), encoding="utf-8")
+        broken = run()
+        require(broken.returncode != 0 and "Missing STICK template stick:demo/missing" in broken.stdout
+                and not report.exists(), "A broken parent must fail without leaving a stale report:\n" + broken.stdout)
+        source.write_text(valid, encoding="utf-8")
+        repaired = run()
+        require(repaired.returncode == 0 and report.read_text(encoding="utf-8") == raw,
+                "Fixing the parent should regenerate the same report:\n" + repaired.stdout)
+    finally:
+        shutil.rmtree(assets)
+    print(f"Verified layout navigation, broken parent, and repair in {project.name} without game setup.", flush=True)
+
+
 def check_submit_target(project, flags):
     template = project / "src/main/resources/assets/stickstarter/stick/main.stick"
     original = template.read_bytes()
@@ -478,7 +521,10 @@ def check_menu(project, flags):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--audit-only", action="store_true",
+    tooling = parser.add_mutually_exclusive_group()
+    tooling.add_argument("--catalog-only", action="store_true",
+                         help="Check layout catalog workflow in both starter ZIPs; skip game setup")
+    tooling.add_argument("--audit-only", action="store_true",
                         help="Check localization audit workflow in both starter ZIPs; skip game setup")
     parser.add_argument("--watch-client", action="store_true",
                         help="Also test saving edits in a live Gradle session (requires file watching)")
@@ -499,6 +545,9 @@ def main():
             project = unpack(ROOT / "build/distributions" / f"{name}.zip", Path(directory))
             (project / "libs").mkdir()
             shutil.copyfile(runtime, project / "libs/stick-runtime.jar")
+            if options.catalog_only:
+                check_layout_catalog(project, flags)
+                continue
             if options.audit_only:
                 check_translation_audit(project, flags)
                 continue
