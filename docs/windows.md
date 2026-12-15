@@ -9,6 +9,13 @@ StickUi.openWindow(screenDefinition, controller, bounds);
 
 Sizes are logical Minecraft GUI pixels. The first pair is the initial width and height, the second is the minimum. The frame stays inside the viewport, including after a game-window resize or GUI-scale change. The client can drag the title bar and resize with the bottom-right handle. Overflowing content scrolls inside the window. Layout reflows with the width; window size does not stretch glyphs or rerun a controller's template helpers on every pointer event. Window position and size last while the instance remains open, not across launches.
 
+A game-window resize or GUI-scale change reflows the current STICK screen.
+It preserves the active keyed field or control when it fits, along with its
+draft text, caret and selection. If a smaller viewport clips the control,
+STICK scrolls it into view when possible without activating it. A pointer
+gesture begun before the viewport changed cannot resume afterward. Native
+inventory menu screens keep their separate slot-placement behavior.
+
 Keyboard: Alt+arrow keys move; Alt+Shift+arrow keys resize. **Alt+Home** or a
 double-click on a movable title bar restores the initial dimensions and
 centered position when those changes are allowed. A resize-only window keeps

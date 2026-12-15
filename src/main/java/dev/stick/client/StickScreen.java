@@ -185,6 +185,31 @@ final class StickScreen extends Screen {
         } else invalidateView();
     }
 
+    /** A host viewport/GUI scale change is geometry, not a fresh screen or a model change. */
+    @Override public void resize(int width,int height) {
+        if(bundle==null || lastView==null) {
+            super.resize(width,height);
+            return;
+        }
+        var focused=getFocused() instanceof AbstractWidget control && control.active && control.visible
+                ? widgetBoxes.get(control) : null;
+        WidgetKey restore=focused!=null && focused.key.authored() && !focusRequest.hasPending()
+                && Minecraft.getInstance().screen==this ? focused.key : null;
+        this.width=width;
+        this.height=height;
+        // A gesture begun in the previous coordinate space must not resume after resizing.
+        frameGrab=null;
+        barGrab=null;
+        titleClickReady=false;
+        wheelScroll.reset();
+        frameDirty=true;
+        if(updateView() && restore!=null && getFocused()==null) {
+            var widget=widgets.get(restore);
+            var target=widgetBoxes.get(widget);
+            if(target!=null && widget.active) revealFocus(target,target,true);
+        }
+    }
+
     void prepareMenu() { updateView(); }
 
     @Override public void tick() {
