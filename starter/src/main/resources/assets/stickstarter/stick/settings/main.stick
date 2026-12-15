@@ -1,0 +1,21 @@
+{% component 'stick:widgets/stone-button' as action %}
+<panel class="stone stone-window" id="explorer-settings">
+  <text class="stone-muted" wrap="true" max-lines="1">{{ dirty ? 'Draft changed · apply to keep it' : 'Matches saved settings' }}</text>
+  <scroll-list class="stone-results" key="options" scrollbar="true">
+    <text class="stone-muted">Discovery</text>
+    <range-field key="radius" model="radius" label="Marker range" min="8" max="64" step="1"
+                 value="{{ radius }}" suffix=" blocks" />
+    <text class="stone-muted">Overlay</text>
+    <range-field key="opacity" model="opacity" label="Overlay opacity" min="20" max="100" step="1"
+                 value="{{ opacity }}" suffix="%" />
+    <stick:action key="markers" handler="toggle-markers" :caption="markers ? 'Markers: on' : 'Markers: off'" :checked="markers" />
+    <stick:action key="distance" handler="toggle-distance" :caption="not markers ? 'Distance labels: hidden' : (distance ? 'Distance labels: on' : 'Distance labels: off')"
+                  :checked="distance" :disabled="not markers" />
+    <stick:action key="defaults" handler="defaults" caption="Restore defaults" :disabled="atDefaults" />
+  </scroll-list>
+  <row class="stone-actions">
+    <stick:action key="preview" handler="preview" caption="Preview" />
+    <stick:action key="cancel" handler="cancel" caption="Cancel" />
+    <stick:action key="apply" handler="apply" caption="Apply" :primary="true" :disabled="not dirty" />
+  </row>
+</panel>

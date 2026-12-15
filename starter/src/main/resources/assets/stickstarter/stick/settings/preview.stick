@@ -1,0 +1,17 @@
+{% component 'stick:widgets/stone-button' as action %}
+<panel class="stone" id="explorer-preview">
+  <text class="stone-muted">Preview only · nothing saved</text>
+  <panel class="stone-inset">
+    {% if markers %}
+      <row>
+        <item-icon class="stone-icon" item="minecraft:compass" />
+        <text>Camp marker</text>
+      </row>
+      {% if distance %}<text>Camp · 24 blocks away</text>{% endif %}
+    {% else %}
+      <text>Markers are hidden</text>
+    {% endif %}
+  </panel>
+  <text>Range {{ radius }} blocks · opacity {{ opacity }}%</text>
+  <stick:action key="back" handler="back" caption="Back to draft" :primary="true" />
+</panel>

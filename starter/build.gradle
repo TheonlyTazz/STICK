@@ -56,7 +56,7 @@ sourceSets {
         java {
             srcDirs 'src/bindingChecks/java', 'src/main/java'
             include 'example/stickstarter/Check*.java',
-                'example/stickstarter/LanternState.java', 'example/stickstarter/PickerState.java'
+                'example/stickstarter/LanternState.java', 'example/stickstarter/PickerState.java', 'example/stickstarter/ExplorerSettings.java'
         }
         resources.srcDir 'src/main/resources'
         if (stickJar != null) {
@@ -104,3 +104,12 @@ def pickerCheck = tasks.register('checkPickerSamples', JavaExec) {
 }
 tasks.named('checkStickAuthoring') { dependsOn pickerCheck }
 tasks.named('check') { dependsOn 'checkStickAuthoring' }
+
+def explorerCheck = tasks.register('checkExplorerSamples', JavaExec) {
+    group = 'verification'
+    description = 'Check native settings draft, preview, and explicit apply bindings.'
+    dependsOn tasks.named('bindingChecksClasses')
+    classpath = sourceSets.bindingChecks.runtimeClasspath
+    mainClass = 'example.stickstarter.CheckExplorerSamples'
+}
+tasks.named('checkStickAuthoring') { dependsOn explorerCheck }

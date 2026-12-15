@@ -12,12 +12,14 @@ import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 
 @EventBusSubscriber(modid="stickstarter",value=Dist.CLIENT)
 public final class StarterClient {
-    private enum Open { NORMAL, PREVIEW, PICKER }
+    private enum Open { NORMAL, PREVIEW, PICKER, SETTINGS }
     private static Open queued;
+    private static ExplorerSettings.Values explorer=ExplorerSettings.DEFAULTS;
 
     @SubscribeEvent public static void register(RegisterClientCommandsEvent event) {
         var command=Commands.literal("stickstarter").executes(context->{queued=Open.NORMAL;return 1;})
-            .then(Commands.literal("picker").executes(context->{queued=Open.PICKER;return 1;}));
+            .then(Commands.literal("picker").executes(context->{queued=Open.PICKER;return 1;}))
+            .then(Commands.literal("settings").executes(context->{queued=Open.SETTINGS;return 1;}));
         if(Boolean.getBoolean("stickstarter.preview")) {
             command.then(Commands.literal("preview").executes(context->{queued=Open.PREVIEW;return 1;}));
         }
@@ -28,6 +30,7 @@ public final class StarterClient {
         if (queued==null) return;
         var requested=queued;
         queued=null;
+        if(requested==Open.SETTINGS) {openSettings();return;}
         if(requested==Open.PICKER) {
             var picker=new PickerState(PickerState.DEFAULT_LIGHT,null,null,StarterClient::focusPickerSearch);
             StickUi.open(pickerView(),pickerController(picker));
@@ -38,6 +41,26 @@ public final class StarterClient {
             ()->StickUi.requestFirstInvalidFieldFocus(Minecraft.getInstance().screen));
         StickUi.open(new StickUi.Definition(Component.literal("Lantern label"),"stickstarter:main","stick:themes/stone"),
             new StickUi.Controller(demo::snapshot,demo.inputs(),demo.actions()));
+    }
+
+    private static void openSettings() {
+        var settings=new ExplorerSettings(explorer,values->{
+            explorer=values;
+            StickUi.close(Minecraft.getInstance().screen);
+        },()->StickUi.close(Minecraft.getInstance().screen),StarterClient::previewSettings);
+        StickUi.openWindow(new StickUi.Definition(Component.literal("Explorer settings"),"stickstarter:settings/main","stick:themes/stone"),
+            new StickUi.Controller(settings::snapshot,settings.inputs(),settings.actions()),
+            StickUi.WindowOptions.inventory(242,192,185,122));
+    }
+
+    private static void previewSettings(ExplorerSettings.Values draft) {
+        var sample=ExplorerSettings.preview(draft);
+        var definition=new StickUi.Definition(Component.literal("Marker preview"),"stickstarter:settings/preview","stick:themes/stone");
+        if(StickUi.openModal(definition,new StickUi.Controller(()->sample,java.util.Map.of(),
+            java.util.Map.of("back",ignored->StickUi.close(Minecraft.getInstance().screen))),
+            StickUi.WindowOptions.inventory(211,144,185,121))) {
+            StickUi.requestFocus(Minecraft.getInstance().screen,"back");
+        }
     }
 
     private static void openPicker(LanternState parent) {

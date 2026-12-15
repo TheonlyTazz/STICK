@@ -147,3 +147,16 @@ Add samples for UI states you want checked. An unexercised branch is not
 proof of valid bindings; this is not static Java analysis or a full STICK
 language server. Java callbacks are not run by the checker. The starter
 shares a plain Java state class between the check and its live controller.
+
+### A larger example: Explorer settings
+
+Run `/stickstarter settings` for a movable, resizable settings window with two
+sliders, dependent toggles, an isolated preview and a fixed action footer. Drag
+the resize handle or use Alt+Shift+arrows. **Preview** reads a draft snapshot; it
+doesn't save it. **Apply** keeps the draft for the rest of the client session.
+**Cancel**, Escape, and the window close button discard that screen's draft.
+This is a fictional overlay preview, not a change to Minecraft's HUD or options.
+
+The two templates live in `stick/settings/`. `ExplorerSettings.java` owns the
+draft and session values stay with the Java client. `checkStickAuthoring` tests
+the templates against the clean, edited and preview states without a game launch.
