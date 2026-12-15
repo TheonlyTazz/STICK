@@ -36,7 +36,42 @@ public final class CheckLanternSamples {
         equal(ordinary.lightId(),PickerState.DEFAULT_LIGHT);
         equal(ordinary.snapshot().get("caption"),"Lantern");
         equal(ordinary.snapshot().get("draft"),"");
-        System.out.println("STICK live-preview sample checks passed");
+        var focusCalls=new java.util.concurrent.atomic.AtomicInteger();
+        var invalid=new LanternState(false,ignored->{},focusCalls::incrementAndGet);
+        var apply=invalid.actions().get("apply");
+        equal(invalid.snapshot().get("error"),"");
+        apply.accept("");
+        equal(focusCalls.get(),1);
+        equal(invalid.snapshot().get("error"),"Enter a display name.");
+        equal(invalid.snapshot().get("caption"),"Lantern");
+        invalid.inputs().get("name").accept("x");
+        equal(invalid.snapshot().get("error"),"Use at least 3 characters.");
+        equal(focusCalls.get(),1); // Editing alone never moves focus.
+        apply.accept("");
+        equal(focusCalls.get(),2);
+        invalid.inputs().get("name").accept("Moon lantern");
+        apply.accept("");
+        equal(focusCalls.get(),2);
+        equal(invalid.snapshot().get("caption"),"Moon lantern");
+        equal(invalid.snapshot().get("error"),"");
+        invalid.actions().get("reset").accept("");
+        equal(invalid.snapshot().get("error"),"");
+        var engine=new dev.stick.template.TemplateEngine(CheckLanternBindings::template);
+        apply.accept("");
+        var view=engine.render("stickstarter:main",invalid.snapshot());
+        equal(find(view,"name").attrs().get("field-error"),"Enter a display name.");
+        equal(find(view,"save").attrs().get("disabled"),"false");
+        System.out.println("STICK live-preview sample and explicit invalid submission checks passed");
+    }
+
+    private static dev.stick.template.TemplateEngine.Node find(
+            dev.stick.template.TemplateEngine.Node node,String key) {
+        if(key.equals(node.attrs().get("key"))) return node;
+        for(var child:node.children()) {
+            var match=find(child,key);
+            if(match!=null) return match;
+        }
+        return null;
     }
 
     private static void equal(Object actual,Object expected) {

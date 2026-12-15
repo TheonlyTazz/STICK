@@ -177,11 +177,15 @@ final class StickScreen extends Screen {
         }
         var requested = focusRequest.take();
         if (updateView() && requested != null) {
-            var widget=widgets.get(requested.widget());
-            if (widget!=null && widget.active) {
-                Box target=widgetBoxes.get(widget);
-                Box region=requested.region()==null ? null : focusRegion(target,requested.region());
-                if (region==null || !revealFocus(target,region)) focusChoice(target);
+            if (requested instanceof FocusRequest.Target named) {
+                var widget=widgets.get(named.widget());
+                if (widget!=null && widget.active) {
+                    Box target=widgetBoxes.get(widget);
+                    Box region=named.region()==null ? null : focusRegion(target,named.region());
+                    if (region==null || !revealFocus(target,region)) focusChoice(target);
+                }
+            } else if (requested==FocusRequest.FirstInvalid.FIELD) {
+                focusFirstInvalidField();
             }
         }
         if (++ticks % 10 == 0 && Assets.watchEnabled() && !pending) pollReload();
@@ -212,6 +216,23 @@ final class StickScreen extends Screen {
         if (renderingView || !focusRequest.set(authoredKey,regionKey)) return false;
         invalidateView();
         return true;
+    }
+
+    boolean requestFirstInvalidFieldFocus() {
+        if (renderingView) return false;
+        focusRequest.firstInvalid();
+        invalidateView();
+        return true;
+    }
+
+    private void focusFirstInvalidField() {
+        // Snapshot authored preorder: revealing an off-screen control can rebuild the widget map.
+        for (var widget:List.copyOf(widgets.values())) {
+            if (!(widget instanceof StickEditBox) || !widget.active) continue;
+            Box box=widgetBoxes.get(widget);
+            if (box==null || !WidgetTextKeys.hasFieldError(box.node.attrs())) continue;
+            if (focusChoice(box) || !viewValid) return;
+        }
     }
 
     private void renderView(Assets.Bundle candidate) {

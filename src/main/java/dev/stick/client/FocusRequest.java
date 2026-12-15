@@ -2,8 +2,10 @@ package dev.stick.client;
 
 /** One latest explicit request per visible screen; never retains an unresolved target into another frame. */
 final class FocusRequest {
-    record Target(WidgetKey widget, WidgetKey region) {}
-    private Target next;
+    sealed interface Request permits Target, FirstInvalid {}
+    record Target(WidgetKey widget, WidgetKey region) implements Request {}
+    enum FirstInvalid implements Request { FIELD }
+    private Request next;
 
     boolean set(String authoredKey, String regionKey) {
         if (!key(authoredKey) || regionKey!=null && !key(regionKey)) return false;
@@ -13,7 +15,9 @@ final class FocusRequest {
 
     private static boolean key(String key) { return key!=null && !key.isBlank() && key.length()<=160; }
 
-    Target take() {
+    void firstInvalid() { next=FirstInvalid.FIELD; }
+
+    Request take() {
         var request=next;
         next=null;
         return request;

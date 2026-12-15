@@ -34,7 +34,8 @@ public final class StarterClient {
             focusPickerSearch();
             return;
         }
-        var demo=new LanternState(requested==Open.PREVIEW,StarterClient::openPicker);
+        var demo=new LanternState(requested==Open.PREVIEW,StarterClient::openPicker,
+            ()->StickUi.requestFirstInvalidFieldFocus(Minecraft.getInstance().screen));
         StickUi.open(new StickUi.Definition(Component.literal("Lantern label"),"stickstarter:main","stick:themes/stone"),
             new StickUi.Controller(demo::snapshot,demo.inputs(),demo.actions()));
     }

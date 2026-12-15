@@ -141,6 +141,19 @@ public final class StickUi {
         return client!=null && client.isSameThread() && client.screen==screen && stick.requestFocus(authoredKey,regionKey);
     }
 
+    /**
+     * Queue one focus/reveal of the first reachable, enabled text field with a nonblank
+     * field-error, in authored order after the view updates. Use from an explicit
+     * validation action on the current client screen. True means queued, not focused.
+     * With no eligible field the request expires; it never activates controls.
+     */
+    public static boolean requestFirstInvalidFieldFocus(Screen screen) {
+        var stick = surface(screen);
+        if (stick==null) return false;
+        var client=Minecraft.getInstance();
+        return client!=null && client.isSameThread() && client.screen==screen && stick.requestFirstInvalidFieldFocus();
+    }
+
     /** Mark an externally updated controller dirty; call on the client thread. */
     public static void refresh(Screen screen) {
         var stick=surface(screen);

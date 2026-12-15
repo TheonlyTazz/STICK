@@ -4,8 +4,10 @@ Give the tester **STICK-starter.zip** and the runtime JAR. Ask them to follow
 README.md without a walkthrough. This is a test of the starter, not the tester.
 
 1. Unzip and use Gradle's `runClient` to open **/stickstarter preview** in a local world.
-2. Switch between Empty, Edited and Invalid. Use **Tab**, type a valid label,
-   and press **Enter** to apply it. Resize to a small window at GUI Scale 2.
+2. Switch between Empty, Edited and Invalid. Try **Apply label** while empty:
+   the screen should explain what is missing and put the cursor in the name
+   field without saving. Type a valid label and press **Enter** to apply it.
+   Resize to a small window at GUI Scale 2.
 3. With a name still in the field, open **Choose light**, filter for **soul**,
    and select a result. Cancel once, then reopen and use **Use light** to
    confirm. In both cases the name draft should stay.

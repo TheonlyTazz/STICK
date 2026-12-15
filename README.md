@@ -265,6 +265,15 @@ For live status or validation text, set `wrap="true" max-lines="2" reserve-lines
 
 Java controllers may call `StickUi.requestFocus(screen, "authored-key")` from an explicit action. It queues a one-shot request on the current client screen, resolves after the view updates, and can reveal a reachable control within authored scroll lists. It is not a template attribute and never activates the widget. If the key is absent or the target is disabled or cannot be revealed, the request expires. The optional settings demo uses a **Review errors** button rather than moving focus as the player types. Use the three-argument version with an authored ancestor key to reveal a whole field row, including its label and error, when the region fits. It falls back to the control alone for oversized, unrelated or unavailable regions.
 
+For a form with several possible errors, a controller can set its error messages,
+then call `StickUi.requestFirstInvalidFieldFocus(screen)` after an explicit Apply
+or Review action. As in [Twig conditionals](https://twig.symfony.com/doc/3.x/tags/if.html),
+validation state controls what the template presents; native focus is a separate
+one-shot request. It uses the freshly rendered text fields' nonblank
+`field-error` values, skips disabled or unreachable inputs, and follows template
+order. It does not evaluate form rules or save anything. The Lantern starter
+shows the pattern without moving focus while typing.
+
 Native visual styling supports `border-radius: 0px` through `12px` for fills, borders and focus outlines. The radius is capped by the available box. It does not change hit areas or clip child content. The root's `backdrop-color` and regular color alpha values can expose more or less of the world behind the screen. `font-family: namespace:font_id` selects a native resource font for text and button captions and measures wrapping with it. Live edit boxes still use Minecraft's input font so caret/selection metrics remain consistent.
 
 Demo a native landing banner with **`/stickinterop hero`**. The optional paint preset `background-motion: aurora` uses `motion-color` and `motion-period` (4000–20000ms); set `background-motion: none` for no animation. It never moves layout or click targets. Toggle motion on the demo, or use the global Java launch option `-Dstick.reducedMotion=true` for static effects. Browser `@keyframes`, arbitrary transforms, and OS motion-preference detection are not implemented.

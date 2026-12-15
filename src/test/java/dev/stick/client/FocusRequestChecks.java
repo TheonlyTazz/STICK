@@ -9,24 +9,33 @@ public final class FocusRequestChecks {
         check(!q.set(" ",null));
         check(!q.set("k".repeat(161),null));
         check(q.set("root/3",null));
-        var result=q.take();
+        var result=(FocusRequest.Target) q.take();
         check(result.widget().authored() && result.widget().value().equals("root/3"));
         check(!result.widget().equals(WidgetKey.of(null,"root/3")) && result.region()==null);
         check(q.take()==null);
         check(q.set("one",null) && q.set("two",null));
         check(!q.set("",null));
-        check(q.take().widget().value().equals("two"));
+        check(((FocusRequest.Target) q.take()).widget().value().equals("two"));
         check(q.take()==null);
         check(!q.set("field",""));
         check(!q.set("field","x".repeat(161)));
         check(q.set("field","group"));
-        var scoped=q.take();
+        var scoped=(FocusRequest.Target) q.take();
         check(scoped.widget().value().equals("field") && scoped.region().authored() && scoped.region().value().equals("group"));
         var window=new ScrollViewport(15,50,45,65);
         check(FocusReveal.offsets(5,35,100,java.util.List.of(window))[0]==35);
         check(FocusReveal.offsets(5,51,100,java.util.List.of(window))==null);
         check(FocusReveal.offsets(14,12,100,java.util.List.of(window))[0]==44);
-        System.out.println("STICK focus request checks passed (20 assertions)");
+        q.firstInvalid();
+        check(!q.set(" ",null) && q.take()==FocusRequest.FirstInvalid.FIELD);
+        check(q.take()==null);
+        check(q.set("name",null));
+        q.firstInvalid();
+        check(q.take()==FocusRequest.FirstInvalid.FIELD && q.take()==null);
+        q.firstInvalid();
+        check(q.set("label",null));
+        check(q.take() instanceof FocusRequest.Target last && last.widget().value().equals("label"));
+        System.out.println("STICK focus request checks passed (26 assertions)");
     }
     private static void check(boolean ok) {
         if(!ok) throw new AssertionError("Invalid focus request behavior");

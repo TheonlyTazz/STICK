@@ -15,6 +15,6 @@
                placeholder="Type a name" :error="error" submit="save" :length="24" />
   <row class="stone-actions">
     <stick:action key="reset" handler="reset" caption="Reset" />
-    <stick:action key="save" handler="apply" caption="Apply label" :primary="true" :disabled="not canSave" />
+    <stick:action key="save" handler="apply" caption="Apply label" :primary="true" />
   </row>
 </panel>

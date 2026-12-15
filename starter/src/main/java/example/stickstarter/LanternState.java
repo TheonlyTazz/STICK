@@ -18,6 +18,7 @@ final class LanternState {
 
     private final boolean preview;
     private String edited="";
+    private boolean attempted;
     private String applied="Lantern";
     private String lightId=PickerState.DEFAULT_LIGHT;
     private Sample sample=Sample.EMPTY;
@@ -27,9 +28,21 @@ final class LanternState {
     LanternState(boolean preview) { this(preview, ignored->{}); }
 
     LanternState(boolean preview,Consumer<LanternState> openPicker) {
+        this(preview,openPicker,()->{});
+    }
+
+    LanternState(boolean preview,Consumer<LanternState> openPicker,Runnable reviewErrors) {
         this.preview=preview;
         var bound=new LinkedHashMap<String,Consumer<String>>();
-        bound.put("apply",arg->{if(canSave()) applied=edited.strip();});
+        bound.put("apply",arg->{
+            if(canSave()) {
+                applied=edited.strip();
+                attempted=false;
+            } else {
+                attempted=true;
+                reviewErrors.run();
+            }
+        });
         bound.put("reset",arg->loadSample(Sample.EMPTY));
         bound.put("open-picker",arg->openPicker.accept(this));
         if(preview) {
@@ -45,6 +58,7 @@ final class LanternState {
 
     void loadSample(Sample next) {
         sample=next;
+        attempted=false;
         edited=next.draft;
         applied="Lantern";
         lightId=PickerState.DEFAULT_LIGHT;
@@ -57,8 +71,11 @@ final class LanternState {
     }
 
     Map<String,?> snapshot() {
-        return Map.of("draft",edited,"caption",applied,"lightId",lightId,"canSave",canSave(),"preview",preview,
-            "sample",sample.id,"error",!edited.isBlank() && !canSave() ? "Use at least 3 characters." : "");
+        boolean valid=canSave();
+        String error=valid ? "" : edited.isBlank()
+            ? (attempted ? "Enter a display name." : "") : "Use at least 3 characters.";
+        return Map.of("draft",edited,"caption",applied,"lightId",lightId,"canSave",valid,"preview",preview,
+            "sample",sample.id,"error",error);
     }
     Map<String,Consumer<String>> inputs() {return inputs;}
     Map<String,Consumer<String>> actions() {return actions;}
