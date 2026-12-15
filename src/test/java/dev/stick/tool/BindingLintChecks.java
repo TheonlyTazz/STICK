@@ -72,8 +72,54 @@ public final class BindingLintChecks {
         rangeContracts();
         menuContracts();
         menuStructure();
+        widgetKeys();
         System.out.println("STICK binding check: "+checks+" checks passed");
     }
+    private static void widgetKeys() {
+        var templates=new TemplateEngine(id->switch(id) {
+            case "spec:loop" -> """
+                <panel>
+                  {% for key in ids %}
+                    {% include 'spec:choice' with {id: key} only %}
+                  {% endfor %}
+                </panel>
+                """;
+            case "spec:choice" -> "{% inputs id %}<button key='{{ id }}' action='choose'/>";
+            case "spec:compose" -> """
+                {% component 'spec:choice' as choice %}
+                <panel>
+                  <stick:choice id="same" />
+                  <stick:choice id="same" />
+                </panel>
+                """;
+            case "spec:empty" -> "<panel><row key=''/></panel>";
+            default -> null;
+        });
+        var schema=new BindingLint.Bindings(Set.of("choose"),Set.of(),Set.of(),Set.of());
+        var first=new BindingLint.Sample("normal",Map.of("ids",List.of("a","b")));
+        var duplicate=new BindingLint.Sample("duplicate",Map.of("ids",List.of("private-id","private-id")));
+        var reset=new BindingLint.Sample("reset",first.values());
+        var report=BindingLint.check(templates,"spec:loop",schema,List.of(first,duplicate,reset));
+        check(report.problems().size()==1 && !report.truncated());
+        var issue=report.problems().getFirst();
+        check(issue.sample().equals("duplicate") && issue.attribute().equals("key"));
+        check(issue.message().contains("Duplicate widget key") && issue.message().contains("source rendered more than once"));
+        check(issue.source().template().equals("spec:choice"));
+        check(issue.widgetKey()==null && !issue.message().contains("private-id"));
+        var excess=new BindingLint.Sample("excess",Map.of("ids",List.of("x".repeat(161))));
+        check(BindingLint.check(templates,"spec:loop",schema,List.of(excess)).problems().getFirst()
+            .message().contains("1–160"));
+        check(BindingLint.check(templates,"spec:empty",schema,List.of(first)).problems().getFirst()
+            .message().contains("1–160"));
+        var component=BindingLint.check(templates,"spec:compose",schema,List.of(first)).problems().getFirst();
+        check(component.source().equals(new TemplateEngine.SourceLocation("spec:compose",4,3)));
+        check(component.definition().template().equals("spec:choice"));
+        check(component.message().endsWith("First rendered at spec:compose:3:3."));
+        var heavy=new BindingLint.Sample("many",Map.of("ids",java.util.Collections.nCopies(100,"same")));
+        var capped=BindingLint.check(templates,"spec:loop",schema,List.of(heavy));
+        check(capped.truncated() && capped.problems().size()==64);
+    }
+
     private static void editorComponentContracts(BindingLint.Bindings schema) {
         var templates=new TemplateEngine(id->switch(id) {
             case "spec:first" -> """

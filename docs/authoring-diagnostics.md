@@ -55,6 +55,27 @@ separates the consuming call site from the reusable widget definition.
 Short, unambiguous typos get a suggested registered name. No callback is
 run to perform the check.
 
+### Repeated widgets need distinct keys
+
+A `for` loop can render one template row repeatedly, as in
+[Twig](https://twig.symfony.com/doc/3.x/tags/for.html). In STICK, a key
+also identifies native focus and local widget state. Use a stable item ID
+rather than the loop index when a list can be filtered or reordered:
+
+```twig
+{% for item in choices %}
+  <button key="{{ 'choice:' ~ item.id }}" action="choose" arg="{{ item.id }}">
+    {{ item.label }}
+  </button>
+{% endfor %}
+```
+
+The same key may appear in different screens or mutually exclusive views,
+but must not appear twice in a single render. The binding check verifies
+only the samples you supply. With tracing enabled, a rejected runtime
+render identifies the repeated source, with the first site when they differ.
+Neither diagnostic prints the interpolated key.
+
 The [standalone starter](../starter/README.md) runs its check from Gradle
 without opening Minecraft. It also exports
 [VS Code HTML custom data](https://code.visualstudio.com/docs/languages/html#_html-custom-data)

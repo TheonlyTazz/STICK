@@ -1,6 +1,7 @@
 package dev.stick.client;
 
 import dev.stick.template.TemplateEngine;
+import dev.stick.validation.RenderedKeys;
 import java.util.Map;
 import java.util.Set;
 
@@ -31,7 +32,8 @@ public final class WidgetDiagnosticsChecks {
             throw new AssertionError(rejected);
         componentUseAndDefinition();
         menuGeometry();
-        System.out.println("Widget diagnostics: component and menu geometry locations, fallback, and redaction passed");
+        duplicateWidgetKeys();
+        System.out.println("Widget diagnostics: component, menu geometry, duplicate key locations, fallback, and redaction passed");
     }
     private static void componentUseAndDefinition() {
         var templates=new TemplateEngine(id->switch(id) {
@@ -79,6 +81,29 @@ public final class WidgetDiagnosticsChecks {
         if(!fallback.getMessage().equals("spec:home <menu-slot> [input] (tray.input)\nMenu slot is clipped."))
             throw new AssertionError(fallback);
     }
+    private static void duplicateWidgetKeys() {
+        var engine=new TemplateEngine(id->"""
+            <panel>
+              <button key="{{ value }}" action="choose"/>
+              <row key="{{ value }}"/>
+            </panel>
+            """);
+        var view=engine.renderInspected("spec:loop",Map.of("value","private-id"),dev.stick.template.TemplateExtensions.none());
+        var first=view.root().children().getFirst();
+        var later=view.root().children().getLast();
+        var tracker=new RenderedKeys();
+        if(tracker.add(view.root())!=null || tracker.add(first)!=null) throw new AssertionError();
+        var duplicate=tracker.add(later);
+        if(duplicate==null || duplicate.first()!=first) throw new AssertionError();
+        var banner=WidgetDiagnostics.key("spec:loop",later,view,duplicate).getMessage();
+        if(!banner.startsWith("spec:loop:3:3\nDuplicate widget key")
+            || !banner.endsWith("First rendered at: spec:loop:2:3") || banner.contains("private-id"))
+            throw new AssertionError(banner);
+        var fallback=WidgetDiagnostics.key("spec:loop",later,null,duplicate).getMessage();
+        if(!fallback.startsWith("spec:loop\nDuplicate widget key") || fallback.contains("First rendered at"))
+            throw new AssertionError(fallback);
+    }
+
     private static IllegalArgumentException expect(Runnable run) {
         try { run.run(); }
         catch(IllegalArgumentException ex) { return ex; }

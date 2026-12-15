@@ -2,6 +2,7 @@ package dev.stick.client;
 
 import dev.stick.validation.NativeSlotStructure;
 import dev.stick.validation.RangeSpec;
+import dev.stick.validation.RenderedKeys;
 
 import dev.stick.style.StyleSheet;
 import dev.stick.template.TemplateEngine.InspectedView;
@@ -308,10 +309,10 @@ final class StickScreen extends Screen {
         error="";
     }
 
-    private void validate(Node node,int[] count,Set<String> explicit,boolean inScroll,
+    private void validate(Node node,int[] count,RenderedKeys keys,boolean inScroll,
                           dev.stick.template.TemplateEngine.InspectedView traced) {
         try {
-            validateWidget(node,count,explicit);
+            validateWidget(node,count);
             if (node.tag().equals("menu-slot")) {
                 var problem=NativeSlotStructure.inspect(inScroll,node.attrs().get("disabled"));
                 if (problem!=null) throw new IllegalArgumentException(problem.description());
@@ -320,11 +321,13 @@ final class StickScreen extends Screen {
             throw WidgetDiagnostics.at(definition.template(),node,traced==null?null:traced.sourceOf(node),
                 traced==null?null:traced.invocationOf(node),error);
         }
+        var issue=keys.add(node);
+        if(issue!=null) throw WidgetDiagnostics.key(definition.template(),node,traced,issue);
         boolean scrollDescendant=inScroll || node.tag().equals("scroll-list");
-        for(var child:node.children()) validate(child,count,explicit,scrollDescendant,traced);
+        for(var child:node.children()) validate(child,count,keys,scrollDescendant,traced);
     }
 
-    private void validateWidget(Node node,int[] count,Set<String> explicit) {
+    private void validateWidget(Node node,int[] count) {
         if (++count[0] > MAX_NODES) throw new IllegalArgumentException("Screen exceeds " + MAX_NODES + " widgets");
         if (!TAGS.contains(node.tag())) throw new IllegalArgumentException("Unknown widget: "+node.tag());
         if (LEAVES.contains(node.tag()) && !node.children().isEmpty())
@@ -337,9 +340,6 @@ final class StickScreen extends Screen {
             if(menuHost==null) throw new IllegalArgumentException("menu-slot requires a StickContainerScreen.");
             WidgetDiagnostics.require(node,"bind",menuHost.slotNames(),"the native menu's slot bindings");
         }
-        var key=a.get("key");
-        if(key!=null && (key.isEmpty() || key.length()>160 || !explicit.add(key)))
-            throw new IllegalArgumentException("Invalid or duplicate widget key: "+key);
         if (node.tag().equals("text-field") || node.tag().equals("range-field"))
             WidgetDiagnostics.require(node,"model",controller.inputs().keySet(),"Controller.inputs");
         if (node.tag().equals("range-field")) RangeSpec.read(a);
@@ -356,7 +356,7 @@ final class StickScreen extends Screen {
     }
 
     private void rebuild(Node node, StyleSheet style, dev.stick.template.TemplateEngine.InspectedView traced) {
-        validate(node,new int[]{0},new HashSet<>(),false,traced);
+        validate(node,new int[]{0},new RenderedKeys(),false,traced);
         int avail=Math.max(1,width-16);
         var css=style.resolve(List.of(element(node,Set.of())));
         int w=Math.min(avail,Math.max(1,size(css,"width",avail,Math.min(352,avail))));
@@ -825,7 +825,8 @@ final class StickScreen extends Screen {
     }
     private static String compact(Throwable error) {
         if(error instanceof WidgetDiagnostics.ComponentBindingError binding) return binding.banner();
-        if(error instanceof WidgetDiagnostics.MenuGeometryError geometry) return geometry.getMessage();
+        if(error instanceof WidgetDiagnostics.MenuGeometryError || error instanceof WidgetDiagnostics.KeyError)
+            return error.getMessage();
         String s=Objects.toString(error.getMessage(),error.getClass().getSimpleName()).replaceAll("[\\r\\n]+"," ");
         return s.substring(0,Math.min(s.length(),260));
     }

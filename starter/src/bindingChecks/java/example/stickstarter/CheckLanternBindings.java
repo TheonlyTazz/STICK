@@ -51,7 +51,7 @@ public final class CheckLanternBindings {
         }
         printIssues(report,sourceRoot);
         printIssues(picker,sourceRoot);
-        if(!report.ok() || !picker.ok()) throw new IllegalStateException("Fix the controller binding above. Reports: "+reportFile+", "+pickerFile);
+        if(!report.ok() || !picker.ok()) throw new IllegalStateException("Fix the STICK authoring problem above. Reports: "+reportFile+", "+pickerFile);
         System.out.println("STICK controller bindings passed ("+report.samples().size()+" form states, "+picker.samples().size()+" picker states)");
     }
 

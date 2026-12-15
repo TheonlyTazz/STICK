@@ -2,6 +2,7 @@ package dev.stick.tool;
 
 import dev.stick.validation.NativeSlotStructure;
 import dev.stick.validation.RangeSpec;
+import dev.stick.validation.RenderedKeys;
 
 import dev.stick.template.TemplateEngine;
 import dev.stick.template.TemplateEngine.Node;
@@ -124,7 +125,7 @@ public final class BindingLint {
             try {
                 var view=engine.renderInspected(template,sample.values,sample.helpers);
                 MenuSample menu=requireExactSlots?new MenuSample():null;
-                if(!checkNode(view,view.root(),bindings,sample.name,issues,menu,null)) truncated=true;
+                if(!checkNode(view,view.root(),bindings,sample.name,issues,menu,null,new RenderedKeys())) truncated=true;
                 if(menu!=null && issues.size()<MAX_PROBLEMS) {
                     var missing=bindings.slots.stream().filter(name->!menu.usedSlots.contains(name)).toList();
                     if(!missing.isEmpty()) {
@@ -150,8 +151,18 @@ public final class BindingLint {
     }
 
     private static boolean checkNode(TemplateEngine.InspectedView view,Node node,Bindings bindings,
-                                     String sample,List<Problem> issues,MenuSample menu,Node scroll) {
+                                     String sample,List<Problem> issues,MenuSample menu,Node scroll,RenderedKeys keys) {
         if(issues.size()>=MAX_PROBLEMS) return false;
+        var keyIssue=keys.add(node);
+        if(keyIssue!=null) {
+            var first=RenderedKeys.location(view,keyIssue.first());
+            var source=RenderedKeys.location(view,node);
+            var def=view.sourceOf(node);
+            String hint=first==null ? "" : first.equals(source)
+                ? " This source rendered more than once." : " First rendered at "+first+".";
+            issues.add(new Problem(sample,"key",null,keyIssue.message()+hint,null,source,
+                Objects.equals(source,def)?null:def));
+        }
         switch(node.tag()) {
             case "button" -> checkName(view,node,bindings,sample,issues,Kind.ACTION);
             case "text-field" -> checkName(view,node,bindings,sample,issues,Kind.INPUT);
@@ -191,7 +202,7 @@ public final class BindingLint {
         }
         Node outerScroll=scroll==null && node.tag().equals("scroll-list")?node:scroll;
         for(var child:node.children())
-            if(!checkNode(view,child,bindings,sample,issues,menu,outerScroll)) return false;
+            if(!checkNode(view,child,bindings,sample,issues,menu,outerScroll,keys)) return false;
         return issues.size()<MAX_PROBLEMS;
     }
 

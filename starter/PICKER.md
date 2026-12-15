@@ -44,7 +44,11 @@ paths, the include, and the screen definition together.
 ## Keep these rules when adapting it
 
 - **Keys follow IDs, not row numbers.** A surviving option retains the same
-  key after filtering. Changing sort order doesn't change what Enter selects.
+  key after filtering. Changing sort order doesn't change what Enter selects. Each
+  rendered key must be unique across the full screen. If you replace the item
+  ID with a constant by mistake, `checkStickAuthoring` flags the repeated row
+  in the sample that reaches it. The live preview reports the offending source
+  and keeps the last working view.
 - **Handlers decide what's valid.** The `choose` action accepts an item ID
   only if it is in the current option list. A template cannot grant an item.
 - **Keep an explicit empty state.** Make the filter and Clear available

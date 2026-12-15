@@ -3,6 +3,7 @@ package dev.stick.client;
 import dev.stick.template.TemplateEngine.Node;
 import dev.stick.template.TemplateEngine.InspectedView;
 import dev.stick.template.TemplateEngine.SourceLocation;
+import dev.stick.validation.RenderedKeys;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -37,6 +38,20 @@ final class WidgetDiagnostics {
         String tag=IDENTIFIER.matcher(node.tag()).matches()?node.tag():"widget";
         String key=node.attrs().get("key");
         return "<"+tag+">"+(key!=null && IDENTIFIER.matcher(key).matches()?" ["+key+"]":"");
+    }
+
+    static KeyError key(String entry,Node node,InspectedView traced,RenderedKeys.Issue issue) {
+        var source=RenderedKeys.location(traced,node);
+        var first=RenderedKeys.location(traced,issue.first());
+        var definition=traced==null?null:traced.sourceOf(node);
+        String repeated=first==null?"":first.equals(source)?"\nThis source rendered more than once.":
+            "\nFirst rendered at: "+first;
+        String defined=definition!=null && !definition.equals(source)?"\nWidget defined at: "+definition:"";
+        return new KeyError((source==null?entry:source)+"\n"+issue.message()+repeated+defined);
+    }
+
+    static final class KeyError extends IllegalArgumentException {
+        private KeyError(String banner) { super(banner); }
     }
 
     static MenuGeometryError menuGeometry(String entry,Node socket,Node related,InspectedView traced,
