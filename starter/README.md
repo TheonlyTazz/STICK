@@ -17,10 +17,11 @@ and can take longer than the walkthrough.
    `gradlew`. Create `libs/` there and copy exactly one STICK runtime JAR into
    it. The ZIP does not bundle the runtime. Alternatively, pass
    `-PstickJar=/absolute/path/to/stick.jar`.
-2. Run `./gradlew checkStickBindings` (Windows PowerShell:
-   `.\gradlew.bat checkStickBindings`) to verify the setup and generate
-   editor completions without starting Minecraft. Then run `./gradlew runClient`
-   (PowerShell: `.\gradlew.bat runClient`). It uses its own `run-preview/`
+2. Run `./gradlew checkStickAuthoring` (Windows PowerShell:
+   `.\gradlew.bat checkStickAuthoring`) to lint templates and CSS, verify Java
+   bindings and sample behavior, and generate editor completions. It needs
+   Java 25, Gradle and the STICK JAR, but does not prepare or launch Minecraft.
+   Then run `./gradlew runClient` (PowerShell: `.\gradlew.bat runClient`). It uses its own `run-preview/`
    game directory and loads the runtime as a separate mod. Only this
    development launch enables the preview command.
 3. Join or create a local test world and run **`/stickstarter preview`**.
@@ -60,9 +61,12 @@ button’s **key**, so Enter uses the same action as the button.
   not its `bin` folder, and run `./gradlew --version` again.
 - **Missing STICK:** the runtime in `libs/` is not bundled into the starter JAR.
   The Minecraft instance also needs the separate runtime JAR under `mods/`.
-- **Unknown action or model:** start Minecraft with `-Dstick.inspector=true`
-  to get the template resource and exact line in the in-game diagnostic.
-  Check the matching Java map in `LanternState.java`.
+- **A widget looks wrong in the live preview:** press **F8** with the screen
+  open, then hover the widget to see its template origin and bounds. **F9**
+  pins the hovered widget; **F10** switches detail pages. The exported
+  development client enables this inspector already. It does not dump your
+  controller state. For an unknown action or model, start with the source
+  line from `checkStickAuthoring` and check its matching Java registration.
 - **Command not found:** run it after joining a world, from the client
   where the starter JAR is installed. It does not require server permissions.
 

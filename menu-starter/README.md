@@ -27,6 +27,10 @@ both places. In singleplayer, one copy of each JAR serves both logical sides.
 
 ## Check a template before opening Minecraft
 
+Start with `./gradlew checkStickAuthoring` (PowerShell:
+`.\gradlew.bat checkStickAuthoring`) for source lint and native slot bindings
+in one run. It does not provision Minecraft; use the GameTest for real item movement.
+
 Run `./gradlew lintStickSource` (PowerShell: `.\gradlew.bat lintStickSource`)
 with the same runtime JAR installed in `libs/` or passed via `-PstickJar`.
 The task reads the editable templates and CSS in this project and the stock

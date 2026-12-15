@@ -96,4 +96,5 @@ def menuBindings = tasks.register('checkStickMenuBindings', JavaExec) {
     args assets, layout.buildDirectory.dir('stick-lint-dependencies/assets').get().asFile,
          report.get().asFile, editorData.get().asFile
 }
-tasks.named('check') { dependsOn menuBindings }
+tasks.named('checkStickAuthoring') { dependsOn menuBindings }
+tasks.named('check') { dependsOn 'checkStickAuthoring' }

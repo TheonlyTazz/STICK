@@ -50,15 +50,24 @@ tasks.named('compileJava') {
 ext.stickLintRuntimeJar = stickJar
 apply from: 'stick-lint.gradle'
 
+// These are the real Java view states, compiled in isolation from the NeoForge entrypoint.
 sourceSets {
     bindingChecks {
-        compileClasspath += sourceSets.main.output
-        runtimeClasspath += sourceSets.main.output
+        java {
+            srcDirs 'src/bindingChecks/java', 'src/main/java'
+            include 'example/stickstarter/Check*.java',
+                'example/stickstarter/LanternState.java', 'example/stickstarter/PickerState.java'
+        }
+        resources.srcDir 'src/main/resources'
         if (stickJar != null) {
             compileClasspath += files(stickJar)
             runtimeClasspath += files(stickJar)
         }
     }
+}
+tasks.named('compileBindingChecksJava') {
+    dependsOn('verifyStickJar')
+    options.encoding = 'UTF-8'
 }
 
 def bindingCheck = tasks.register('checkStickBindings', JavaExec) {
@@ -66,13 +75,16 @@ def bindingCheck = tasks.register('checkStickBindings', JavaExec) {
     description = 'Render starter snapshots and validate their controller wiring without launching Minecraft.'
     dependsOn tasks.named('bindingChecksClasses')
     classpath = sourceSets.bindingChecks.runtimeClasspath
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
     mainClass = 'example.stickstarter.CheckLanternBindings'
-    args layout.buildDirectory.file('stick-bindings/report.json').get().asFile,
-         layout.buildDirectory.file('stick-bindings/picker-report.json').get().asFile,
-         layout.buildDirectory.file('stick-bindings/stick.html-data.json').get().asFile,
-         file('src/main/resources/assets')
+    def form = layout.buildDirectory.file('stick-bindings/report.json')
+    def picker = layout.buildDirectory.file('stick-bindings/picker-report.json')
+    def editor = layout.buildDirectory.file('stick-bindings/stick.html-data.json')
+    outputs.files(form, picker, editor)
+    outputs.upToDateWhen { false }
+    args form.get().asFile, picker.get().asFile, editor.get().asFile, file('src/main/resources/assets')
 }
-tasks.named('check') { dependsOn bindingCheck }
+tasks.named('checkStickAuthoring') { dependsOn bindingCheck }
 
 def sampleCheck = tasks.register('checkLanternSamples', JavaExec) {
     group = 'verification'
@@ -81,7 +93,7 @@ def sampleCheck = tasks.register('checkLanternSamples', JavaExec) {
     classpath = sourceSets.bindingChecks.runtimeClasspath
     mainClass = 'example.stickstarter.CheckLanternSamples'
 }
-tasks.named('check') { dependsOn sampleCheck }
+tasks.named('checkStickAuthoring') { dependsOn sampleCheck }
 
 def pickerCheck = tasks.register('checkPickerSamples', JavaExec) {
     group = 'verification'
@@ -90,4 +102,5 @@ def pickerCheck = tasks.register('checkPickerSamples', JavaExec) {
     classpath = sourceSets.bindingChecks.runtimeClasspath
     mainClass = 'example.stickstarter.CheckPickerSamples'
 }
-tasks.named('check') { dependsOn pickerCheck }
+tasks.named('checkStickAuthoring') { dependsOn pickerCheck }
+tasks.named('check') { dependsOn 'checkStickAuthoring' }

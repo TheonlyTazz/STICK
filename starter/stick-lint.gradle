@@ -37,4 +37,8 @@ def sourceLint = tasks.register('lintStickSource', JavaExec) {
     }
     args '--editor', stickSourceAssets.asFile, stickLintAssets.get().dir('assets').asFile
 }
-tasks.named('check') { dependsOn sourceLint }
+def authoringCheck = tasks.register('checkStickAuthoring') {
+    group = 'verification'
+    description = 'Check STICK templates, CSS, and sample bindings without launching Minecraft.'
+    dependsOn sourceLint
+}

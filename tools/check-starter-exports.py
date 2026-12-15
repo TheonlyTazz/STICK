@@ -71,6 +71,20 @@ def form_report(project):
     return json.loads((project / "build/stick-bindings/report.json").read_text(encoding="utf-8"))
 
 
+def check_authoring(project, flags, bindings, reports):
+    result = gradle(project, flags, "checkStickAuthoring", capture=True)
+    require(result.returncode == 0
+            and "> Task :lintStickSource" in result.stdout
+            and f"> Task :{bindings}" in result.stdout
+            and all((project / "build/stick-bindings" / name).is_file() for name in reports),
+            f"Authoring preflight must lint source and produce binding reports:\n{result.stdout}")
+    require(not (project / "build/classes/java/main").exists()
+            and not (project / "build/moddev/artifacts").exists()
+            and not re.search(r"^> Task :(?:compileJava|createMinecraftArtifacts|runClient)\b", result.stdout, re.M),
+            f"Authoring preflight must not compile or provision Minecraft:\n{result.stdout}")
+    print(f"Verified {project.name} authoring preflight before game setup.", flush=True)
+
+
 def check_client(project, flags):
     gradle(project, flags, "build")
     reports = project / "build/stick-bindings"
@@ -166,7 +180,7 @@ def check_client_watch(project, flags):
         (css, None, b"#lantern {\n", css, None, (), "STICK controller bindings passed"),
         (controller, b'bound.put("apply",', b'bound.put("applyNow",',
          template, b'handler="apply"', ("Unknown action 'apply'",), None),
-    ])
+    ], no_game_compile=True)
 
 
 def check_menu_watch(project, flags):
@@ -265,7 +279,7 @@ def check_watch(project, flags, label, edits, *, verify_editor=None, no_game_com
                     verify_editor(None)
             if no_game_compile:
                 require(not (project / "build/classes/java/main").exists(),
-                        "The native menu watcher unexpectedly compiled Minecraft Java")
+                        "The authoring watcher unexpectedly compiled the mod entrypoint")
         finally:
             watcher.stdin.close()
             try:
@@ -389,8 +403,11 @@ def main():
             (project / "libs").mkdir()
             shutil.copyfile(runtime, project / "libs/stick-runtime.jar")
             if name == "STICK-menu-starter":
+                check_authoring(project, flags, "checkStickMenuBindings", ["menu-report.json", "menu.html-data.json"])
                 check_menu_source(project, flags)
                 check_menu_bindings(project, flags)
+            else:
+                check_authoring(project, flags, "checkStickBindings", ["report.json", "picker-report.json", "stick.html-data.json"])
             if name == "STICK-menu-starter" and options.watch_menu:
                 check_menu_watch(project, flags)
             if name == "STICK-starter" and options.watch_client:

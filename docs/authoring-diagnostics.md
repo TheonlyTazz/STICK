@@ -68,6 +68,12 @@ and static dependency problems. It opens the authored `.stick` or compiled
 `.css` location in the Problems panel, and resolves bundled Stone components
 from the installed STICK JAR. It doesn't compile the mod or launch Minecraft.
 Use **STICK: check bindings** for the separate Java controller contract.
+Both exported projects provide `./gradlew checkStickAuthoring` to run source
+and binding checks together in a fresh checkout, before any game setup.
+The Lantern starter compiles its existing data-only Java states separately
+from its client entrypoint; the tray compiles just its shared native slot
+contract and checker. Launch the client or GameTest for real widget and
+inventory behavior, not to check source wiring.
 
 For `range-field`, each sample also checks the rendered bounds, step, value
 format, label, and unit using the same numeric rules as Minecraft. An invalid
