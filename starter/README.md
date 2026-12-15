@@ -106,7 +106,13 @@ definition. Restore `apply` to pass again.
 The task writes `build/stick-bindings/report.json` for the form,
 `build/stick-bindings/picker-report.json` for the picker, and
 `build/stick-bindings/stick.html-data.json` for VS Code completions. Editor
-suggestions cover both screens; the checks use each screen's own Java names. Open the
+suggestions cover both screens; the checks use each screen's own Java names.
+Inside a component tag, Ctrl+Space suggests declared attribute names such as
+`caption` and `primary`, with required/optional labels. The Gradle task reads
+these names from the component templates; it does not export their defaults.
+Controller-backed values, such as `handler`, still come from Java. If two
+screens give an alias to different components, that alias is omitted from the
+shared completion file rather than suggesting the wrong props. Open the
 **extracted starter folder** as your workspace in VS Code and run the task
 once. The included workspace settings map `.stick` to HTML and load the
 generated custom data. Try Ctrl+Space inside the value of `handler=""` on

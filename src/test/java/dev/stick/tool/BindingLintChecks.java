@@ -68,11 +68,41 @@ public final class BindingLintChecks {
             BindingLint.check(templates,"spec:home",schema,List.of(base,base));
             throw new AssertionError("duplicate samples accepted");
         } catch(IllegalArgumentException ex) {check(ex.getMessage().contains("Duplicate"));}
+        editorComponentContracts(schema);
         rangeContracts();
         menuContracts();
         menuStructure();
         System.out.println("STICK binding check: "+checks+" checks passed");
     }
+    private static void editorComponentContracts(BindingLint.Bindings schema) {
+        var templates=new TemplateEngine(id->switch(id) {
+            case "spec:first" -> """
+                {% component 'spec:shared' as c %}
+                {% component 'spec:shared' as different %}
+                {% component 'spec:shared' as both %}
+                """;
+            case "spec:second" -> """
+                {% component 'spec:other' as c %}
+                {% component 'spec:shared' as both %}
+                {% component 'spec:other' as plain %}
+                """;
+            case "spec:shared" -> "{% inputs handler, caption = 'private default' %}<text/>";
+            case "spec:other" -> "{% inputs handler %}<text/>";
+            default -> null;
+        });
+        var data=new ByteArrayOutputStream();
+        BindingLint.writeHtmlCustomData(new PrintStream(data,false,StandardCharsets.UTF_8),schema,templates,
+            Set.of("spec:second","spec:first"),Map.of("spec:shared",Map.of("handler",BindingLint.Kind.ACTION)));
+        String json=data.toString(StandardCharsets.UTF_8);
+        check(!json.contains("\"name\":\"stick:c\""));
+        check(json.contains("\"name\":\"stick:both\""));
+        check(json.contains("\"name\":\"stick:different\""));
+        check(json.contains("\"name\":\"caption\",\"description\":\"Optional component input.\""));
+        check(json.contains("\"name\":\"handler\",\"description\":\"Required component input.\",\"values\":[{\"name\":\"apply\"}"));
+        check(json.contains("{\"name\":\"stick:plain\",\"attributes\":[{\"name\":\"handler\",\"description\":\"Required component input.\"}]}"));
+        check(!json.contains("private default"));
+    }
+
     private static void menuContracts() {
         var templates=new TemplateEngine(id->switch(id) {
             case "spec:menu" -> """

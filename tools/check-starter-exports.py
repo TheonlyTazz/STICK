@@ -79,6 +79,16 @@ def check_client(project, flags):
         if filename.endswith("report.json"):
             require(report["samples"] and not report["problems"] and not report["truncated"],
                     f"Clean starter report did not verify samples: {filename}")
+    editor = json.loads((reports / "stick.html-data.json").read_text(encoding="utf-8"))
+    tags = {tag["name"]: {attr["name"]: attr for attr in tag["attributes"]} for tag in editor["tags"]}
+    action = tags["stick:action"]
+    field = tags["stick:field"]
+    require(action["caption"]["description"] == "Required component input."
+            and action["primary"]["description"] == "Optional component input."
+            and "values" not in action["primary"]
+            and "apply" in {value["name"] for value in action["handler"]["values"]}
+            and field["placeholder"]["description"] == "Optional component input.",
+            "Editor hints must reflect declared props and keep Java-backed values")
     template = project / "src/main/resources/assets/stickstarter/stick/main.stick"
     original = template.read_bytes()
     marker = b'handler="apply"'

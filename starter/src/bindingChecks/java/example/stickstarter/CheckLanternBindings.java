@@ -23,8 +23,9 @@ public final class CheckLanternBindings {
         var ordinary=check(engine,false);
         var preview=check(engine,true);
         var names=preview.bindings();
-        // These are the custom component props we want the HTML editor to complete.
-        var aliases=Map.of("stick:action",Map.of("handler",Kind.ACTION),"stick:field",Map.of("model",Kind.INPUT));
+        // Declare which props carry controller names; the templates supply the actual prop inventory.
+        var componentValues=Map.of("stick:widgets/stone-button",Map.of("handler",Kind.ACTION),
+            "stick:widgets/stone-field",Map.of("model",Kind.INPUT));
         var problems=Stream.concat(ordinary.problems().stream(),preview.problems().stream()).limit(64).toList();
         var report=new BindingLint.Report(ordinary.template(),names,
             Stream.concat(ordinary.samples().stream(),preview.samples().stream()).toList(),problems,
@@ -45,7 +46,7 @@ public final class CheckLanternBindings {
         var editorBindings=new BindingLint.Bindings(
             union(names.actions(),picker.bindings().actions()),union(names.inputs(),picker.bindings().inputs()),Set.of(),Set.of());
         try(var out=output(editorFile)) {
-            BindingLint.writeHtmlCustomData(out,editorBindings,aliases);
+            BindingLint.writeHtmlCustomData(out,editorBindings,engine,Set.of(report.template(),picker.template()),componentValues);
             if(out.checkError()) throw new IOException("Could not write STICK completions: "+editorFile);
         }
         printIssues(report,sourceRoot);

@@ -247,18 +247,60 @@ public final class BindingLint {
 
     /** Export optional VS Code HTML custom data without installing or modifying an editor. */
     public static void writeHtmlCustomData(PrintStream out,Bindings bindings,Map<String,Map<String,Kind>> aliases) {
-        var tags=new TreeMap<String,Map<String,Kind>>();
-        tags.put("button",Map.of("action",Kind.ACTION));
-        tags.put("text-field",Map.of("model",Kind.INPUT));
-        tags.put("range-field",Map.of("model",Kind.INPUT));
-        tags.put("widget",Map.of("type",Kind.WIDGET,"action",Kind.ACTION));
-        if(!bindings.slots.isEmpty()) tags.put("menu-slot",Map.of("bind",Kind.SLOT));
+        var tags=standardTags(bindings);
         if(aliases.size()>64) throw new IllegalArgumentException("Too many STICK completion aliases");
         aliases.forEach((name,attrs)->{
             if(safe(name)==null || attrs.size()>12 || attrs.keySet().stream().anyMatch(a->safe(a)==null) || tags.containsKey(name))
                 throw new IllegalArgumentException("Invalid STICK completion alias");
-            tags.put(name,Map.copyOf(attrs));
+            var converted=new TreeMap<String,EditorAttribute>();
+            attrs.forEach((attr,kind)->converted.put(attr,new EditorAttribute(kind,null)));
+            tags.put(name,converted);
         });
+        writeEditorData(out,bindings,tags);
+    }
+
+    /**
+     * Add props from the selected templates' declared component imports. The HTML editor's
+     * catalogue is workspace-wide, so aliases with different targets are omitted. Controller
+     * value hints are explicit and keyed by component resource, never inferred from prop names.
+     */
+    public static void writeHtmlCustomData(PrintStream out,Bindings bindings,TemplateEngine engine,
+                                           Set<String> templates,Map<String,Map<String,Kind>> componentValues) {
+        if(templates.size()>64) throw new IllegalArgumentException("Too many STICK completion templates");
+        var targets=new TreeMap<String,Set<String>>();
+        for(var id:templates) for(var registration:engine.authoringCatalog(id).componentImports()) {
+            targets.computeIfAbsent("stick:"+registration.alias(),unused->new TreeSet<>()).add(registration.target());
+            if(targets.size()>64) throw new IllegalArgumentException("Too many STICK completion aliases");
+        }
+        var tags=standardTags(bindings);
+        var contracts=new HashMap<String,Optional<TemplateEngine.FragmentContract>>();
+        targets.forEach((tag,resources)->{
+            if(resources.size()!=1) return;
+            String target=resources.iterator().next();
+            var valueKinds=componentValues.getOrDefault(target,Map.of());
+            contracts.computeIfAbsent(target,engine::fragmentContract).ifPresent(contract->{
+                var attrs=new TreeMap<String,EditorAttribute>();
+                for(var input:contract.inputs()) attrs.put(input.name(),
+                    new EditorAttribute(valueKinds.get(input.name()),input.required()?"Required component input.":"Optional component input."));
+                tags.put(tag,attrs);
+            });
+        });
+        writeEditorData(out,bindings,tags);
+    }
+
+    private record EditorAttribute(Kind kind,String description) {}
+
+    private static TreeMap<String,Map<String,EditorAttribute>> standardTags(Bindings bindings) {
+        var tags=new TreeMap<String,Map<String,EditorAttribute>>();
+        tags.put("button",Map.of("action",new EditorAttribute(Kind.ACTION,null)));
+        tags.put("text-field",Map.of("model",new EditorAttribute(Kind.INPUT,null)));
+        tags.put("range-field",Map.of("model",new EditorAttribute(Kind.INPUT,null)));
+        tags.put("widget",Map.of("type",new EditorAttribute(Kind.WIDGET,null),"action",new EditorAttribute(Kind.ACTION,null)));
+        if(!bindings.slots.isEmpty()) tags.put("menu-slot",Map.of("bind",new EditorAttribute(Kind.SLOT,null)));
+        return tags;
+    }
+
+    private static void writeEditorData(PrintStream out,Bindings bindings,Map<String,Map<String,EditorAttribute>> tags) {
         out.print("{\"version\":1.1,\"tags\":[");
         boolean firstTag=true;
         for(var tag:tags.entrySet()) {
@@ -269,14 +311,20 @@ public final class BindingLint {
             for(var attr:new TreeMap<>(tag.getValue()).entrySet()) {
                 if(!firstAttr) out.print(',');
                 firstAttr=false;
-                out.print("{\"name\":"+q(attr.getKey())+",\"values\":[");
-                boolean first=true;
-                for(var value:bindings.names(attr.getValue())) {
-                    if(!first) out.print(',');
-                    first=false;
-                    out.print("{\"name\":"+q(value)+"}");
+                var declaration=attr.getValue();
+                out.print("{\"name\":"+q(attr.getKey()));
+                if(declaration.description()!=null) out.print(",\"description\":"+q(declaration.description()));
+                if(declaration.kind()!=null) {
+                    out.print(",\"values\":[");
+                    boolean first=true;
+                    for(var value:bindings.names(declaration.kind())) {
+                        if(!first) out.print(',');
+                        first=false;
+                        out.print("{\"name\":"+q(value)+"}");
+                    }
+                    out.print(']');
                 }
-                out.print("]}");
+                out.print('}');
             }
             out.print("]}");
         }
