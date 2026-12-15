@@ -18,6 +18,12 @@ README.md without a walkthrough. This is a test of the starter, not the tester.
 5. Type a deliberate wrong action name. Check that the last valid screen
    stays visible and use the in-game diagnostic to fix the mistake. Run the
    offline wiring check too.
+6. While paused in a singleplayer world, open **Mods → STICK Starter → Config**.
+   Change a slider and open **Preview**. The modal should leave the world
+   paused. Close it, cancel the settings, then reopen Config and confirm the
+   slider reverted. Change it again, click **Apply**, and reopen Config.
+   The new value should persist for this client session. Both Cancel and
+   Apply should return to the Mods list.
 
 Have them record time to first working screen separately from Java setup,
 dependency downloads and game launch. On a prepared setup, aim for a working

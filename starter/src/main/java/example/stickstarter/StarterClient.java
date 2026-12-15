@@ -2,6 +2,7 @@ package example.stickstarter;
 
 import dev.stick.client.StickUi;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.neoforged.api.distmarker.Dist;
@@ -30,7 +31,11 @@ public final class StarterClient {
         if (queued==null) return;
         var requested=queued;
         queued=null;
-        if(requested==Open.SETTINGS) {openSettings();return;}
+        if(requested==Open.SETTINGS) {
+            var client=Minecraft.getInstance();
+            client.setScreen(settingsScreen(client.screen));
+            return;
+        }
         if(requested==Open.PICKER) {
             var picker=new PickerState(PickerState.DEFAULT_LIGHT,null,null,StarterClient::focusPickerSearch);
             StickUi.open(pickerView(),pickerController(picker));
@@ -43,14 +48,14 @@ public final class StarterClient {
             new StickUi.Controller(demo::snapshot,demo.inputs(),demo.actions()));
     }
 
-    private static void openSettings() {
+    static Screen settingsScreen(Screen parent) {
         var settings=new ExplorerSettings(explorer,values->{
             explorer=values;
             StickUi.close(Minecraft.getInstance().screen);
         },()->StickUi.close(Minecraft.getInstance().screen),StarterClient::previewSettings);
-        StickUi.openWindow(new StickUi.Definition(Component.literal("Explorer settings"),"stickstarter:settings/main","stick:themes/stone"),
+        return StickUi.settingsWindow(new StickUi.Definition(Component.literal("Explorer settings"),"stickstarter:settings/main","stick:themes/stone"),
             new StickUi.Controller(settings::snapshot,settings.inputs(),settings.actions()),
-            StickUi.WindowOptions.inventory(242,192,185,122));
+            parent,StickUi.WindowOptions.inventory(242,192,185,122));
     }
 
     private static void previewSettings(ExplorerSettings.Values draft) {

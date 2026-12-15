@@ -150,7 +150,8 @@ shares a plain Java state class between the check and its live controller.
 
 ### A larger example: Explorer settings
 
-Run `/stickstarter settings` for a movable, resizable settings window with two
+Open **Mods → STICK Starter → Config**, or run `/stickstarter settings` in a
+world. Both open the same movable, resizable STICK screen with two
 sliders, dependent toggles, an isolated preview and a fixed action footer. Drag
 the resize handle or use Alt+Shift+arrows. **Preview** reads a draft snapshot; it
 doesn't save it. **Apply** keeps the draft for the rest of the client session.
@@ -160,3 +161,22 @@ This is a fictional overlay preview, not a change to Minecraft's HUD or options.
 The two templates live in `stick/settings/`. `ExplorerSettings.java` owns the
 draft and session values stay with the Java client. `checkStickAuthoring` tests
 the templates against the clean, edited and preview states without a game launch.
+
+
+### Use your own screen in NeoForge's Mods menu
+
+In a **client-only** mod entrypoint, register your screen factory with the
+mod's container. The factory should return the new screen; NeoForge opens it.
+
+```java
+container.registerExtensionPoint(IConfigScreenFactory.class,
+    (owner, parent) -> StarterClient.settingsScreen(parent));
+```
+
+See `StarterMod.java` and `StarterClient.java` for the working imports and
+wiring. Inside the factory, make a fresh draft from saved values and return
+`StickUi.settingsWindow(definition, controller, parent, options)`. Pass
+through the supplied parent so closing returns to the Mods menu and the
+window respects the parent's singleplayer pause request. Only the Apply
+action should update your saved values. This starter stores them for the
+session; a real mod can write them to its own client config on Apply.

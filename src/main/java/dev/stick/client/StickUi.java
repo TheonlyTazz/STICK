@@ -112,6 +112,8 @@ public final class StickUi {
         if (client==null || !client.isSameThread() || !(client.screen instanceof StickScreen parent)
                 || parent.modalDepth()>=4) return false;
         var child=new StickScreen(definition,controller,parent,Objects.requireNonNull(options),true);
+        // A modal remains part of its parent screen for singleplayer pause.
+        child.keepParentPause();
         parent.suspendForModal();
         child.inheritHeldEnter(parent);
         client.setScreen(child);
