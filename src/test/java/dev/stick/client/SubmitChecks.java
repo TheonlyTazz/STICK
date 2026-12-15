@@ -29,6 +29,26 @@ public final class SubmitChecks {
         expect(parent.blockedByHandoff(true) && !parent.blockedByHandoff(false),"confirm does not suppress other Enter");
         parent.reset();
         expect(!parent.blockedByHandoff(true),"removal drops inherited key state");
+        from.reset();
+        expect(from.pressSpace() && from.pressSpace(),"ordinary Space still repeats");
+        modal.inheritHeld(from);
+        from.reset();
+        expect(modal.spaceBlocked() && !modal.pressSpace(),"Space key and paired character cannot enter a new modal");
+        parent.inheritHeld(modal);
+        modal.reset();
+        expect(parent.spaceBlocked() && !parent.pressSpace(),"held Space cannot reopen an underlying modal");
+        parent.releaseSpace();
+        expect(!parent.spaceBlocked() && parent.pressSpace(),"a fresh Space can type or activate after release");
+        parent.reset();
+        expect(modal.pressEscape(),"first Escape dismisses the active modal");
+        parent.inheritHeld(modal);
+        modal.reset();
+        expect(!parent.pressEscape() && !parent.pressEscape(),"held Escape cannot dismiss the underlying screen");
+        expect(parent.pressSpace() && !parent.blockedByHandoff(false),"an inherited Escape does not block unrelated input");
+        parent.releaseEscape();
+        expect(parent.pressEscape(),"separate Escape can dismiss the next screen");
+        parent.reset();
+        expect(parent.pressEscape(),"screen removal clears inherited Escape");
         for (int i=0;i<16;i++)
             expect(SubmitKeys.canActivate((i&1)!=0,(i&2)!=0,(i&4)!=0,(i&8)!=0)==(i==15),"both controls must be visible and active");
         keys.reset();
@@ -59,7 +79,7 @@ public final class SubmitChecks {
         var checked=ControlPalette.forWidget(true,false,false,true);
         expect(checked.fill()!=enabled.fill() && checked.outline()!=enabled.outline(),"unstyled toggle has a checked appearance");
         expect(ControlPalette.forWidget(true,false,true,true).equals(disabled),"disabled appearance takes precedence");
-        System.out.println("STICK submit and fallback paint checks passed (44 assertions)");
+        System.out.println("STICK submit and fallback paint checks passed (53 assertions)");
     }
     private static double contrast(int a,int b) {
         double x=luminance(a), y=luminance(b);

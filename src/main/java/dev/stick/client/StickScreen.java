@@ -18,6 +18,7 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import org.lwjgl.glfw.GLFW;
@@ -146,7 +147,7 @@ final class StickScreen extends Screen {
         storedModalFocus=box==null?null:box.key;
     }
 
-    void inheritHeldEnter(StickScreen previous) { submitKeys.inheritHeld(previous.submitKeys); }
+    void inheritModalKeys(StickScreen previous) { submitKeys.inheritHeld(previous.submitKeys); }
 
     private void reactivateParent(WidgetKey preferred) {
         if (parent instanceof StickScreen stack) {
@@ -1373,6 +1374,7 @@ final class StickScreen extends Screen {
     @Override public boolean keyPressed(KeyEvent event) {
         if(inspector.keyPressed(event)) return true;
         int key=event.key();
+        if(key==GLFW.GLFW_KEY_ESCAPE && !submitKeys.pressEscape()) return true;
         if(key==GLFW.GLFW_KEY_ESCAPE && frameGrab!=null) {
             frame=frameGrab.initial;
             frameGrab=null;
@@ -1425,10 +1427,17 @@ final class StickScreen extends Screen {
         return true;
     }
 
+    @Override public boolean charTyped(CharacterEvent event) {
+        // GLFW emits the character separately, after Space has opened the next screen.
+        if(event.codepoint()==' ' && submitKeys.spaceBlocked()) return true;
+        return super.charTyped(event);
+    }
+
     @Override public boolean keyReleased(KeyEvent event) {
         if(inspector.keyReleased(event)) return true;
         int key=event.key();
         if (key==GLFW.GLFW_KEY_SPACE) submitKeys.releaseSpace();
+        if (key==GLFW.GLFW_KEY_ESCAPE) submitKeys.releaseEscape();
         if (key==GLFW.GLFW_KEY_ENTER || key==GLFW.GLFW_KEY_KP_ENTER)
             submitKeys.release(key==GLFW.GLFW_KEY_KP_ENTER);
         return super.keyReleased(event);
@@ -1602,7 +1611,7 @@ final class StickScreen extends Screen {
     private boolean closeScreen(WidgetKey preferred) {
         var client=Minecraft.getInstance();
         if (client.screen!=this) return false;
-        if (modal && parent instanceof StickScreen stack) stack.inheritHeldEnter(this);
+        if (modal && parent instanceof StickScreen stack) stack.inheritModalKeys(this);
         client.setScreen(parent);
         if (modal) reactivateParent(preferred);
         return true;

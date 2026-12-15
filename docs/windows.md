@@ -68,8 +68,10 @@ refreshes the parent, reveals the named control if necessary, and focuses it
 without activating it. If that field did not render, is disabled, or cannot fit
 in its scroll viewport, STICK tries the original focused control instead.
 Escape, the title-bar close button, and ordinary `StickUi.close(screen)` never
-take the explicit success route. A held Enter key cannot repeat across the modal
-handoff; release it before the next submission. In the exported starter, **Use light** moves
+take the explicit success route. Held Enter, keypad Enter, Space and Escape
+do not repeat into the next STICK window. Release the key before activating
+or closing another window. Opening a picker with Space also keeps that
+keystroke out of its search field. In the exported starter, **Use light** moves
 to **Display name**, while **Cancel** returns to **Choose light** if it had focus.
 
 

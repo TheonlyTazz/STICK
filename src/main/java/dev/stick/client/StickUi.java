@@ -115,7 +115,7 @@ public final class StickUi {
         // A modal remains part of its parent screen for singleplayer pause.
         child.keepParentPause();
         parent.suspendForModal();
-        child.inheritHeldEnter(parent);
+        child.inheritModalKeys(parent);
         client.setScreen(child);
         return true;
     }

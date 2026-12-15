@@ -2,7 +2,7 @@ package dev.stick.client;
 
 /** The native key callback does not distinguish repeats. Keep a press latched until release. */
 final class SubmitKeys {
-    private static final int SPACE=4;
+    private static final int SPACE=4, ESCAPE=8;
     private int held;
     private int inherited;
     private static int flag(boolean keypad) { return keypad ? 2 : 1; }
@@ -14,12 +14,16 @@ final class SubmitKeys {
         return true;
     }
 
-    void inheritHeld(SubmitKeys previous) { inherited=(previous.held | previous.inherited) & ~SPACE; }
+    // The old screen is removed immediately after this transfer.
+    void inheritHeld(SubmitKeys previous) { inherited=previous.held | previous.inherited; }
 
-    /** Track Space without changing repeat behavior until a button receives replacement focus. */
-    boolean pressSpace() { held|=SPACE; return (inherited & SPACE)==0; }
+    /** Track Space without changing repeats inside an unchanged view. */
+    boolean pressSpace() { held|=SPACE; return !spaceBlocked(); }
+    boolean spaceBlocked() { return (inherited&SPACE)!=0; }
+    boolean pressEscape() { held|=ESCAPE; return (inherited&ESCAPE)==0; }
+    void releaseEscape() { held&=~ESCAPE; inherited&=~ESCAPE; }
     void releaseSpace() { held&=~SPACE; inherited&=~SPACE; }
-    void blockHeldForFocusHandoff() { inherited|=held; }
+    void blockHeldForFocusHandoff() { inherited|=held&~ESCAPE; }
 
     boolean blockedByHandoff(boolean keypad) { return (inherited & flag(keypad))!=0; }
 
