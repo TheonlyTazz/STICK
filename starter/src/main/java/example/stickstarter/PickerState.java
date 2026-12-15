@@ -25,6 +25,7 @@ final class PickerState {
 
     private String query="";
     private List<Choice> matches=ITEMS;
+    private final Choice initialChoice;
     private Choice selected;
     private final boolean modal;
     private final Map<String,Consumer<String>> inputs=Map.of("query",this::search);
@@ -33,7 +34,8 @@ final class PickerState {
     PickerState() { this(DEFAULT_LIGHT,null,null); }
 
     PickerState(String initial,Consumer<String> apply,Runnable cancel) {
-        selected=ITEMS.stream().filter(item->item.id().equals(initial)).findFirst().orElse(ITEMS.getFirst());
+        initialChoice=ITEMS.stream().filter(item->item.id().equals(initial)).findFirst().orElse(ITEMS.getFirst());
+        selected=initialChoice;
         modal=apply!=null && cancel!=null;
         var bound=new LinkedHashMap<String,Consumer<String>>();
         bound.put("choose",this::choose);
@@ -50,7 +52,11 @@ final class PickerState {
     private void search(String value) {
         query=value==null?"":value.substring(0,Math.min(value.length(),32));
         String term=query.strip().toLowerCase(Locale.ROOT);
-        matches=term.isEmpty()?ITEMS:ITEMS.stream().filter(item->item.matches(term)).toList();
+        // The small allowlisted catalogue stays in display order. Every search word must match,
+        // but words may match either the visible label or the namespaced ID.
+        var words=term.split("\\s+");
+        matches=term.isEmpty()?ITEMS:ITEMS.stream()
+            .filter(item->java.util.Arrays.stream(words).allMatch(item::matches)).toList();
     }
 
     private void choose(String id) {
@@ -60,7 +66,8 @@ final class PickerState {
 
     Map<String,?> snapshot() {
         return Map.of("query",query,"modal",modal,"rows",matches.stream().map(Choice::snapshot).toList(),
-            "selected",selected.snapshot(),"hasQuery",!query.isEmpty());
+            "selected",selected.snapshot(),"hasQuery",!query.isEmpty(),"matchCount",matches.size(),
+            "pending",modal && !selected.equals(initialChoice));
     }
     Map<String,Consumer<String>> inputs() {return inputs;}
     Map<String,Consumer<String>> actions() {return actions;}

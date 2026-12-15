@@ -8,7 +8,10 @@ and choose **Use light** to change the icon while keeping the name draft.
 
 Use `/stickstarter picker` to try the same picker standalone. Search **zzz**
 to see the empty state, then use **Clear filter** to show all options.
-Filtering never silently changes your selection.
+Search words can be in either order (try **lantern soul**) and can match the
+item name or ID. The preview row shows how many items match. Filtering
+never silently changes your selection; a changed modal choice is marked
+**Pending** until you choose **Use light**.
 
 ## Copy these pieces
 

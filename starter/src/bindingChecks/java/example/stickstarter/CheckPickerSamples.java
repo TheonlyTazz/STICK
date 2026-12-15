@@ -16,6 +16,12 @@ public final class CheckPickerSamples {
         same(rows(state).size(),4);
         same(selected(state),"minecraft:lantern");
         same(original.get("hasQuery"),false);
+        same(original.get("matchCount"),4);
+        for(String term:List.of("lantern SOUL","minecraft soul","minecraft:soul_lantern")) {
+            search.accept(term);
+            same(rows(state),List.of(Map.of("id","minecraft:soul_lantern","label","Soul lantern")));
+            same(state.snapshot().get("matchCount"),1);
+        }
         search.accept("  SOUL  ");
         same(rows(state),List.of(Map.of("id","minecraft:soul_lantern","label","Soul lantern")));
         choose.accept("minecraft:glowstone");
@@ -63,6 +69,10 @@ public final class CheckPickerSamples {
         same(selected(child),PickerState.DEFAULT_LIGHT);
         child.inputs().get("query").accept("soul");
         child.actions().get("choose").accept("minecraft:soul_lantern");
+        same(child.snapshot().get("pending"),true);
+        child.inputs().get("query").accept("no-match");
+        same(child.snapshot().get("matchCount"),0);
+        same(child.snapshot().get("pending"),true);
         same(parent.snapshot(),before);
         child.actions().get("cancel-picker").accept("");
         same(callbacks,List.of("cancel"));
@@ -88,6 +98,7 @@ public final class CheckPickerSamples {
         parent.actions().get("open-picker").accept("");
         child=opened.get();
         same(selected(child),"minecraft:glowstone");
+        same(child.snapshot().get("pending"),false);
         same(new PickerState("unknown",ignored->{},()->{}).snapshot().get("selected"),new PickerState().snapshot().get("selected"));
         var engine=new TemplateEngine(CheckLanternBindings::template);
         var parentTree=engine.render("stickstarter:main",parent.snapshot());
@@ -121,11 +132,19 @@ public final class CheckPickerSamples {
         var filtered=buttons(engine.render("stickstarter:picker/main",state.snapshot()));
         same(filtered.size(),1);
         same(filtered.getFirst().attrs(),expected);
+        same(find(engine.render("stickstarter:picker/main",state.snapshot()),"light-query").attrs().get("label"),
+            "Find item · 1 match");
         state.inputs().get("query").accept("no-match");
         var empty=engine.render("stickstarter:picker/main",state.snapshot());
         same(buttons(empty).size(),0);
         same(empty.children().stream().anyMatch(node->node.text().contains("No matching lights.")),true);
-        same(empty.children().stream().anyMatch(node->"light-query".equals(node.attrs().get("key"))),true);
+        same(find(empty,"light-query").attrs().get("label"),"Find item · 0 matches");
+        var modal=new PickerState(PickerState.DEFAULT_LIGHT,id->{},()->{});
+        modal.actions().get("choose").accept("minecraft:glowstone");
+        modal.inputs().get("query").accept("no-match");
+        var staged=engine.render("stickstarter:picker/main",modal.snapshot());
+        same(staged.children().stream().flatMap(node->node.children().stream())
+            .anyMatch(node->node.text().contains("Pending: Glowstone")),true);
     }
 
     private static List<TemplateEngine.Node> buttons(TemplateEngine.Node root) {
