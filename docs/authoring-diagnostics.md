@@ -17,9 +17,16 @@ available template APIs.
 2. Run the packaged CLI with `--contracts` and your
    `src/main/resources/assets` root when you need to see what the project
    exports. The JSON reports fragment inputs and slots, macro argument names
-   and arity, and the resource IDs behind macro and component aliases. It excludes
-   default values and model data. The additions to format version 1 don't
-   change the existing `contracts` array.
+   and arity, and the resource IDs behind macro and component aliases. The
+   `partialReferences` array lets editors follow includes and composed fragments
+   from the authored line and column, including calls inside branches, macros,
+   and slot fills. It preserves include fallback order and records a candidate as
+   `found`, `missing`, or `unavailable` (for example, duplicate sources). These
+   statuses describe the scanned asset roots, not what a live screen rendered.
+   `only` records explicit isolation on includes and is always true for
+   compositions; fragments declaring their own inputs are isolated either way.
+   The report contains neither argument values nor absolute filesystem paths.
+   The additions to format version 1 don't change the existing `contracts` array.
 
    ```sh
    java -cp build/libs/stick-0.1.0-alpha.87.jar dev.stick.tool.UiLint --contracts \

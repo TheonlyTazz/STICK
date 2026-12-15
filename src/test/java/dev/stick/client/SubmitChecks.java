@@ -65,6 +65,28 @@ public final class SubmitChecks {
         keys.release(false);
         keys.releaseSpace();
         expect(keys.tryPress(false) && keys.pressSpace(),"released activators work again");
+        var freshAction=new SubmitKeys();
+        var refreshed=new java.util.concurrent.atomic.AtomicBoolean();
+        expect(freshAction.tryPress(false),"fresh key before queued render");
+        expect(freshAction.refreshFocusedAction(()->{refreshed.set(true);return true;},refreshed::get),
+                "render is current before checking focus and eligibility");
+        expect(!freshAction.blockedByHandoff(false),"same enabled action may still run");
+        expect(!freshAction.refreshFocusedAction(()->true,()->false) && freshAction.blockedByHandoff(false),
+                "removed, clipped or disabled button cannot submit; repeat cannot hit fallback");
+        freshAction.release(false);
+        expect(freshAction.tryPress(false) && freshAction.refreshFocusedAction(()->true,()->true),
+                "fresh Enter can activate highlighted replacement");
+        freshAction.reset();
+        expect(freshAction.pressSpace(),"fresh Space before queued render");
+        expect(!freshAction.refreshFocusedAction(()->false,()->{throw new AssertionError("invalid view");})
+                && freshAction.spaceBlocked() && !freshAction.pressSpace(),
+                "invalid new view blocks both Space repeat and the separately delivered character");
+        freshAction.releaseSpace();
+        expect(freshAction.pressSpace() && freshAction.refreshFocusedAction(()->true,()->true),"repaired view allows fresh Space");
+        freshAction.reset();
+        expect(freshAction.tryPress(true) && !freshAction.refreshFocusedAction(()->true,()->false)
+                && freshAction.blockedByHandoff(true) && !freshAction.blockedByHandoff(false),
+                "keypad Enter is blocked independently after focus handoff");
         WidgetKey a=WidgetKey.of("a",""), b=WidgetKey.of("b",""), c=WidgetKey.of("c",""), d=WidgetKey.of("d","");
         var order=java.util.List.of(a,b,c,d);
         var attempts=new java.util.ArrayList<WidgetKey>();
@@ -85,7 +107,7 @@ public final class SubmitChecks {
         var checked=ControlPalette.forWidget(true,false,false,true);
         expect(checked.fill()!=enabled.fill() && checked.outline()!=enabled.outline(),"unstyled toggle has a checked appearance");
         expect(ControlPalette.forWidget(true,false,true,true).equals(disabled),"disabled appearance takes precedence");
-        System.out.println("STICK submit and fallback paint checks passed (56 assertions)");
+        System.out.println("STICK submit and fallback paint checks passed (65 assertions)");
     }
     private static double contrast(int a,int b) {
         double x=luminance(a), y=luminance(b);

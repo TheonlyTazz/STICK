@@ -263,6 +263,54 @@ public final class TemplateEngine {
         return java.util.Optional.of(new LayoutContract(id, parent, traits, blocks));
     }
 
+    /** An authored include/compose site. Candidate order is significant; no model data is exported. */
+    public record PartialReference(String resourceId, String kind, List<String> candidates,
+                                   boolean only, boolean ignoreMissing, List<String> fills, int line, int column) {
+        public PartialReference {
+            candidates = List.copyOf(candidates);
+            fills = List.copyOf(fills);
+        }
+    }
+
+    /** Collect direct source edges, including branches and fills, without following them or rendering. */
+    public List<PartialReference> partialReferences(String id) {
+        var doc = documentOrNull(requireId(id));
+        if (doc == null) throw new TemplateException("Missing STICK template " + id);
+        var found = new ArrayList<PartialReference>();
+        collectPartials(doc.body, found);
+        for (var macro : doc.macros.values()) collectPartials(macro.body, found);
+        found.sort(java.util.Comparator.comparingInt(PartialReference::line).thenComparingInt(PartialReference::column));
+        return List.copyOf(found);
+    }
+
+    private static void collectPartials(List<Chunk> chunks, List<PartialReference> found) {
+        for (var chunk : chunks) {
+            var loc = chunk.loc();
+            switch (chunk) {
+                case Include include -> found.add(new PartialReference(loc.id, "include", include.ids,
+                    include.only, include.optional, List.of(), loc.line, loc.column));
+                case Compose compose -> {
+                    found.add(new PartialReference(loc.id, "compose", List.of(compose.id), true, false,
+                        compose.fills.keySet().stream().sorted().toList(), loc.line, loc.column));
+                    for (var fill : compose.fills.values()) collectPartials(fill.body, found);
+                }
+                case Capture capture -> collectPartials(capture.body, found);
+                case Slot slot -> collectPartials(slot.body, found);
+                case Block block -> collectPartials(block.body, found);
+                case WithScope with -> collectPartials(with.body, found);
+                case Loop loop -> {
+                    collectPartials(loop.body, found);
+                    collectPartials(loop.empty, found);
+                }
+                case If branch -> {
+                    collectPartials(branch.yes, found);
+                    collectPartials(branch.no, found);
+                }
+                default -> { }
+            }
+        }
+    }
+
     public record TranslationReference(String attribute,String key,String kind,int line,int column) {}
 
     /** Inspect one source asset, including unexecuted branches; never resolves the model or the resource graph. */
@@ -360,9 +408,7 @@ public final class TemplateEngine {
         try {
             int depth=0;
             if(doc.parent!=null) {
-                var parent = documentOrNull(doc.parent);
-                if (parent != null && parent.inputs != null)
-                    throw doc.parentLoc.fail("Cannot extend input-bound fragment " + doc.parent);
+                checkLayoutParent(doc.parent,documentOrNull(doc.parent),doc.parentLoc);
                 depth=validateChain(doc.parent,stack,validated,doc.parentLoc,false);
             }
             for(var imported:doc.imports.values()) {
@@ -387,6 +433,13 @@ public final class TemplateEngine {
             validated.put(id,result);
             return result;
         } finally {stack.removeLast();}
+    }
+
+    private static void checkLayoutParent(String id,Document doc,Location edge) {
+        if (doc==null) throw edge.fail("Missing STICK template " + id);
+        if (doc.inputs!=null) throw edge.fail("Cannot extend input-bound fragment " + id);
+        if (!doc.macros.isEmpty())
+            throw edge.fail("Cannot extend macro library " + id + "; import it instead");
     }
 
     private int validateIncludes(List<Chunk> chunks,ArrayDeque<String> stack,Map<String,Integer> validated) {
@@ -876,9 +929,13 @@ public final class TemplateEngine {
             append("<"+MACRO_WRAPPER+" guard=\""+guard+"\">",loc,false);
         }
 
-        void enter(String id) {
-            if (active.contains(id)) throw new TemplateException("Circular STICK template chain: " + active + " -> " + id);
-            if (active.size() >= MAX_CHAIN) throw new TemplateException("STICK template chain is too deep");
+        void enter(String id) { enter(id,null); }
+
+        void enter(String id, Location edge) {
+            String reason=null;
+            if (active.contains(id)) reason="Circular STICK template chain: " + active + " -> " + id;
+            else if (active.size() >= MAX_CHAIN) reason="STICK template chain is too deep: " + id;
+            if (reason!=null) throw edge==null ? new TemplateException(reason) : edge.fail(reason);
             active.addLast(id);
         }
     }
@@ -896,14 +953,16 @@ public final class TemplateEngine {
                                 Map<String,List<Block>> overrides,String selectedBlock) {
         int originalDepth = ctx.active.size();
         try {
+            Location edge=null;
             for (String current = id; ; ) {
-                ctx.enter(current);
+                ctx.enter(current,edge);
                 Document doc = known == null ? documentOrNull(current) : known;
                 known = null;
-                if (doc == null) throw new TemplateException("Missing STICK template " + current);
-                if (!doc.macros.isEmpty()) throw new Location(current,1,1).fail("Macro libraries must be imported, not rendered");
-                if (!current.equals(id) && doc.inputs != null)
-                    throw new Location(id,1,1).fail("Cannot extend input-bound fragment " + current);
+                if (edge!=null) checkLayoutParent(current,doc,edge);
+                else {
+                    if (doc==null) throw new TemplateException("Missing STICK template " + current);
+                    if (!doc.macros.isEmpty()) throw new Location(current,1,1).fail("Macro libraries must be imported, not rendered");
+                }
                 var shared=sharedBlocks(doc);
                 if (doc.parent!=null || selectedBlock!=null)
                     doc.blocks.forEach((name,block)->{
@@ -924,6 +983,7 @@ public final class TemplateEngine {
                     }
                     return;
                 }
+                edge = doc.parentLoc;
                 current = doc.parent;
             }
         } finally {

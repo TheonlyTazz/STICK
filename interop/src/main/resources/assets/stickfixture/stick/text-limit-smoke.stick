@@ -1,0 +1,4 @@
+<panel class="test">
+  <text-field key="name" model="name" label="Name" value="{{ value }}"
+              max-length="{{ cap }}" />
+</panel>

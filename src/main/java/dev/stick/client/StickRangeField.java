@@ -48,6 +48,8 @@ final class StickRangeField extends AbstractSliderButton {
         if (!focused) dragging = false;
     }
 
+    void cancelPointerGesture() { dragging=false; }
+
     @Override protected void onDrag(MouseButtonEvent event, double dx, double dy) {
         if (dragging) super.onDrag(event, dx, dy);
     }

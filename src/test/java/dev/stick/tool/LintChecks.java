@@ -69,6 +69,7 @@ public final class LintChecks {
                 || !out.toString().contains("\"kind\":\"empty\"")) throw new AssertionError(out);
             checkContracts(root, dep, out);
             checkLayouts(root.resolve("layout app"), root.resolve("layout library"), out, err);
+            checkPartials(root.resolve("partials app"), root.resolve("partials library"), out);
             checkEditor(root.resolve("editor project"),root.resolve("library assets"),out,err);
             System.out.println("STICK lint checks passed: valid assets, unreachable include, bad CSS, circular includes, cross-mod dependencies, collisions and contract catalogs");
         } finally {
@@ -109,6 +110,56 @@ public final class LintChecks {
         report=err.toString();
         if(!report.contains("STICK error: kit:partial.stick: Duplicate asset") || report.contains(shared.toString())
                 || report.contains(duplicate.toString())) throw new AssertionError(report);
+    }
+
+    private static void checkPartials(java.nio.file.Path root, java.nio.file.Path dep,
+                                      ByteArrayOutputStream out) throws Exception {
+        var assets=Files.createDirectories(root.resolve("app/stick"));
+        var kit=Files.createDirectories(dep.resolve("kit/stick"));
+        var screen=assets.resolve("page.stick");
+        Files.writeString(screen,"""
+            <panel>
+              {% if false %}
+                {% include ['kit:preferred', 'kit:label'] with { hidden: 'private-resolution' } only %}
+              {% else %}
+                {% compose 'kit:card' %}
+                  {% fill main %}{% include 'kit:empty' ignore missing %}{% endfill %}
+                {% endcompose %}
+              {% endif %}
+            </panel>
+            """);
+        Files.writeString(assets.resolve("macros.stick"),"""
+            {% macro badge() %}
+              {% include 'kit:label' %}
+            {% endmacro %}
+            """);
+        Files.writeString(kit.resolve("card.stick"),
+            "{% inputs %}<panel>{% slot main required %}{% endslot %}</panel>");
+        var label=kit.resolve("label.stick");
+        Files.writeString(label,"<text>Label</text>");
+        var roots=java.util.List.of(root,dep);
+        out.reset();
+        if (UiLint.contractsJson(roots,new PrintStream(out))!=0) throw new AssertionError(out);
+        String report=out.toString();
+        int fallback=report.indexOf("{\"target\":\"kit:preferred\",\"status\":\"missing\"},{\"target\":\"kit:label\",\"status\":\"found\"}");
+        if (!report.contains("\"partialReferences\":[{\"resourceId\":\"app:macros\",\"kind\":\"include\",\"line\":2,\"column\":3")
+                || !report.contains("{\"resourceId\":\"app:page\",\"kind\":\"include\",\"line\":3,\"column\":5,\"only\":true") || fallback<0
+                || !report.contains("\"kind\":\"compose\",\"line\":5,\"column\":5,\"only\":true,\"ignoreMissing\":false,\"fills\":[\"main\"]")
+                || !report.contains("\"kind\":\"include\",\"line\":6,\"column\":22,\"only\":false,\"ignoreMissing\":true")
+                || report.contains("private-resolution") || report.contains(dep.toString())) throw new AssertionError(report);
+        out.reset();
+        if (UiLint.contractsJson(java.util.List.of(dep,root),new PrintStream(out))!=0 || !report.equals(out.toString()))
+            throw new AssertionError(out);
+        out.reset();
+        if (UiLint.lintJson(roots,new PrintStream(out))!=0 || out.toString().contains("\"partialReferences\""))
+            throw new AssertionError(out);
+
+        var shadow=Files.createDirectories(root.resolve("kit/stick")).resolve("label.stick");
+        Files.copy(label,shadow);
+        out.reset();
+        if (UiLint.contractsJson(roots,new PrintStream(out))!=1
+            || !out.toString().contains("{\"target\":\"kit:label\",\"status\":\"unavailable\"}")
+            || out.toString().contains("{\"target\":\"kit:label\",\"status\":\"found\"}")) throw new AssertionError(out);
     }
 
     private static void checkLayouts(java.nio.file.Path root, java.nio.file.Path dep,

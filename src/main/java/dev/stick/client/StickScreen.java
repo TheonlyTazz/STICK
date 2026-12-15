@@ -198,10 +198,7 @@ final class StickScreen extends Screen {
         this.width=width;
         this.height=height;
         // A gesture begun in the previous coordinate space must not resume after resizing.
-        frameGrab=null;
-        barGrab=null;
-        titleClickReady=false;
-        wheelScroll.reset();
+        cancelPointerGesture();
         frameDirty=true;
         if(updateView() && restore!=null && getFocused()==null) {
             var widget=widgets.get(restore);
@@ -289,8 +286,7 @@ final class StickScreen extends Screen {
     }
 
     private List<WidgetKey> listActions(Box focused) {
-        Box list=focused.parent;
-        while(list!=null && !list.node.tag().equals("scroll-list")) list=list.parent;
+        Box list=containingList(focused);
         if(list==null) return List.of();
         var actions=new ArrayList<Box>();
         collectActions(list,list,actions);
@@ -850,13 +846,11 @@ final class StickScreen extends Screen {
             f.setMessage(label);
             f.hintText=localized(box.node,"placeholder-key",a.getOrDefault("placeholder",""));
             installHelp(f,box.node);
-            f.setMaxLength(Math.max(1,Math.min(256,px(a.get("max-length"),0,96))));
+            f.setBoundedValue(a.getOrDefault("value",""),Math.max(1,Math.min(256,px(a.get("max-length"),0,96))));
             f.setBordered(false);
             f.setEditable(!disabled);
             f.setVisible(visible);
             f.active=!disabled;
-            String value=a.getOrDefault("value","");
-            if(!f.getValue().equals(value)) f.setValue(value);
             f.setResponder(text -> run(controller.inputs(),a.get("model"),text));
             widgets.put(box.key,addWidget(f));
             widgetBoxes.put(f,box);
@@ -1327,7 +1321,13 @@ final class StickScreen extends Screen {
         final boolean secondTitleClick=doubleClick && titleClickReady;
         titleClickReady=false;
         if(inspector.mouseClicked(event)) return true;
-        if(event.button()==GLFW.GLFW_MOUSE_BUTTON_LEFT && updateView()) {
+        if(event.button()==GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+            var spotted=actionAt(event);
+            boolean valid=updateView();
+            var current=actionAt(event);
+            // A refresh may move another action under a pointer aimed at the previous view.
+            // Never dispatch that press, or invoke an action retained from a failed render.
+            if (spotted!=current || (!valid && current!=null)) return true;
             if(frame!=null) {
                 if(closeHit(event.x(),event.y())) {onClose();return true;}
                 boolean inside=event.x()>=frame.x() && event.x()<frame.x()+frame.width()
@@ -1348,7 +1348,7 @@ final class StickScreen extends Screen {
                     }
                 } else if (modal) return true;
             }
-            for(var entry:scrollBars.reversed().entrySet()) {
+            if(valid) for(var entry:scrollBars.reversed().entrySet()) {
                 var target=entry.getValue();
                 if(!target.hit.contains(event.x(),event.y())) continue;
                 var bar=target.geometry;
@@ -1359,6 +1359,14 @@ final class StickScreen extends Screen {
             }
         }
         return super.mouseClicked(event,doubleClick);
+    }
+
+    private ActionButton actionAt(MouseButtonEvent event) {
+        for(var child:children()) {
+            if(child instanceof AbstractWidget control && control.isMouseOver(event.x(),event.y()))
+                return control instanceof ActionButton action ? action : null;
+        }
+        return null;
     }
 
     @Override public boolean mouseDragged(MouseButtonEvent event,double dx,double dy) {
@@ -1512,6 +1520,13 @@ final class StickScreen extends Screen {
                     && getFocused() instanceof EditBox field && submitField(field,fresh,event))
                 return true;
         }
+        // A controller update can queue a rerender between native key callbacks.
+        // Confirm only against the newest view without retargeting the key to fallback focus.
+        if ((key==GLFW.GLFW_KEY_SPACE || key==GLFW.GLFW_KEY_ENTER || key==GLFW.GLFW_KEY_KP_ENTER)
+                && getFocused() instanceof ActionButton action
+                && !submitKeys.refreshFocusedAction(this::updateView,
+                    () -> getFocused()==action && action.visible && action.active && !focusRequest.hasPending()))
+            return true;
         if(key==GLFW.GLFW_KEY_TAB
                 && (event.modifiers() & (GLFW.GLFW_MOD_CONTROL|GLFW.GLFW_MOD_ALT|GLFW.GLFW_MOD_SUPER))==0
                 && updateView() && moveTab((event.modifiers() & GLFW.GLFW_MOD_SHIFT)!=0)) return true;
@@ -1519,7 +1534,13 @@ final class StickScreen extends Screen {
                 ||key==GLFW.GLFW_KEY_UP||key==GLFW.GLFW_KEY_DOWN||key==GLFW.GLFW_KEY_HOME||key==GLFW.GLFW_KEY_END
                 ||key==GLFW.GLFW_KEY_PAGE_UP||key==GLFW.GLFW_KEY_PAGE_DOWN;
         boolean plain=(event.modifiers() & (GLFW.GLFW_MOD_SHIFT|GLFW.GLFW_MOD_CONTROL|GLFW.GLFW_MOD_ALT|GLFW.GLFW_MOD_SUPER))==0;
-        if(navigation && getFocused() instanceof ActionButton action && root!=null && moveInsideList(action,key,plain)) return true;
+        if(navigation && getFocused() instanceof ActionButton action && root!=null
+                && acceptsListNavigation(containingList(widgetBoxes.get(action)),key,plain)) {
+            // Resolve directions against the same snapshot that will be shown, not stale rows.
+            // If refresh restored a different focus, let this press end at that fallback.
+            if(!updateView() || getFocused()!=action || !action.active || focusRequest.hasPending()) return true;
+            if(moveInsideList(action,key,plain)) return true;
+        }
         return super.keyPressed(event);
     }
 
@@ -1558,22 +1579,37 @@ final class StickScreen extends Screen {
     @Override public void removed() {
         submitKeys.reset();
         focusRequest.take();
-        barGrab=null;
+        cancelPointerGesture();
+        super.removed();
+    }
+
+    private void cancelPointerGesture() {
+        setDragging(false);
         frameGrab=null;
+        barGrab=null;
         titleClickReady=false;
         wheelScroll.reset();
-        super.removed();
+        inspector.cancelPointerGesture();
+        if(getFocused() instanceof StickRangeField range) range.cancelPointerGesture();
+    }
+
+    private static Box containingList(Box box) {
+        for(Box at=box==null?null:box.parent;at!=null;at=at.parent)
+            if("scroll-list".equals(at.node.tag())) return at;
+        return null;
+    }
+
+    private static boolean acceptsListNavigation(Box list,int key,boolean plain) {
+        if(list==null) return false;
+        if("grid".equals(list.node.attrs().get("navigation"))) return plain;
+        return key!=GLFW.GLFW_KEY_LEFT && key!=GLFW.GLFW_KEY_RIGHT;
     }
 
     private boolean moveInsideList(ActionButton current,int key,boolean plain) {
         var active=widgetBoxes.get(current);
-        if(active==null)return false;
-        Box list=active.parent;
-        while(list!=null&&!list.node.tag().equals("scroll-list"))list=list.parent;
-        if(list==null)return false;
+        Box list=containingList(active);
+        if(!acceptsListNavigation(list,key,plain)) return false;
         boolean grid="grid".equals(list.node.attrs().get("navigation"));
-        if(!grid && (key==GLFW.GLFW_KEY_LEFT || key==GLFW.GLFW_KEY_RIGHT)) return false;
-        if(grid && !plain) return false;
         var choices=new ArrayList<Box>();
         collectActions(list,list,choices);
         int start=0;
@@ -1745,6 +1781,18 @@ final class StickScreen extends Screen {
         StickEditBox(Font font,int x,int y,int width,int height,Component label) {
             super(font,x,y,width,height,label);
             fieldFont=font;
+        }
+
+        void setBoundedValue(String authored,int limit) {
+            int end=Math.min(authored.length(),limit);
+            if(end<authored.length() && end>0 && Character.isHighSurrogate(authored.charAt(end-1))
+                    && Character.isLowSurrogate(authored.charAt(end))) end--;
+            String value=authored.substring(0,end);
+            // The native setter truncates in place without moving the caret. Replace first
+            // when shrinking, so the caret/selection and scroll position follow the new text.
+            if(getValue().length()>limit) setValue(value);
+            setMaxLength(limit);
+            if(!getValue().equals(value)) setValue(value);
         }
 
         void updateHint(String color) {

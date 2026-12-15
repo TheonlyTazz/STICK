@@ -77,7 +77,7 @@ tasks.register('auditStickTranslations', JavaExec) {
 // Export links and positions for editor integrations without evaluating controller data.
 tasks.register('exportStickContracts', JavaExec) {
     group = 'verification'
-    description = 'Export template layouts, fragments and macros as JSON, without launching Minecraft.'
+    description = 'Export template layouts, partial references, fragments and macros as JSON, without launching Minecraft.'
     dependsOn unpackStickLintAssets
     if (stickJar != null) classpath = files(stickJar)
     javaLauncher = javaToolchains.launcherFor(java.toolchain)

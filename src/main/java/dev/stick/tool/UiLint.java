@@ -34,6 +34,7 @@ public final class UiLint {
                           List<TemplateEngine.ComponentImport> componentImports,
                           List<TemplateEngine.MacroImportContract> macroImports,
                           List<TemplateEngine.LayoutContract> layouts,
+                          List<TemplateEngine.PartialReference> partials,
                           Map<String,Path> sourceFiles) {}
 
     public static void main(String[] args) throws IOException {
@@ -49,7 +50,7 @@ public final class UiLint {
         } catch (IOException | IllegalArgumentException ex) {
             if (!json && !editor) throw ex;
             if(editor) System.err.println("STICK error: "+singleLine(ex.getMessage()));
-            else writeJson(new Result(0,0,List.of(new Problem(null,"scan",ex.getMessage())),List.of(),List.of(),List.of(),List.of(),List.of(),Map.of()),System.out,contracts);
+            else writeJson(new Result(0,0,List.of(new Problem(null,"scan",ex.getMessage())),List.of(),List.of(),List.of(),List.of(),List.of(),List.of(),Map.of()),System.out,contracts);
             errors=1;
         }
         if(errors!=0) {
@@ -175,6 +176,7 @@ public final class UiLint {
         var components=new ArrayList<TemplateEngine.ComponentImport>();
         var macroImports=new ArrayList<TemplateEngine.MacroImportContract>();
         var layouts=new java.util.TreeMap<String,TemplateEngine.LayoutContract>();
+        var partials = new ArrayList<TemplateEngine.PartialReference>();
         for(String template:templates.keySet()) {
             try {
                 engine.validate(template);
@@ -185,6 +187,7 @@ public final class UiLint {
                     macros.addAll(declarations.macros());
                     components.addAll(declarations.componentImports());
                     macroImports.addAll(declarations.macroImports());
+                    partials.addAll(engine.partialReferences(template));
                 }
             }
             catch(IllegalArgumentException ex) {
@@ -204,7 +207,7 @@ public final class UiLint {
             }
         }
         if(templates.isEmpty()&&styles.isEmpty()&&failures.isEmpty())
-            return new Result(0,0,List.of(new Problem(null,"empty","No .stick or .css files found below assets/<namespace>/stick/")),List.of(),List.of(),List.of(),List.of(),List.of(),Map.of());
+            return new Result(0,0,List.of(new Problem(null,"empty","No .stick or .css files found below assets/<namespace>/stick/")),List.of(),List.of(),List.of(),List.of(),List.of(),List.of(),Map.of());
         var navigableLayouts = new ArrayList<TemplateEngine.LayoutContract>();
         var navigability = new java.util.HashMap<String,Boolean>();
         for (var layout : layouts.values()) {
@@ -212,7 +215,7 @@ public final class UiLint {
         }
         return new Result(templates.size(),styles.size(),List.copyOf(failures.values()),List.copyOf(found),List.copyOf(macros),List.copyOf(components),
             macroImports.stream().filter(reference -> !failures.containsKey(reference.target()+".stick")).toList(),
-            List.copyOf(navigableLayouts), Map.copyOf(sourceFiles));
+            List.copyOf(navigableLayouts), List.copyOf(partials), Map.copyOf(sourceFiles));
     }
 
     // Validation already rejects cycles and bounds chain depth. A duplicate target is a separate
@@ -323,6 +326,29 @@ public final class UiLint {
                     if (!firstMember) out.print(',');
                     firstMember=false;
                     out.print("{\"name\":"+json(block.name())+",\"line\":"+block.line()+",\"column\":"+block.column()+"}");
+                }
+                out.print("]}");
+            }
+            out.print("],\"partialReferences\":[");
+            first=true;
+            var unavailable = result.problems.stream().map(Problem::asset)
+                .filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.toSet());
+            for (var reference : result.partials) {
+                if (!first) out.print(',');
+                first=false;
+                out.print("{\"resourceId\":"+json(reference.resourceId())+",\"kind\":"+json(reference.kind())
+                    +",\"line\":"+reference.line()+",\"column\":"+reference.column()+",\"only\":"+reference.only()
+                    +",\"ignoreMissing\":"+reference.ignoreMissing()+",\"fills\":["
+                    +reference.fills().stream().map(UiLint::json).collect(java.util.stream.Collectors.joining(","))
+                    +"],\"candidates\":[");
+                boolean firstMember=true;
+                for (String target : reference.candidates()) {
+                    if (!firstMember) out.print(',');
+                    firstMember=false;
+                    String asset=target+".stick";
+                    String status=unavailable.contains(asset) ? "unavailable"
+                        : result.sourceFiles.containsKey(asset) ? "found" : "missing";
+                    out.print("{\"target\":"+json(target)+",\"status\":"+json(status)+"}");
                 }
                 out.print("]}");
             }

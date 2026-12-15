@@ -311,3 +311,69 @@ selector, so a valid compact layout can't mask a missing prop in its
 alternate. Diagnostics link to the selector, not to the component's
 unrelated markup. Computed result expressions and prop values still
 belong to runtime validation; no syntax or rendering change.
+
+### Alpha.132: do not activate an outdated focused action
+
+[Twig's compilation cache](https://twig.symfony.com/doc/3.x/api.html) does not
+replace the current context. Similarly, a native STICK button may still be
+mounted while its controller has queued a new view. Before Enter, keypad
+Enter or Space activates a focused action, STICK evaluates that update and
+checks the same button remains eligible. If it disappears, becomes disabled,
+loses focus, or the new view fails, releasing and pressing again is required.
+A repeat cannot activate a nearby fallback button. Pure geometry and an
+unchanged view do not re-evaluate the controller; text entry, including
+ordinary spaces and Enter shortcuts in an edit field, remains separate.
+
+Run `./gradlew runClient -PstickCheckFocusedAction` to exercise this race in
+the separate interoperability fixture. It opens a synthetic STICK screen
+after the title menu loads and exits after the checks. No world is needed.
+
+### Alpha.133: do not retarget an action click after a pending refresh
+
+[Twig's loop](https://twig.symfony.com/doc/3.x/tags/for.html) uses the current
+sequence order. In a native interactive list, that order can change between
+displaying a row and handling a click. When a pending view puts a different
+button at the same pointer position, STICK consumes the press. A failed
+refresh also cannot invoke the stale button. If the same eligible button
+remains in place, the click uses its current binding. Click the replacement
+again after it is visible to select it deliberately.
+
+The opt-in focused-action smoke test also covers pointer presses against
+a refreshed list and a failed render.
+
+### Alpha.134: attribute layout failures to the `extends` edge
+
+[Twig inheritance](https://twig.symfony.com/doc/3.x/tags/extends.html)
+lets an entry template pull in a shared layout several files upstream.
+When a STICK layout is missing, resolves to an input-bound fragment or a
+macro library, or closes an inheritance cycle, both preflight and the
+native runtime point at the `extends` that must be fixed. Diagnostics for
+malformed syntax inside a parent still point into that parent's file.
+Native and fragment rendering keep the existing block behavior.
+
+### Alpha.135: keep text fields valid when a model lowers their limit
+
+[Twig's length filter](https://twig.symfony.com/doc/3.x/filters/length.html)
+counts characters in text. STICK's native field retains Minecraft's
+existing UTF-16 `max-length` budget for compatibility, but a model-driven
+truncation no longer slices a supplementary character in two or strands
+the caret and selection beyond the shortened text. Rebuilding a field is
+not an input event; the Java controller still receives only user edits.
+
+### Alpha.136: end pointer capture when leaving a screen
+
+[Twig's local scope](https://twig.symfony.com/doc/3.x/tags/with.html) is
+bounded to its own block. The same separation matters for native pointer
+input: a modal can receive the mouse release after an interaction began
+on its parent. Leaving a screen or changing its viewport now cancels
+native dragging, a focused slider's drag, and the inspector's temporary
+pointer capture. An existing slider value and focus are retained. The next
+deliberate click can start a new drag.
+
+Alpha.138 keeps keyboard navigation on the latest list contents. Like a
+[Twig loop](https://twig.symfony.com/doc/3.x/tags/for.html), a STICK loop can
+present a different set of rows after its input changes. When an arrow,
+Home/End or Page Up/Down reaches a STICK list, pending model changes are
+applied before looking for the next row. If the current row disappears,
+that key press stops at the recovered focus instead of skipping another
+row. Failed renders do not navigate the last good list.

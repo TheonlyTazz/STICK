@@ -123,6 +123,12 @@ public final class StickInspector {
 
     public boolean blocksPointerDrag() { return pointerHeld; }
 
+    /** A release may arrive on a modal or in a changed viewport. Abandon the old gesture. */
+    void cancelPointerGesture() {
+        pointerHeld=false;
+        pinRequest=null;
+    }
+
     record Hit(Target target, Target clippedAbove) {
         boolean hasTarget() { return target!=null || clippedAbove!=null; }
     }

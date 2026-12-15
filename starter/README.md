@@ -183,13 +183,17 @@ window respects the parent's singleplayer pause request. Only the Apply
 action should update your saved values. This starter stores them for the
 session; a real mod can write them to its own client config on Apply.
 
-### Check translation coverage
+### Find where a template comes from
 
-Run `./gradlew exportStickContracts` (Windows: `.\gradlew.bat exportStickContracts`)
+Run the VS Code task **STICK: export template contracts**, or run `./gradlew exportStickContracts` (Windows: `.\gradlew.bat exportStickContracts`)
 to write `build/stick-lint/contracts.json` before launching Minecraft. The report
 links an inherited screen to its base template and lists the source line for
-each named block. If a parent was mistyped, run `lintStickSource` for the
-file-linked error and export again after the fix.
+each named block. In `partialReferences`, find the calling screen and line,
+then follow its include candidates in order or match a composed fragment’s
+filled slots to its declaration. If a reference is mistyped, run
+`lintStickSource` for the file-linked error and export again after the fix.
+
+### Check translation coverage
 
 Run `./gradlew auditStickTranslations -PstickLocale=de_de` (Windows:
 `.\gradlew.bat auditStickTranslations -PstickLocale=de_de`). Omit the

@@ -18,6 +18,7 @@ public final class TemplateChecks {
     public static void main(String[] args) throws Exception {
         syntaxAndLayout();
         inheritedBlocks();
+        inheritanceEdgeDiagnostics();
         expressions();
         keyedLoops();
         nestedLoopMetadata();
@@ -1535,6 +1536,32 @@ public final class TemplateChecks {
         })));
         rejects("invalid XML character", () -> engine.render("stick:text", Map.of("model", "no\u0000")));
         rejects("must be finite", () -> engine.render("stick:text", Map.of("model", Double.NaN)));
+    }
+
+    private static void inheritanceEdgeDiagnostics() {
+        var assets=new HashMap<>(Map.of(
+            "stick:entry","{% extends 'shared:middle' %}{% block body %}<text>Child</text>{% endblock %}",
+            "shared:middle","{# independent template #}\n  {% extends 'shared:base' %}"));
+        var engine=new TemplateEngine(assets::get);
+        checkInheritanceFailure(engine,"shared:middle:2:3: Missing STICK template shared:base");
+        assets.put("shared:base","{% inputs heading %}<text>{{ heading }}</text>");
+        checkInheritanceFailure(engine,"shared:middle:2:3: Cannot extend input-bound fragment shared:base");
+        assets.put("shared:base","{% macro badge() %}<text>Badge</text>{% endmacro %}");
+        checkInheritanceFailure(engine,"shared:middle:2:3: Cannot extend macro library shared:base; import it instead");
+        assets.put("shared:base","{# loops back #}\n{% extends 'stick:entry' %}");
+        checkInheritanceFailure(engine,"shared:base:2:1: Circular STICK template chain");
+        assets.put("shared:base","{# broken parent #}\n{% unknown %}");
+        checkInheritanceFailure(engine,"shared:base:2:1: Unknown template tag");
+        assets.put("shared:base","<panel>{% block body %}<text>Base</text>{% endblock %}</panel>");
+        engine.validate("stick:entry");
+        equal("Child",engine.render("stick:entry",Map.of()).children().getFirst().text());
+        equal("Child",engine.renderFragment("stick:entry","body",Map.of()).getFirst().text());
+    }
+
+    private static void checkInheritanceFailure(TemplateEngine engine,String expected) {
+        rejects(expected,()->engine.validate("stick:entry"));
+        rejects(expected,()->engine.render("stick:entry",Map.of()));
+        rejects(expected,()->engine.renderFragment("stick:entry","body",Map.of()));
     }
 
     private static void resourceValidation() {

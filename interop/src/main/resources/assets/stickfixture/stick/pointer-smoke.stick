@@ -1,0 +1,4 @@
+<panel class="test">
+  <range-field key="volume" model="volume" label="Volume" value="{{ value }}"
+               min="0" max="100" step="1" />
+</panel>

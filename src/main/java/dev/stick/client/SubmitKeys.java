@@ -1,5 +1,7 @@
 package dev.stick.client;
 
+import java.util.function.BooleanSupplier;
+
 /** The native key callback does not distinguish repeats. Keep a press latched until release. */
 final class SubmitKeys {
     private static final int SPACE=4, ESCAPE=8;
@@ -25,6 +27,12 @@ final class SubmitKeys {
     void releaseEscape() { held&=~ESCAPE; inherited&=~ESCAPE; }
     void releaseSpace() { held&=~SPACE; inherited&=~SPACE; }
     void blockHeldForFocusHandoff() { inherited|=held&~ESCAPE; }
+
+    boolean refreshFocusedAction(BooleanSupplier refresh, BooleanSupplier sameEligibleAction) {
+        if (refresh.getAsBoolean() && sameEligibleAction.getAsBoolean()) return true;
+        blockHeldForFocusHandoff();
+        return false;
+    }
 
     boolean blockedByHandoff(boolean keypad) { return (inherited & flag(keypad))!=0; }
 

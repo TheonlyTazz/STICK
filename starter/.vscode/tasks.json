@@ -81,6 +81,19 @@
           "endsPattern": "^Waiting for changes to input files\\b"
         }
       }
+    },
+    {
+      "label": "STICK: export template contracts",
+      "type": "shell",
+      "command": "./gradlew",
+      "windows": {
+        "command": ".\\gradlew.bat"
+      },
+      "args": [
+        "exportStickContracts",
+        "--console=plain"
+      ],
+      "problemMatcher": []
     }
   ]
 }

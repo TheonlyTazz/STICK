@@ -1,0 +1,14 @@
+<panel class="test">
+  <scroll-list key="actions" class="actions">
+    {% if mode != 'removed' and mode != 'nav-removed' %}
+      <button key="first" action="record" arg="{{ mode }}" disabled="{{ mode == 'disabled' }}">Primary action</button>
+    {% endif %}
+    {% if mode == 'nav-inserted' %}
+      <button key="inserted" action="record" arg="inserted">Inserted action</button>
+    {% endif %}
+    <button key="fallback" action="record" arg="fallback">Fallback action</button>
+    {% if mode == 'nav-ready' or mode == 'nav-removed' or mode == 'nav-inserted' %}
+      <button key="tail" action="record" arg="tail">Last action</button>
+    {% endif %}
+  </scroll-list>
+</panel>

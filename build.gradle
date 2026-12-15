@@ -14,6 +14,7 @@ neoForge {
         client {
             client()
             if (project.hasProperty('stickInspector')) systemProperty 'stick.inspector', 'true'
+            if (project.hasProperty('stickCheckFocusedAction')) systemProperty 'stick.checkFocusedAction', 'true'
             if (project.hasProperty('stickDevResources')) {
                 systemProperty 'stick.devResources', project.file(project.property('stickDevResources')).absolutePath
             }
