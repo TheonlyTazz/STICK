@@ -9,6 +9,10 @@
 .stone .stone-muted { color: #47443b; }
 .stone .stone-actions { gap: 5px; }
 .stone .stone-field { gap: 3px; }
+/* Three standard controls with consistent spacing; longer result sets scroll. */
+.stone scroll-list.stone-results { height: 68px; gap: 4px; }
+/* A two-line caption must not move search, results or footer controls. */
+.stone .stone-inset-two-lines { height: 28px; align-items: center; }
 .stone .stone-error { color: #752b24; }
 .stone text-field {
   height: 20px; color: #ffffff; placeholder-color: #d0d0d0; background-color: #3b3b3b; border: 1px solid #202020;

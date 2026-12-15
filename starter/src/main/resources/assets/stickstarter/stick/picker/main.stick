@@ -2,14 +2,16 @@
 {% set resultLabel = matchCount ~ (matchCount == 1 ? ' match' : ' matches') %}
 <panel class="stone" id="light-picker">
   {% if not modal %}<text class="stone-muted">Choose a light</text>{% endif %}
-  {% include 'stickstarter:picker/light-preview' with {itemId: selected.id, caption: (pending ? 'Pending: ' : 'Selected: ') ~ selected.label ~ ' · ' ~ resultLabel, iconKey: 'picker-model'} only %}
+  {% include 'stickstarter:picker/light-preview' with {itemId: selected.id, caption: (pending ? 'Pending: ' : 'Selected: ') ~ selected.label ~ ' · ' ~ resultLabel, iconKey: 'picker-model', twoLines: true} only %}
   <text-field key="light-query" model="query" label="Find item · {{ resultLabel }}" value="{{ query }}"
               max-length="32" placeholder="Name or item ID" />
-  {% for item in rows %}
-    {% include 'stickstarter:picker/choice' with {item: item, selected: selected.id} only %}
-  {% else %}
-    <text class="stone-muted" wrap="true" max-lines="2">No matching lights. Clear the filter to see all lights.</text>
-  {% endfor %}
+  <scroll-list class="stone-results" key="light-results" scrollbar="true">
+    {% for item in rows %}
+      {% include 'stickstarter:picker/choice' with {item: item, selected: selected.id} only %}
+    {% else %}
+      <text class="stone-muted" wrap="true" max-lines="2">No matching lights. Clear the filter to see all lights.</text>
+    {% endfor %}
+  </scroll-list>
   {% if modal %}
     <row class="stone-actions">
       <stick:action key="clear-query" handler="clear-query" caption="Clear" :disabled="not hasQuery" />

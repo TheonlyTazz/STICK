@@ -29,8 +29,9 @@ public final class StarterClient {
         var requested=queued;
         queued=null;
         if(requested==Open.PICKER) {
-            var picker=new PickerState();
+            var picker=new PickerState(PickerState.DEFAULT_LIGHT,null,null,StarterClient::focusPickerSearch);
             StickUi.open(pickerView(),pickerController(picker));
+            focusPickerSearch();
             return;
         }
         var demo=new LanternState(requested==Open.PREVIEW,StarterClient::openPicker);
@@ -41,11 +42,15 @@ public final class StarterClient {
     private static void openPicker(LanternState parent) {
         // The modal owns the pending choice. Only Use light returns a value to the same parent state.
         Runnable cancel=StarterClient::closePicker;
-        var picker=new PickerState(parent.lightId(),id->{parent.useLight(id);closePicker();},cancel);
-        var bounds=StickUi.WindowOptions.inventory(234,228,180,118);
+        var picker=new PickerState(parent.lightId(),id->{parent.useLight(id);closePicker();},cancel,StarterClient::focusPickerSearch);
+        var bounds=StickUi.WindowOptions.inventory(225,194,180,118);
         if(StickUi.openModal(pickerView(),pickerController(picker),bounds)) {
-            StickUi.requestFocus(Minecraft.getInstance().screen,"light-query");
+            focusPickerSearch();
         }
+    }
+
+    private static void focusPickerSearch() {
+        StickUi.requestFocus(Minecraft.getInstance().screen,"light-query");
     }
 
     private static void closePicker() {

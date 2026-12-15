@@ -34,12 +34,20 @@ final class PickerState {
     PickerState() { this(DEFAULT_LIGHT,null,null); }
 
     PickerState(String initial,Consumer<String> apply,Runnable cancel) {
+        this(initial,apply,cancel,()->{});
+    }
+
+    PickerState(String initial,Consumer<String> apply,Runnable cancel,Runnable focusSearch) {
         initialChoice=ITEMS.stream().filter(item->item.id().equals(initial)).findFirst().orElse(ITEMS.getFirst());
         selected=initialChoice;
         modal=apply!=null && cancel!=null;
         var bound=new LinkedHashMap<String,Consumer<String>>();
         bound.put("choose",this::choose);
-        bound.put("clear-query",ignored->search(""));
+        bound.put("clear-query",ignored->{
+            if(query.isEmpty()) return;
+            search("");
+            focusSearch.run();
+        });
         if(modal) {
             bound.put("use-light",ignored->apply.accept(selected.id()));
             bound.put("cancel-picker",ignored->cancel.run());

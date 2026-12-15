@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.ArrayList;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.atomic.AtomicInteger;
 import dev.stick.template.TemplateEngine;
 
 public final class CheckPickerSamples {
@@ -49,7 +50,28 @@ public final class CheckPickerSamples {
         same(new PickerState().snapshot(),original);
         checkView(state);
         modalRoundTrip();
+        clearReturnsToSearch();
         System.out.println("STICK picker: filtering, shared view, and confirm/cancel round trips passed");
+    }
+
+    private static void clearReturnsToSearch() {
+        for(boolean modal:List.of(false,true)) {
+            var requests=new AtomicInteger();
+            java.util.function.Consumer<String> apply=modal ? id->{throw new AssertionError("Unexpected apply");} : null;
+            Runnable cancel=modal ? ()->{throw new AssertionError("Unexpected cancel");} : null;
+            var state=new PickerState(PickerState.DEFAULT_LIGHT,apply,cancel,requests::incrementAndGet);
+            var clear=state.actions().get("clear-query");
+            clear.accept("");
+            same(requests.get(),0);
+            state.actions().get("choose").accept("minecraft:soul_lantern");
+            state.inputs().get("query").accept("nothing");
+            clear.accept("ignored");
+            same(requests.get(),1);
+            same(state.snapshot().get("query"),"");
+            same(state.snapshot().get("matchCount"),4);
+            same(state.snapshot().get("pending"),modal);
+            same(selected(state),"minecraft:soul_lantern");
+        }
     }
 
     private static void modalRoundTrip() {
@@ -104,6 +126,8 @@ public final class CheckPickerSamples {
         var parentTree=engine.render("stickstarter:main",parent.snapshot());
         var pickerTree=engine.render("stickstarter:picker/main",child.snapshot());
         same(find(parentTree,"lantern-model").attrs().get("item"),"minecraft:glowstone");
+        same(parentTree.children().getFirst().attrs().get("class"),"stone-inset");
+        same(pickerTree.children().getFirst().attrs().get("class"),"stone-inset stone-inset-two-lines");
         same(find(pickerTree,"picker-model").attrs().get("item"),"minecraft:glowstone");
         same(find(parentTree,"open-picker").attrs().get("action"),"open-picker");
         same(find(pickerTree,"use-light").attrs().get("action"),"use-light");
@@ -137,18 +161,29 @@ public final class CheckPickerSamples {
         state.inputs().get("query").accept("no-match");
         var empty=engine.render("stickstarter:picker/main",state.snapshot());
         same(buttons(empty).size(),0);
-        same(empty.children().stream().anyMatch(node->node.text().contains("No matching lights.")),true);
+        for(var view:List.of(root,empty)) {
+            var results=find(view,"light-results");
+            same(results.tag(),"scroll-list");
+            same(results.attrs().get("class"),"stone-results");
+            same(results.attrs().get("scrollbar"),"true");
+            var footer=view.children().getLast();
+            if(footer!=find(view,"clear-query")) throw new AssertionError("Standalone Clear must stay outside results");
+        }
+        same(find(empty,"light-results").children().stream()
+            .anyMatch(node->node.text().contains("No matching lights.")),true);
         same(find(empty,"light-query").attrs().get("label"),"Find item · 0 matches");
         var modal=new PickerState(PickerState.DEFAULT_LIGHT,id->{},()->{});
         modal.actions().get("choose").accept("minecraft:glowstone");
         modal.inputs().get("query").accept("no-match");
         var staged=engine.render("stickstarter:picker/main",modal.snapshot());
+        same(find(find(staged,"light-results"),"clear-query"),null);
+        same(find(staged.children().getLast(),"use-light").tag(),"button");
         same(staged.children().stream().flatMap(node->node.children().stream())
             .anyMatch(node->node.text().contains("Pending: Glowstone")),true);
     }
 
     private static List<TemplateEngine.Node> buttons(TemplateEngine.Node root) {
-        return root.children().stream().filter(node->"choose".equals(node.attrs().get("action"))).toList();
+        return find(root,"light-results").children().stream().filter(node->"choose".equals(node.attrs().get("action"))).toList();
     }
 
     private static List<?> rows(PickerState state) {return (List<?>)state.snapshot().get("rows");}

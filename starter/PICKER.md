@@ -7,7 +7,10 @@ and choose **Use light** to change the icon while keeping the name draft.
 **Apply label** still saves only the label for this demo session.
 
 Use `/stickstarter picker` to try the same picker standalone. Search **zzz**
-to see the empty state, then use **Clear filter** to show all options.
+to see the empty state, then use **Clear filter** to show all options and
+type again immediately. Both modes start with focus in search. Tab into the
+results, use the arrow keys to reach an item (the list scrolls if needed), and
+press Enter to select it. The footer stays put as results appear or disappear.
 Search words can be in either order (try **lantern soul**) and can match the
 item name or ID. The preview row shows how many items match. Filtering
 never silently changes your selection; a changed modal choice is marked
@@ -43,7 +46,12 @@ paths, the include, and the screen definition together.
 - **Handlers decide what's valid.** The `choose` action accepts an item ID
   only if it is in the current option list. A template cannot grant an item.
 - **Keep an explicit empty state.** Make the filter and Clear available
-  when nothing matches. Keeping the last selected preview is intentional.
+  when nothing matches. Keep the footer outside the results viewport so
+  clearing or filtering never shifts the controls. Keeping the last selected
+  preview is intentional.
+- **Restore focus after Clear.** The Java action clears only the query, then
+  requests focus on the search field's key; the selection and parent draft
+  are unchanged. The request is applied after rendering the updated view.
 - **Small lists only.** This example has four fixed items; it does not scan
   the registry and is not an inventory or a server action.
 
