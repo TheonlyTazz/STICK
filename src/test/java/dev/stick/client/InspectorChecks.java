@@ -32,10 +32,28 @@ public final class InspectorChecks {
         require(clipped.target()==panel && clipped.clippedAbove()==control,"reports shadowed clipped content");
         require(StickInspector.hit(List.of(control),1,1).target()==null,"clipped target is not a hit");
         require(StickInspector.hit(List.of(panel),20,20).target()==null,"nothing outside");
+        require(StickInspector.inspectSelection(List.of(panel,control),1,1,true,control).target()==control,
+            "keyboard selection ignores mouse and chooses the actual control supplied by the surface");
+        require(!StickInspector.inspectSelection(List.of(panel,control),5,5,true,null).hasTarget(),
+            "focus mode does not silently substitute mouse hover");
+        require(!StickInspector.inspectSelection(List.of(panel,control),5,5,true,panel).hasTarget(),
+            "display-only target cannot become a focused widget");
+        require(StickInspector.inspectSelection(List.of(panel,control),1,1,false,control).target()==panel,
+            "pointer mode is unaffected by keyboard focus");
+        var hiddenFocus=new Target("Clipped","demo:menu:8:2",far,b,Map.of(),2,true,"Clipped");
+        require(!StickInspector.inspectSelection(List.of(hiddenFocus),1,1,true,hiddenFocus).hasTarget(),
+            "off-screen stale focus is not shown");
         try {
             new Bounds(0,0,-1,1);
             throw new AssertionError("accepted negative bounds");
         } catch (IllegalArgumentException expected) { checks++; }
+        require(StickInspector.panelY(240,84,new Bounds(80,30,100,20))==152,
+            "focus inspector stays clear of a top control");
+        require(StickInspector.panelY(240,84,new Bounds(80,180,100,20))==4,
+            "focus inspector stays clear of a bottom control");
+        require(StickInspector.panelY(110,100,new Bounds(80,18,100,12))==4,
+            "ties do not jump around constrained viewports");
+        require(StickInspector.panelY(240,84,null)==4,"ordinary mouse overlay stays at the top");
         var keys=new InspectorKeys();
         require(keys.press(Key.TOGGLE,false,false,false)==Result.PASS,"disabled by default");
         require(keys.press(Key.TOGGLE,false,true,true)==Result.PASS,"modified chord passes through");
@@ -45,6 +63,11 @@ public final class InspectorChecks {
         require(keys.press(Key.PIN,false,true,false)==Result.PASS,"pin only captures inside inspection");
         require(keys.press(Key.PIN,true,true,false)==Result.FIRED,"active overlay can pin");
         require(keys.press(Key.PAGE,true,true,false)==Result.FIRED,"page key has an independent latch");
+        require(keys.press(Key.FOCUS,false,true,false)==Result.PASS,"focus mode shortcut is free with inspector closed");
+        require(keys.press(Key.FOCUS,true,false,false)==Result.PASS,"focus mode shortcut requires opt-in");
+        require(keys.press(Key.FOCUS,true,true,false)==Result.FIRED,"focus mode toggles explicitly");
+        require(keys.press(Key.FOCUS,true,true,false)==Result.HELD,"repeat does not toggle focus mode");
+        require(keys.release(Key.FOCUS),"focus mode key releases independently");
         require(!keys.release(null),"unrelated releases are not consumed");
         System.out.println("STICK InspectorChecks: "+checks+" checks passed");
     }

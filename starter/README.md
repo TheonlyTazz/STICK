@@ -62,8 +62,9 @@ button’s **key**, so Enter uses the same action as the button.
 - **Missing STICK:** the runtime in `libs/` is not bundled into the starter JAR.
   The Minecraft instance also needs the separate runtime JAR under `mods/`.
 - **A widget looks wrong in the live preview:** press **F8** with the screen
-  open, then hover the widget to see its template origin and bounds. **F9**
-  pins the hovered widget; **F10** switches detail pages. The exported
+  open, then hover a widget to see its template origin and bounds. Press
+  **F7** and use Tab to inspect real keyboard focus in template order. **F9**
+  pins the current widget; **F10** switches detail pages. The exported
   development client enables this inspector already. It does not dump your
   controller state. For an unknown action or model, start with the source
   line from `checkStickAuthoring` and check its matching Java registration.

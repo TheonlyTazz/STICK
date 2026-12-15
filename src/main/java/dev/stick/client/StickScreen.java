@@ -103,6 +103,7 @@ final class StickScreen extends Screen {
         final List<StickInspector.Target> targets=new ArrayList<>();
         final Map<WidgetKey,Integer> tabOrder=new HashMap<>();
         StickInspector.Bounds clip;
+        StickInspector.Target focusedControl;
         InspectPaint(int width,int height,Map<WidgetKey,AbstractWidget> widgets) {
             clip=new StickInspector.Bounds(0,0,width,height);
             int next=0;
@@ -820,7 +821,7 @@ final class StickScreen extends Screen {
         if(!error.isBlank()) paintDiagnostic(graphics);
         paintHelp(graphics,mouseX,mouseY);
         if(menuHost!=null) menuInspection=inspection;
-        else if(inspection!=null) inspector.paint(graphics,font,width,height,mouseX,mouseY,inspection.targets);
+        else if(inspection!=null) inspector.paint(graphics,font,width,height,mouseX,mouseY,inspection.targets,inspection.focusedControl);
     }
 
     private static HelpPlacement.Rect helpRect(Rect rectangle) {
@@ -865,7 +866,7 @@ final class StickScreen extends Screen {
     }
 
     void paintMenuInspector(GuiGraphicsExtractor graphics,int mouseX,int mouseY) {
-        if(menuInspection!=null) inspector.paint(graphics,font,width,height,mouseX,mouseY,menuInspection.targets);
+        if(menuInspection!=null) inspector.paint(graphics,font,width,height,mouseX,mouseY,menuInspection.targets,menuInspection.focusedControl);
     }
 
     private void paintWindow(GuiGraphicsExtractor graphics,int mx,int my) {
@@ -1062,9 +1063,14 @@ final class StickScreen extends Screen {
             :control==null?"Display only":!control.active?"Disabled"
             :!control.visible?"Hidden from input by clipping":"Input enabled";
         if(control!=null && receiver!=b) input+=" via "+receiver.node.tag();
-        inspection.targets.add(new StickInspector.Target(label,source==null?definition.template():source.toString(),
+        var target=new StickInspector.Target(label,source==null?definition.template():source.toString(),
             bounds,inspection.clip,css,inspection.tabOrder.getOrDefault(receiver.key,0),
-            control==null?focused:control.isFocused(),input));
+            control==null?focused:control.isFocused(),input);
+        inspection.targets.add(target);
+        // Descendants can report their receiver's state on hover, but keyboard inspection targets
+        // the actual native control rather than decorative text or item icons inside it.
+        if (receiver==b && control!=null && control.active && control.visible && control==getFocused())
+            inspection.focusedControl=target;
     }
 
     private void paintChildren(GuiGraphicsExtractor g,Box b,int mx,int my,float dt,PaintState state,boolean activeAncestor) {

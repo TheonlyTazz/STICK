@@ -2,7 +2,7 @@ package dev.stick.client;
 
 /** Small, platform-independent latch; native key repeats must not toggle the diagnostic overlay. */
 final class InspectorKeys {
-    enum Key { TOGGLE, PIN, PAGE }
+    enum Key { TOGGLE, PIN, PAGE, FOCUS }
     enum Result { PASS, HELD, FIRED }
     private int held;
     private static int mask(Key key) { return 1 << key.ordinal(); }

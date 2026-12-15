@@ -47,7 +47,7 @@ public final class StickInspector {
         public boolean clipped() { return !bounds.equals(visibleBounds); }
     }
 
-    private boolean active;
+    private boolean active, followFocus;
     private Hit current;
     private Hit pinned;
     private int page;
@@ -71,16 +71,22 @@ public final class StickInspector {
         if(hit==InspectorKeys.Result.FIRED) switch(key) {
             case TOGGLE -> {
                 active=!active;
+                followFocus=false;
                 current=null;
                 pinned=null;
                 page=0;
                 pinRequest=null;
             }
             case PIN -> {
-                pinned=pinned==null?current:null;
+                pinned=pinned==null && current!=null && current.hasTarget()?current:null;
                 page=0;
             }
             case PAGE -> page++;
+            case FOCUS -> {
+                followFocus=!followFocus;
+                current=null;
+                page=0;
+            }
         }
         return hit!=InspectorKeys.Result.PASS;
     }
@@ -93,6 +99,7 @@ public final class StickInspector {
             case GLFW.GLFW_KEY_F8 -> InspectorKeys.Key.TOGGLE;
             case GLFW.GLFW_KEY_F9 -> InspectorKeys.Key.PIN;
             case GLFW.GLFW_KEY_F10 -> InspectorKeys.Key.PAGE;
+            case GLFW.GLFW_KEY_F7 -> InspectorKeys.Key.FOCUS;
             default -> null;
         };
     }
@@ -116,7 +123,15 @@ public final class StickInspector {
 
     public boolean blocksPointerDrag() { return pointerHeld; }
 
-    record Hit(Target target, Target clippedAbove) {}
+    record Hit(Target target, Target clippedAbove) {
+        boolean hasTarget() { return target!=null || clippedAbove!=null; }
+    }
+
+    static Hit inspectSelection(List<Target> targets,double x,double y,boolean followFocus,Target focus) {
+        if (!followFocus) return hit(targets,x,y);
+        return new Hit(focus!=null && focus.focused && focus.tabIndex>0
+            && focus.visibleBounds.width>0 && focus.visibleBounds.height>0 ? focus : null,null);
+    }
     static Hit hit(List<Target> targets, double mouseX, double mouseY) {
         Target clipped = null;
         for (int i=targets.size()-1;i>=0;i--) {
@@ -134,8 +149,13 @@ public final class StickInspector {
      */
     public void paint(GuiGraphicsExtractor graphics, Font font, int width, int height,
                       int mouseX, int mouseY, List<Target> targets) {
+        paint(graphics,font,width,height,mouseX,mouseY,targets,null);
+    }
+
+    void paint(GuiGraphicsExtractor graphics, Font font, int width, int height,
+               int mouseX, int mouseY, List<Target> targets, Target focus) {
         if (!active || width < 24 || height < 20) return;
-        current=hit(targets,mouseX,mouseY);
+        current=inspectSelection(targets,mouseX,mouseY,followFocus,focus);
         if(pinRequest!=null) {
             var selected=hit(targets,pinRequest.x,pinRequest.y);
             pinned=selected.target==null && selected.clippedAbove==null?null:selected;
@@ -154,7 +174,7 @@ public final class StickInspector {
         int lineLimit=Math.max(1,(height-11)/line);
         var lines=new ArrayList<String>();
         lines.add(pinned!=null ? "STICK INSPECTOR  [PINNED]" : "STICK INSPECTOR");
-        lines.add("Ctrl+click inspect | F8 close");
+        lines.add((followFocus?"F7 focus":"F7 pointer")+" | Ctrl+click inspect | F8 close");
         lines.add("F9 toggle pin | F10 styles");
         if (target!=null) {
             lines.add(target.label);
@@ -166,18 +186,34 @@ public final class StickInspector {
             var css=target.styles.entrySet().stream().sorted(Map.Entry.comparingByKey()).toList();
             int capacity=Math.min(6,lineLimit-lines.size()-1);
             if (capacity>0 && !css.isEmpty()) {
-                int pages=(css.size()+capacity-1)/capacity, index=Math.floorMod(page,pages);
-                lines.add("Resolved CSS "+(index+1)+"/"+pages);
-                for (int i=index*capacity;i<Math.min((index+1)*capacity,css.size());i++)
-                    lines.add(css.get(i).getKey()+": "+css.get(i).getValue());
+                int pages=(css.size()+capacity-1)/capacity;
+                int index=Math.floorMod(page,pages+(followFocus?1:0))-(followFocus?1:0);
+                if(index>=0) {
+                    lines.add("Resolved CSS "+(index+1)+"/"+pages);
+                    for (int i=index*capacity;i<Math.min((index+1)*capacity,css.size());i++)
+                        lines.add(css.get(i).getKey()+": "+css.get(i).getValue());
+                }
             } else if (css.isEmpty()) lines.add("No authored styles");
-        } else lines.add("Point at a widget");
+        } else lines.add(followFocus?"Tab to a control":"Point at a widget");
         int count=Math.min(lineLimit,lines.size());
-        int x=mouseX<width/2?width-panelWidth-4:4, y=4, end=y+count*line+7;
+        int x=mouseX<width/2?width-panelWidth-4:4;
+        int panelHeight=count*line+7;
+        int y=panelY(height,panelHeight,followFocus && target!=null ? target.visibleBounds : null);
+        int end=y+panelHeight;
         graphics.fill(x,y,x+panelWidth,end,0xf0152029);
         graphics.fill(x,y,x+2,end,0xff69eac7);
         for (int i=0;i<count;i++) graphics.text(font,font.plainSubstrByWidth(lines.get(i),panelWidth-10),
             x+6,y+4+i*line,i==0?0xff94f9da:0xffe6eef7,false);
+    }
+
+    static int panelY(int height,int panelHeight,Bounds focus) {
+        final int top=4, bottom=Math.max(top,height-panelHeight-4);
+        if(focus==null) return top;
+        return verticalOverlap(bottom,panelHeight,focus)<verticalOverlap(top,panelHeight,focus) ? bottom : top;
+    }
+
+    private static long verticalOverlap(int y,int height,Bounds b) {
+        return Math.max(0,Math.min((long)y+height,(long)b.y+b.height)-Math.max(y,b.y));
     }
 
     private static String bounds(Bounds b) {
