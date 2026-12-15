@@ -11,6 +11,41 @@ Sizes are logical Minecraft GUI pixels. The first pair is the initial width and 
 
 Keyboard: Alt+arrow keys move; Alt+Shift+arrow keys resize. Escape closes the top frame, or cancels an active drag. Use the longer `WindowOptions` constructor to independently disable movement or resizing.
 
+## Keep actions visible in compact windows
+
+Put a header, one direct `scroll-list`, and the action row inside an auto-height
+root panel. Only the list shrinks when the window is resized; the header and
+footer remain outside its scroll region.
+
+```html
+<panel class="settings-window">
+  <text>Settings</text>
+  <scroll-list class="settings-body" key="options" scrollbar="true">
+    <!-- Controls or repeated rows -->
+  </scroll-list>
+  <row>
+    <button key="cancel" action="cancel">Cancel</button>
+    <button key="apply" action="apply">Apply</button>
+  </row>
+</panel>
+```
+
+```css
+.settings-window { padding: 8px; gap: 6px; }
+.settings-window > .settings-body { height: fill; min-height: 20px; }
+```
+
+`height: fill` is a STICK layout value, not browser CSS. It applies to a single
+direct scroll list in the root panel of `openWindow` or `openModal`, when the
+panel uses auto height and has no `max-height`. Padding, gaps and measured
+siblings get their space first. The list honors its minimum (20 logical pixels
+if omitted) and maximum; a capped list may leave unused space below the
+footer. An oversized header or footer still makes the outer window scroll,
+so actions remain reachable even if the screen is smaller than the design.
+Other uses (including standalone screens, nested panels, or multiple fill
+lists) fall back to natural height. The exported starter's light picker
+shows the same template used standalone and as a compact modal.
+
 ## Open a modal from a named controller action
 
 ```java

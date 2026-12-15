@@ -425,6 +425,13 @@ slider, native inventory, and window shortcuts are unchanged. Try it in
 [APG layout grid pattern](https://www.w3.org/WAI/ARIA/apg/patterns/grid/);
 it does not implement web ARIA roles.
 
+### Keep window actions visible
+
+Use one `scroll-list` with `height: fill` between fixed header and footer
+siblings in a native window. Only the list shrinks when there is enough room
+for the surrounding controls. See the [compact window pattern](docs/windows.md#keep-actions-visible-in-compact-windows)
+and try it in the exported starter's modal light picker.
+
 ### Test against a downstream screen
 
 Use the [IDLE compatibility check](docs/idle-compatibility.md) to build the preview

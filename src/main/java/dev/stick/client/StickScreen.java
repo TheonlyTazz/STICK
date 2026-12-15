@@ -440,16 +440,51 @@ final class StickScreen extends Screen {
         var key=WidgetKey.of(null,"window-viewport");
         int gutter=ScrollBar.gutter(true,viewWidth);
         int contentWidth=Math.max(1,viewWidth-gutter);
-        int contentHeight=measure(node,style,List.of(),contentWidth,viewHeight,0);
+        WindowColumn.Plan column=windowColumn(node,style,contentWidth,viewHeight);
+        int contentHeight=column==null
+            ? measure(node,style,List.of(),contentWidth,viewHeight,0) : column.contentHeight();
         var scrollView=new ScrollViewport(y,viewHeight,scroll.getOrDefault(key,0),Math.max(0,contentHeight-viewHeight));
         windows.put(key,scrollView);
         if (scrollView.offset()==0) scroll.remove(key); else scroll.put(key,scrollView.offset());
         var children=new ArrayList<Box>(1);
         var shell=new Box(WINDOW_VIEWPORT,key,new Rect(x,y,viewWidth,viewHeight),
             element(WINDOW_VIEWPORT,Set.of()),Map.of(),"",null,null,children);
-        children.add(place(node,style,List.of(),shell,"root",x,y-scrollView.offset(),contentWidth,contentHeight,0,windows));
+        children.add(place(node,style,List.of(),shell,"root",x,y-scrollView.offset(),
+            contentWidth,contentHeight,0,windows,column));
         frame=bounds;
         return shell;
+    }
+
+    private WindowColumn.Plan windowColumn(Node root,StyleSheet style,int width,int viewport) {
+        if(!root.tag().equals("panel")) return null;
+        var ps=List.of(element(root,Set.of()));
+        var css=style.resolve(ps);
+        if(!css.getOrDefault("height","auto").equals("auto") || css.containsKey("max-height")) return null;
+        var ns=root.children();
+        int fill=-1;
+        Map<String,String> fillStyle=Map.of();
+        for(int i=0;i<ns.size();i++) {
+            var c=ns.get(i);
+            if(!c.tag().equals("scroll-list")) continue;
+            var cs=style.resolve(path(ps,element(c,Set.of())));
+            if(!cs.getOrDefault("height","auto").equals("fill")) continue;
+            if(fill!=-1) return null; // Multiple fill lists retain ordinary natural layout.
+            fill=i;
+            fillStyle=cs;
+        }
+        if(fill==-1) return null;
+        int[] p=insets(css);
+        int inner=Math.max(1,width-p[1]-p[3]);
+        int gap=px(css.get("gap"),0,2);
+        int[] heights=new int[ns.size()];
+        for(int i=0;i<ns.size();i++) {
+            if(i==fill) continue;
+            var c=ns.get(i);
+            heights[i]=measure(c,style,ps,columnWidth(c,style,ps,inner),viewport,1);
+        }
+        return WindowColumn.fit(viewport,p[0]+p[2],gap,heights,fill,
+            px(fillStyle.get("min-height"),viewport,20),px(fillStyle.get("max-height"),viewport,16384),
+            px(css.get("min-height"),viewport,0));
     }
 
     private static StyleSheet.Element element(Node n, Set<String> states) {
@@ -555,7 +590,9 @@ final class StickScreen extends Screen {
         if(fitColumnWidth) w=Math.max(1,Math.min(w,size(css,"width",w,w)));
         int[] p=insets(css);
         int asked=size(css,"height",available,-1);
-        if (css.containsKey("height") && !css.get("height").equals("auto")) return Math.max(1,asked);
+        String heightRule=css.getOrDefault("height","auto");
+        if (!heightRule.equals("auto") && !heightRule.equals("fill"))
+            return Math.max(1,asked);
         int base=switch(n.tag()) {
             case "text" -> {
                 if(!flag(n,"wrap")) yield lineStep(css);
@@ -590,6 +627,12 @@ final class StickScreen extends Screen {
     }
     private Box place(Node n,StyleSheet style,List<StyleSheet.Element> prefix,Box parent,String key,
                       int x,int y,int w,int h,int depth,Map<WidgetKey,ScrollViewport> windows) {
+        return place(n,style,prefix,parent,key,x,y,w,h,depth,windows,null);
+    }
+
+    private Box place(Node n,StyleSheet style,List<StyleSheet.Element> prefix,Box parent,String key,
+                      int x,int y,int w,int h,int depth,Map<WidgetKey,ScrollViewport> windows,
+                      WindowColumn.Plan column) {
         var selectors=element(n,Set.of());
         var ps=path(prefix,selectors);
         var css=style.resolve(ps);
@@ -624,7 +667,7 @@ final class StickScreen extends Screen {
             for(int i=0;i<ns.size();i++) {
                 Node child=ns.get(i);
                 widths[i]=columnWidth(child,style,ps,inner);
-                heights[i]=measure(child,style,ps,widths[i],h,depth+1);
+                heights[i]=column==null ? measure(child,style,ps,widths[i],h,depth+1) : column.height(i);
                 total+=heights[i]+gap;
             }
             total=Math.max(0,total-gap);

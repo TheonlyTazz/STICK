@@ -330,7 +330,8 @@ public final class StyleSheet {
             }
             default -> {
                 if (!SIZE.contains(key)) throw new IllegalArgumentException("unsupported property");
-                length(value, true, key.equals("width") || key.equals("height"));
+                if (!key.equals("height") || !value.equals("fill"))
+                    length(value, true, key.equals("width") || key.equals("height"));
             }
         }
         return List.of(new Declaration(key, value));

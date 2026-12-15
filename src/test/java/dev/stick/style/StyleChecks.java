@@ -277,6 +277,10 @@ public final class StyleChecks {
             .resolve(List.of(el("a", null, Set.of("one")))).get("color"), "rgb(25 80 120 / 50%)", "charset, comments and trimmed values");
         var checked = StyleSheet.parse("a {padding: 0 2px; min-width: 2.5%; max-height: 80%; align-items: flex-start; justify-content: space-between}");
         eq(checked.resolve(List.of(el("a", null, Set.of()))).get("align-items"), "flex-start", "aligned layout keywords");
+        var fill = StyleSheet.parse("scroll-list { --body: fill; height: var(--body); min-height: 20px; }");
+        eq(fill.resolve(List.of(el("scroll-list", null, Set.of()))).get("height"), "fill", "native window fill");
+        reject("a { width: fill; }", "expected logical px");
+        reject("a { min-height: fill; }", "expected logical px");
         var err = reject("a {\n  display: grid;\n}", "unsupported property");
         eq(err.line(), 2, "diagnostic line");
         eq(err.column(), 3, "diagnostic column");

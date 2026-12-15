@@ -1,6 +1,6 @@
 {% component 'stick:widgets/stone-button' as action %}
 {% set resultLabel = matchCount ~ (matchCount == 1 ? ' match' : ' matches') %}
-<panel class="stone" id="light-picker">
+<panel class="stone{% if modal %} stone-window{% endif %}" id="light-picker">
   {% if not modal %}<text class="stone-muted">Choose a light</text>{% endif %}
   {% include 'stickstarter:picker/light-preview' with {itemId: selected.id, caption: (pending ? 'Pending: ' : 'Selected: ') ~ selected.label ~ ' · ' ~ resultLabel, iconKey: 'picker-model', twoLines: true} only %}
   <text-field key="light-query" model="query" label="Find item · {{ resultLabel }}" value="{{ query }}"

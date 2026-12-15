@@ -11,6 +11,7 @@
 .stone .stone-field { gap: 3px; }
 /* Three standard controls with consistent spacing; longer result sets scroll. */
 .stone scroll-list.stone-results { height: 68px; gap: 4px; }
+.stone.stone-window > scroll-list.stone-results { height: fill; min-height: 20px; }
 /* A two-line caption must not move search, results or footer controls. */
 .stone .stone-inset-two-lines { height: 28px; align-items: center; }
 .stone .stone-error { color: #752b24; }

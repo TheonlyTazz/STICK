@@ -147,6 +147,7 @@ public final class CheckPickerSamples {
     private static void checkView(PickerState state) {
         var engine=new TemplateEngine(CheckLanternBindings::template);
         var root=engine.render("stickstarter:picker/main",state.snapshot());
+        same(root.attrs().get("class"),"stone");
         var all=buttons(root);
         same(all.size(),4);
         var expected=all.get(1).attrs();
@@ -176,6 +177,7 @@ public final class CheckPickerSamples {
         modal.actions().get("choose").accept("minecraft:glowstone");
         modal.inputs().get("query").accept("no-match");
         var staged=engine.render("stickstarter:picker/main",modal.snapshot());
+        same(staged.attrs().get("class"),"stone stone-window");
         same(find(find(staged,"light-results"),"clear-query"),null);
         same(find(staged.children().getLast(),"use-light").tag(),"button");
         same(staged.children().stream().flatMap(node->node.children().stream())

@@ -44,7 +44,7 @@ public final class StarterClient {
         // The modal owns the pending choice. Only Use light returns a value to the same parent state.
         Runnable cancel=StarterClient::closePicker;
         var picker=new PickerState(parent.lightId(),id->{parent.useLight(id);closePicker();},cancel,StarterClient::focusPickerSearch);
-        var bounds=StickUi.WindowOptions.inventory(225,194,180,118);
+        var bounds=StickUi.WindowOptions.inventory(225,194,180,148);
         if(StickUi.openModal(pickerView(),pickerController(picker),bounds)) {
             focusPickerSearch();
         }
