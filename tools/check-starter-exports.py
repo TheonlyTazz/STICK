@@ -85,6 +85,42 @@ def check_authoring(project, flags, bindings, reports):
     print(f"Verified {project.name} authoring preflight before game setup.", flush=True)
 
 
+def check_submit_target(project, flags):
+    template = project / "src/main/resources/assets/stickstarter/stick/main.stick"
+    original = template.read_bytes()
+    marker = b'submit="save"'
+    require(original.count(marker) == 1, "Expected one keyboard shortcut in the client starter")
+    # The field component spans two lines; the editor points to the opening tag.
+    field_start = original.rfind(b"<stick:field", 0, original.index(marker))
+    require(field_start >= 0, "Expected the shortcut on a field component")
+    field_line = original[:field_start].count(b"\n") + 1
+    report_file = project / "build/stick-bindings/report.json"
+    try:
+        # Apply is the Java action name, not the target's widget key.
+        template.write_bytes(original.replace(marker, b'submit="apply"'))
+        report_file.unlink(missing_ok=True)
+        failure = gradle(project, flags, "checkStickAuthoring", capture=True)
+        require(failure.returncode != 0 and report_file.is_file(),
+                "Expected a fresh shortcut error report:\n" + failure.stdout)
+        issues = form_report(project)["problems"]
+        require(len(issues) == 6 and all(item["attribute"] == "submit"
+                    and item["source"]["resourceId"] == "stickstarter:main"
+                    and item["source"]["line"] == field_line
+                    and item["definition"]["resourceId"] == "stick:widgets/stone-field"
+                    and item["widgetKey"] is None
+                    and "not its Java action name" in item["message"] for item in issues)
+                and f"STICK {template.absolute()}:{field_line}:" in failure.stdout,
+                "Expected six sample-specific, source-linked shortcut diagnostics:\n" + failure.stdout)
+    finally:
+        template.write_bytes(original)
+    gradle(project, flags, "checkStickAuthoring")
+    require(not form_report(project)["problems"], "Shortcut errors remain after restoring the widget key")
+    require(not (project / "build/classes/java/main").exists()
+            and not (project / "build/moddev/artifacts").exists(),
+            "Shortcut check unexpectedly provisioned Minecraft")
+    print("Verified exported client shortcut failure and repair before game setup.", flush=True)
+
+
 def check_client(project, flags):
     gradle(project, flags, "build")
     reports = project / "build/stick-bindings"
@@ -408,6 +444,7 @@ def main():
                 check_menu_bindings(project, flags)
             else:
                 check_authoring(project, flags, "checkStickBindings", ["report.json", "picker-report.json", "stick.html-data.json"])
+                check_submit_target(project, flags)
             if name == "STICK-menu-starter" and options.watch_menu:
                 check_menu_watch(project, flags)
             if name == "STICK-starter" and options.watch_client:

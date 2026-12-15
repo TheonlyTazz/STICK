@@ -76,6 +76,18 @@ only the samples you supply. With tracing enabled, a rejected runtime
 render identifies the repeated source, with the first site when they differ.
 Neither diagnostic prints the interpolated key.
 
+### Follow a text field's Enter shortcut
+
+If a text field has `submit="save"`, each checked snapshot must render
+a button with `key="save"`. The button's `action` is a separate Java
+binding. A button can be disabled while the draft is invalid; disabled
+buttons are valid targets but will not activate. If a
+[Twig-style conditional](https://twig.symfony.com/doc/3.x/tags/if.html)
+removes a button in one state, omit the corresponding shortcut in that
+state too. Check both snapshots. Binding lint reports the originating
+field and sample; clipping and actual keyboard behavior need a game test.
+
+
 The [standalone starter](../starter/README.md) runs its check from Gradle
 without opening Minecraft. It also exports
 [VS Code HTML custom data](https://code.visualstudio.com/docs/languages/html#_html-custom-data)

@@ -73,6 +73,7 @@ public final class BindingLintChecks {
         menuContracts();
         menuStructure();
         widgetKeys();
+        submitTargets();
         System.out.println("STICK binding check: "+checks+" checks passed");
     }
     private static void widgetKeys() {
@@ -118,6 +119,45 @@ public final class BindingLintChecks {
         var heavy=new BindingLint.Sample("many",Map.of("ids",java.util.Collections.nCopies(100,"same")));
         var capped=BindingLint.check(templates,"spec:loop",schema,List.of(heavy));
         check(capped.truncated() && capped.problems().size()==64);
+    }
+
+    private static void submitTargets() {
+        var templates=new TemplateEngine(id->switch(id) {
+            case "spec:form" -> """
+                {% component 'spec:field' as input %}
+                <panel>
+                  <stick:input :target="target" />
+                  {% if show %}<button key="save" action="store" disabled="true" />{% endif %}
+                  <row key="layout" />
+                </panel>
+                """;
+            case "spec:field" -> "{% inputs target %}<text-field model='name' submit='{{ target }}'/>";
+            case "spec:misplaced" -> "<panel submit='save'/>";
+            default -> null;
+        });
+        var schema=new BindingLint.Bindings(Set.of("store"),Set.of("name"),Set.of(),Set.of());
+        var good=new BindingLint.Sample("disabled-forward",Map.of("target","save","show",true));
+        var absent=new BindingLint.Sample("hidden",Map.of("target","save","show",false));
+        var wrong=new BindingLint.Sample("wrong-kind",Map.of("target","layout","show",true));
+        var actionName=new BindingLint.Sample("handler-instead",Map.of("target","store","show",true));
+        var sensitive=new BindingLint.Sample("private-target",Map.of("target","private-user-derived-value","show",true));
+        var blank=new BindingLint.Sample("blank",Map.of("target"," ","show",true));
+        var longKey=new BindingLint.Sample("long",Map.of("target","a".repeat(161),"show",true));
+        var report=BindingLint.check(templates,"spec:form",schema,List.of(good,absent,wrong,actionName,sensitive,blank,longKey,new BindingLint.Sample("fresh-render",good.values())));
+        check(report.problems().size()==6 && !report.truncated());
+        var issues=report.problems();
+        check(issues.get(0).sample().equals("hidden") && issues.get(0).attribute().equals("submit"));
+        check(issues.get(0).source().equals(new TemplateEngine.SourceLocation("spec:form",3,3)));
+        check(issues.get(0).definition().template().equals("spec:field") && issues.get(0).message().contains("not rendered"));
+        check(issues.get(1).message().contains("not a button"));
+        check(issues.get(2).message().contains("not its Java action name"));
+        check(issues.get(3).widgetKey()==null && !issues.get(3).message().contains("private-user-derived-value"));
+        check(issues.get(4).message().contains("nonblank") && issues.get(5).message().contains("160"));
+        check(BindingLint.check(templates,"spec:misplaced",schema,List.of(good)).problems().getFirst()
+            .message().contains("only supported on text fields"));
+        var many=new TemplateEngine(id->"<panel>"+("<text-field model='name' submit='missing' />").repeat(65)+"</panel>");
+        var cap=BindingLint.check(many,"spec:many",schema,List.of(good));
+        check(cap.truncated() && cap.problems().size()==64);
     }
 
     private static void editorComponentContracts(BindingLint.Bindings schema) {

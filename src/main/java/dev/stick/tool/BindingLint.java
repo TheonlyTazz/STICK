@@ -125,7 +125,10 @@ public final class BindingLint {
             try {
                 var view=engine.renderInspected(template,sample.values,sample.helpers);
                 MenuSample menu=requireExactSlots?new MenuSample():null;
-                if(!checkNode(view,view.root(),bindings,sample.name,issues,menu,null,new RenderedKeys())) truncated=true;
+                var keys=new RenderedKeys();
+                var submitters=new ArrayList<Node>();
+                if(!checkNode(view,view.root(),bindings,sample.name,issues,menu,null,keys,submitters)) truncated=true;
+                else if(!checkSubmissions(view,keys,submitters,sample.name,issues)) truncated=true;
                 if(menu!=null && issues.size()<MAX_PROBLEMS) {
                     var missing=bindings.slots.stream().filter(name->!menu.usedSlots.contains(name)).toList();
                     if(!missing.isEmpty()) {
@@ -151,8 +154,9 @@ public final class BindingLint {
     }
 
     private static boolean checkNode(TemplateEngine.InspectedView view,Node node,Bindings bindings,
-                                     String sample,List<Problem> issues,MenuSample menu,Node scroll,RenderedKeys keys) {
+                                     String sample,List<Problem> issues,MenuSample menu,Node scroll,RenderedKeys keys, List<Node> submitters) {
         if(issues.size()>=MAX_PROBLEMS) return false;
+        if(node.attrs().containsKey("submit")) submitters.add(node);
         var keyIssue=keys.add(node);
         if(keyIssue!=null) {
             var first=RenderedKeys.location(view,keyIssue.first());
@@ -202,8 +206,36 @@ public final class BindingLint {
         }
         Node outerScroll=scroll==null && node.tag().equals("scroll-list")?node:scroll;
         for(var child:node.children())
-            if(!checkNode(view,child,bindings,sample,issues,menu,outerScroll,keys)) return false;
+            if(!checkNode(view,child,bindings,sample,issues,menu,outerScroll,keys,submitters)) return false;
         return issues.size()<MAX_PROBLEMS;
+    }
+
+    /**
+     * Resolve references after the whole snapshot has rendered; forward references are valid.
+     * Disabled controls still exist, and layout reachability belongs to the Minecraft client.
+     */
+    private static boolean checkSubmissions(TemplateEngine.InspectedView view,RenderedKeys keys,
+                                             List<Node> submitters,String sample,List<Problem> issues) {
+        for(var field:submitters) {
+            if(issues.size()>=MAX_PROBLEMS) return false;
+            String value=field.attrs().get("submit");
+            var target=keys.firstFor(value);
+            String message;
+            if(!field.tag().equals("text-field"))
+                message="'submit' is only supported on text fields.";
+            else if(value.isBlank() || value.length()>160)
+                message="'submit' must be a nonblank button key of at most 160 characters.";
+            else if(target==null)
+                message="The 'submit' button is not rendered in this state. Use its widget key, not its Java action name.";
+            else if(!target.tag().equals("button"))
+                message="'submit' refers to a widget that is not a button.";
+            else continue;
+            var definition=view.sourceOf(field);
+            var position=RenderedKeys.location(view,field);
+            issues.add(new Problem(sample,"submit",null,message,null,position,
+                Objects.equals(position,definition)?null:definition));
+        }
+        return true;
     }
 
     private static void checkName(TemplateEngine.InspectedView view,Node node,Bindings bindings,String sample,

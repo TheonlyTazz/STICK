@@ -28,6 +28,9 @@ public final class RenderedKeys {
         return first==null ? null : new Issue(first);
     }
 
+    /** First occurrence from this snapshot; duplicate validation is independent. */
+    public Node firstFor(String key) { return seen.get(key); }
+
     /** For a component, repairing the invocation can be preferable to editing its definition. */
     public static SourceLocation location(InspectedView view,Node node) {
         if(view==null || node==null) return null;
