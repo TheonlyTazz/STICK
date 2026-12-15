@@ -41,3 +41,5 @@
 
 /* The bundled settings sample is rendered by a bounded custom widget. */
 .stone .stick-motion-sample { height: 49px; }
+
+.stone .stick-settings-hint { text-overflow: ellipsis; }

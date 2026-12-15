@@ -25,6 +25,8 @@ import org.lwjgl.glfw.GLFW;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FormattedText;
+import net.minecraft.network.chat.Style;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.item.ItemStack;
@@ -107,7 +109,8 @@ final class StickScreen extends Screen {
     }
     private record Box(Node node, WidgetKey key, Rect bounds, StyleSheet.Element selectors,
                        Map<String,String> css, String visualText, WrappedText wrapped, Box parent, List<Box> children) {}
-    private record WrappedText(int width, int step, int reserve, int lineBox, int glyphOffset, List<FormattedCharSequence> lines) {}
+    private record WrappedText(int width, int step, int reserve, int lineBox, int glyphOffset,
+                               List<FormattedCharSequence> lines, List<FormattedText> logicalLines, boolean clipped) {}
     private record BarTarget(Rect track,Rect hit,ScrollBar geometry) {}
     private record BarGrab(WidgetKey key,double offsetInThumb) {}
     private record PaintState(StyleSheet style, StyleSheet.InputSelectors input,
@@ -641,16 +644,46 @@ final class StickScreen extends Screen {
         var cached=wrapping.get(node);
         if(cached!=null && cached.width==inner && cached.step==step) return cached;
         var policy=TextWrap.policy(node.tag(),node.attrs());
-        var lines=inner<=0 ? List.<FormattedCharSequence>of() : TextWrap.capped(
-                font.split(styled(TextWrap.bounded(content),css),inner),policy.limit());
+        String bounded=TextWrap.bounded(content);
+        boolean ellipsis="ellipsis".equals(css.get("text-overflow"));
+        List<FormattedCharSequence> lines=List.of();
+        List<FormattedText> logicalLines=List.of();
+        boolean clipped=false;
+        if(inner>0) {
+            var value=styled(bounded,css);
+            if(ellipsis) {
+                var nativeLines=font.getSplitter().splitLines(value,inner,Style.EMPTY);
+                logicalLines=TextWrap.capped(nativeLines,policy.limit());
+                lines=Language.getInstance().getVisualOrder(logicalLines);
+                clipped=nativeLines.size()>logicalLines.size() || bounded.length()<content.length();
+            } else {
+                lines=TextWrap.capped(font.split(value,inner),policy.limit());
+            }
+        }
         // Minecraft resource fonts can have glyphs that extend upward from the default line origin.
         // An authored line size reserves a full line box and leaves room above those glyphs.
         int lineBox=css.containsKey("font-family") ? step : font.lineHeight;
         int glyphOffset=(lineBox-font.lineHeight+1)/2;
-        var wrapped=new WrappedText(inner,step,policy.reserve(),lineBox,glyphOffset,lines);
+        var wrapped=new WrappedText(inner,step,policy.reserve(),lineBox,glyphOffset,lines,logicalLines,clipped);
         wrapping.put(node,wrapped);
         return wrapped;
     }
+    /** Make the layout's final visible line explicit without altering the resolved source text. */
+    private WrappedText trimWrapped(WrappedText wrap,Map<String,String> css,int height) {
+        if(wrap.logicalLines.isEmpty()) return wrap;
+        int visible=TextWrap.visibleCount(wrap.lines.size(),height,wrap.step,wrap.lineBox);
+        if(!TextWrap.needsEllipsis(wrap.lines.size(),visible,wrap.clipped)) return wrap;
+        var marker=styled("…",css);
+        int room=wrap.width-font.width(marker);
+        if(room<0) return wrap;
+        var logical=font.getSplitter().headByWidth(wrap.logicalLines.get(visible-1),room,Style.EMPTY);
+        var marked=Language.getInstance().getVisualOrder(FormattedText.composite(logical,marker));
+        var lines=new ArrayList<>(wrap.lines.subList(0,visible));
+        lines.set(visible-1,marked);
+        return new WrappedText(wrap.width,wrap.step,wrap.reserve,wrap.lineBox,wrap.glyphOffset,
+            List.copyOf(lines),List.of(),false);
+    }
+
     private int measure(Node n,StyleSheet style,List<StyleSheet.Element> prefix,int w,int available,int depth) {
         return measure(n,style,prefix,w,available,depth,false);
     }
@@ -711,7 +744,7 @@ final class StickScreen extends Screen {
         var children=new ArrayList<Box>();
         String caption=visualText(n);
         int[] p=insets(css);
-        var wrapped=flag(n,"wrap") ? wrap(n,css,w,p,caption) : null;
+        var wrapped=flag(n,"wrap") ? trimWrapped(wrap(n,css,w,p,caption),css,h-p[0]-p[2]) : null;
         var box=new Box(n,WidgetKey.of(n.attrs().get("key"),key),new Rect(x,y,w,h),selectors,css,caption,wrapped,parent,children);
         int gx=x+p[3], gy=y+p[0], inner=Math.max(1,w-p[1]-p[3]-scrollGutter(n,w,p));
         int gap=px(css.get("gap"),0,2);

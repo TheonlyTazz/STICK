@@ -320,6 +320,14 @@ public final class StyleChecks {
         eq(StyleSheet.parse("panel { --ink-shadow: none; } panel text { text-shadow: var(--ink-shadow); }")
                 .resolve(List.of(el("panel",null,Set.of()),el("text",null,Set.of()))).get("text-shadow"),"none","inventory text can opt out of shadows using a scoped token");
         reject("a { text-shadow: 1px 2px black; }", "expected text-shadow: none");
+        var truncation=StyleSheet.parse("panel { --overflow: ellipsis; } text.caption { text-overflow: var(--overflow); } text.full { text-overflow: clip; }");
+        var panel=el("panel",null,Set.of());
+        eq(truncation.resolve(List.of(panel,el("text",null,Set.of("caption")))).get("text-overflow"),"ellipsis",
+            "wrapped caption can opt into native ellipsis with a style token");
+        eq(truncation.resolve(List.of(panel,el("text",null,Set.of("caption","full")))).get("text-overflow"),"clip",
+            "later selector can restore clipping");
+        reject("text { text-overflow: fade; }", "expected text-overflow: clip or ellipsis");
+
         reject("a { opacity: 1.2; }", "expected a value between");
         reject("a { border: 1px dashed #fff; }", "expected border:");
         reject("a { color: #aaabbbzzz; }", "invalid hex color");

@@ -47,6 +47,12 @@ public final class TextWrapChecks {
         check(TextWrap.visibleCount(3,20,11,9)==2);
         check(TextWrap.visibleCount(3,31,11,9)==3);
         check(TextWrap.visibleCount(3,300,11,9)==3);
+        check(!TextWrap.needsEllipsis(2,2,false));
+        check(TextWrap.needsEllipsis(2,2,true));
+        check(TextWrap.needsEllipsis(4,2,false));
+        check(TextWrap.needsEllipsis(4,2,true));
+        check(!TextWrap.needsEllipsis(3,0,true));
+        check(!TextWrap.needsEllipsis(0,0,false));
         var widths=RowWidths.fit(105,5,new int[]{-1,-1},new int[]{0,0},new int[]{100,35});
         check(widths[0]==65 && widths[1]==35);
         check(caption("OK",2).equals(new TextWrap.FittedCaption("OK",false)));

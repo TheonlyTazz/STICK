@@ -66,6 +66,10 @@ final class TextWrap {
         return List.copyOf(lines.subList(0, Math.min(lines.size(), limit)));
     }
 
+    static boolean needsEllipsis(int lineCount,int visible,boolean lineCapClipped) {
+        return visible>0 && (visible<lineCount || lineCapClipped);
+    }
+
     static int contentHeight(int count, int step, int glyphHeight) {
         return glyphHeight + Math.max(0, count - 1) * step;
     }

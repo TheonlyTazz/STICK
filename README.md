@@ -422,7 +422,7 @@ The versioned JSON report gives a source location and status for each authored `
 <text wrap="true" max-lines="3" text-key="mymod.workbench.help">Choose an item before applying.</text>
 ```
 
-STICK wraps the resolved text at the available GUI width using Minecraft's font, not a character count. Each visible line contributes to layout, so the controls below move down instead of overlapping. The default cap is four lines; set `max-lines` from 1 to 12. Extra lines are clipped without an ellipsis. Wrapping examines up to 4,096 UTF-16 units without cutting a surrogate pair. Use short, unwrapped labels on buttons. In a row without an explicit width, a wrapping label shares spare width with other flexible children instead of reserving its full unwrapped width.
+STICK wraps the resolved text at the available GUI width using Minecraft's font, not a character count. Each visible line contributes to layout, so the controls below move down instead of overlapping. The default cap is four lines; set `max-lines` from 1 to 12. Extra lines are clipped by default. For wrapped text, opt into `text-overflow: ellipsis` on its CSS selector: the last visible line gets a marker when a line cap or fixed height hides more text, if the marker fits the current Minecraft font. It does not change the template value, line count or widget geometry; unwrapped text is unchanged. Wrapping examines up to 4,096 UTF-16 units without cutting a surrogate pair. Use short, unwrapped labels on buttons. In a row without an explicit width, a wrapping label shares spare width with other flexible children instead of reserving its full unwrapped width.
 
 ## SCSS and live edits
 

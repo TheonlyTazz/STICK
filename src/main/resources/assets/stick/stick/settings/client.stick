@@ -1,7 +1,7 @@
 <panel class="stone stone-window">
   <scroll-list class="stone-results" key="options" scrollbar="true">
     <text text-key="stick.settings.motion">Decorative motion</text>
-    <text class="stone-muted" wrap="true" max-lines="3" text-key="stick.settings.hint">Keeps STICK backgrounds still.</text>
+    <text class="stone-muted stick-settings-hint" wrap="true" max-lines="3" text-key="stick.settings.hint">Keeps STICK backgrounds still.</text>
     <row class="stone-actions">
       <button key="animated" class="stone-button" action="animated" checked="{{ not still }}" disabled="{{ forced }}" text-key="stick.settings.animated">Animated</button>
       <button key="still" class="stone-button" action="still" checked="{{ still }}" disabled="{{ forced }}" text-key="stick.settings.still">Still</button>
