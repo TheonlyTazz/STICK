@@ -678,7 +678,18 @@ public final class TemplateChecks {
         equal("No choices", engine.render("stick:keys", Map.of()).children().getFirst().text());
         equal("Fine", new TemplateEngine(id -> "<t>{% for name in {a: 'Fine'} %}{{ name }}{% endfor %}</t>")
             .render("stick:keys", Map.of()).text());
-        rejects("list or map", () -> engine.render("stick:keys", Map.of("choices", "text")));
+        var letters = engine.render("stick:keys", Map.of("choices", "A😀<&", "key", "outside")).children();
+        equal(List.of("A","😀","<","&"),letters.subList(0,4).stream().map(Node::text).toList());
+        equal(List.of("0","1","2","3"),letters.subList(0,4).stream().map(n->n.attrs().get("key")).toList());
+        equal("3",letters.get(1).attrs().get("remaining"));
+        equal("true",letters.get(3).attrs().get("last"));
+        equal("No choices",engine.render("stick:keys", Map.of("choices", "")).children().getFirst().text());
+        equal("outside / false",letters.getLast().text());
+        equal("e/́/",new TemplateEngine(id->"<t>{% for part in word %}{{ part }}/{% endfor %}</t>")
+            .render("stick:letters",Map.of("word","é")).text());
+        rejects("text, a list, or a map", () -> engine.render("stick:keys", Map.of("choices", 3)));
+        var repeated = new TemplateEngine(id->"<t>{% for x in [1,2,3,4] %}{% for letter in word %}{% endfor %}{% endfor %}</t>");
+        rejects("derived collection limit",()->repeated.render("stick:letters",Map.of("word","a".repeat(9000))));
         rejects("distinct, non-reserved", () -> new TemplateEngine(id -> "<t>{% for v, v in rows %}{% endfor %}</t>").validate("stick:bad"));
         rejects("distinct, non-reserved", () -> new TemplateEngine(id -> "<t>{% for loop, v in rows %}{% endfor %}</t>").validate("stick:bad"));
         rejects("distinct, non-reserved", () -> new TemplateEngine(id -> "<t>{% for v, null in rows %}{% endfor %}</t>").validate("stick:bad"));

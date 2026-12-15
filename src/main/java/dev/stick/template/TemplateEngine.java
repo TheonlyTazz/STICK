@@ -1040,9 +1040,21 @@ public final class TemplateEngine {
                                     renderIteration(loop, entry.getKey(), entry.getValue(), i++, map.size(), scope, ctx, overrides, cursor);
                                 }
                             }
+                            case String text -> {
+                                ctx.deriveText(text.length(),loc);
+                                int count=text.codePointCount(0,text.length());
+                                ctx.deriveCollection(count,loc);
+                                if (count==0) renderChunks(loop.empty,scope,ctx,overrides,cursor);
+                                for (int i=0, start=0; i<count; i++) {
+                                    int end=start+Character.charCount(text.codePointAt(start));
+                                    Object key=loop.key==null ? null : BigDecimal.valueOf(i);
+                                    renderIteration(loop,key,text.substring(start,end),i,count,scope,ctx,overrides,cursor);
+                                    start=end;
+                                }
+                            }
                             case null -> renderChunks(loop.empty, scope, ctx, overrides, cursor);
                             default -> {
-                                if (!nil(items)) throw loc.fail("'for' expects a list or map");
+                                if (!nil(items)) throw loc.fail("'for' expects text, a list, or a map");
                                 renderChunks(loop.empty, scope, ctx, overrides, cursor);
                             }
                         }
